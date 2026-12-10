@@ -92,7 +92,12 @@ export const CameraAndWalkthrough: React.FC<CameraAndWalkthroughProps> = ({
 
     switch (cameraPreset) {
       case "exterior":
-        pos.set(cx + span * 1.05, totalHeight * 0.95 + 4.8, cz + span * 1.28);
+        pos.set(
+          cx + span * 1.15,
+          Math.min(5.6, totalHeight * 0.52 + 1.65),
+          cz + span * 1.45
+        );
+        target.set(cx, totalHeight * 0.4, cz);
         break;
       case "interior": {
         const living =

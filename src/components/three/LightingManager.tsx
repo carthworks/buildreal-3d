@@ -27,7 +27,7 @@ export const LightingManager: React.FC<LightingManagerProps> = ({
 
   const shadowMapSize =
     quality === "ultra"
-      ? 2048
+      ? 4096
       : quality === "high"
       ? 2048
       : quality === "medium"
@@ -41,10 +41,10 @@ export const LightingManager: React.FC<LightingManagerProps> = ({
   const sunColor = isNight
     ? "#7b93c4"
     : isSunset
-    ? "#ff8c42"
+    ? "#ff7e3b"
     : isEvening
-    ? "#ffbe76"
-    : "#fff9ed";
+    ? "#ffbe78"
+    : "#fff5e4";
 
   const bgColor = isNight
     ? "#0b1120"
@@ -76,38 +76,57 @@ export const LightingManager: React.FC<LightingManagerProps> = ({
           sunPosition={sunPosition}
           inclination={0}
           azimuth={0.25}
-          turbidity={isSunset ? 9.5 : isEvening ? 5.5 : 2.6}
-          rayleigh={isSunset ? 3.2 : isEvening ? 1.8 : 0.75}
-          mieCoefficient={isSunset ? 0.01 : 0.004}
-          mieDirectionalG={0.82}
+          turbidity={isSunset ? 4.5 : isEvening ? 3.8 : 2.2}
+          rayleigh={isSunset ? 2.4 : isEvening ? 1.4 : 0.7}
+          mieCoefficient={isSunset ? 0.0025 : 0.003}
+          mieDirectionalG={isSunset ? 0.72 : 0.8}
         />
       )}
 
-      {/* Procedural Offline HDRI Reflections via Lightformers */}
+      {/* Procedural Offline HDRI Reflections via Multi-Tone Lightformers */}
       <Environment resolution={256} frames={1}>
+        {/* Zenith soft blue sky dome */}
         <Lightformer
           form="ring"
-          intensity={isNight ? 0.35 : 1.6}
-          position={[0, 14, 0]}
+          intensity={isNight ? 0.35 : 1.9}
+          position={[0, 16, 0]}
           rotation={[Math.PI / 2, 0, 0]}
-          scale={24}
-          color={isNight ? "#4f6d9e" : isSunset ? "#ffaa6e" : "#e3f1ff"}
+          scale={28}
+          color={isNight ? "#4f6d9e" : isSunset ? "#ff9e66" : "#cce5ff"}
         />
+        {/* Bright solar specular disc */}
         <Lightformer
-          form="rect"
-          intensity={isNight ? 0.25 : 1.1}
-          position={[18, 8, 14]}
-          rotation={[0, -Math.PI / 4, 0]}
-          scale={[14, 8, 1]}
+          form="circle"
+          intensity={isNight ? 0.4 : 4.2}
+          position={sunPosition}
+          scale={6}
           color={sunColor}
         />
+        {/* Warm horizon glow band */}
         <Lightformer
           form="rect"
-          intensity={0.45}
+          intensity={isNight ? 0.25 : 1.35}
+          position={[0, 3, -24]}
+          rotation={[0, 0, 0]}
+          scale={[44, 7, 1]}
+          color={isNight ? "#1e293b" : isSunset ? "#ff8c4c" : "#fff0d8"}
+        />
+        <Lightformer
+          form="rect"
+          intensity={isNight ? 0.25 : 1.25}
+          position={[18, 6, 16]}
+          rotation={[0, -Math.PI / 4, 0]}
+          scale={[18, 8, 1]}
+          color={sunColor}
+        />
+        {/* Natural ground bounce */}
+        <Lightformer
+          form="rect"
+          intensity={0.5}
           position={[0, -6, 0]}
           rotation={[-Math.PI / 2, 0, 0]}
-          scale={[40, 40, 1]}
-          color="#5f7350"
+          scale={[45, 45, 1]}
+          color="#4b5e40"
         />
       </Environment>
 
@@ -115,11 +134,18 @@ export const LightingManager: React.FC<LightingManagerProps> = ({
       <hemisphereLight
         args={[
           isNight ? "#33476b" : isSunset ? "#ffb07c" : "#cfe8ff",
-          isNight ? "#151a24" : "#5e6b4d",
+          isNight ? "#151a24" : "#516143",
           lighting.ambientIntensity * 1.15,
         ]}
       />
-      <ambientLight intensity={lighting.ambientIntensity * 0.45} />
+      <ambientLight intensity={lighting.ambientIntensity * 0.4} />
+
+      {/* Cool Sky Fill Light (lifts harsh dark shadows cleanly) */}
+      <directionalLight
+        position={[-sunPosition[0] * 0.75, Math.max(12, sunPosition[1] * 0.8), -sunPosition[2] * 0.75]}
+        intensity={isNight ? 0.22 : 0.42}
+        color={isNight ? "#5a72a3" : "#bfdfff"}
+      />
 
       {/* Primary Directional Sun / Moon Shadow Light */}
       <directionalLight
@@ -137,6 +163,7 @@ export const LightingManager: React.FC<LightingManagerProps> = ({
         shadow-camera-far={105}
         shadow-bias={-0.0004}
         shadow-normalBias={0.03}
+        shadow-radius={3}
       />
 
       {/* Soft Architectural Contact Shadows on High / Ultra */}

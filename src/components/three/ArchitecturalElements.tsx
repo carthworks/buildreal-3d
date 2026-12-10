@@ -67,6 +67,7 @@ export const RoomFloorMesh: React.FC<{
           map={tex.map}
           bumpMap={tex.bumpMap}
           bumpScale={tex.bumpScale}
+          roughnessMap={tex.roughnessMap}
           roughness={tex.roughness}
           metalness={tex.metalness}
           clippingPlanes={clippingPlanes}
@@ -158,6 +159,7 @@ export const StructuralSlabMesh: React.FC<{
       <meshStandardMaterial
         color={color}
         map={tex.map}
+        roughnessMap={tex.roughnessMap}
         roughness={0.82}
         clippingPlanes={clippingPlanes}
       />
@@ -170,8 +172,9 @@ export const StructuralSlabMesh: React.FC<{
  */
 export const ColumnMesh: React.FC<{
   column: ColumnElement;
+  exteriorLightsOn?: boolean;
   clippingPlanes?: THREE.Plane[];
-}> = ({ column, clippingPlanes = [] }) => {
+}> = ({ column, exteriorLightsOn = false, clippingPlanes = [] }) => {
   const tex = useMemo(() => getArchitecturalTexture("stone", 1, 3), []);
   return (
     <group position={[column.position[0], column.height / 2, column.position[1]]}>
@@ -181,7 +184,10 @@ export const ColumnMesh: React.FC<{
           <meshStandardMaterial
             color={column.color}
             map={tex.map}
-            roughness={0.72}
+            bumpMap={tex.bumpMap}
+            bumpScale={0.04}
+            roughnessMap={tex.roughnessMap}
+            roughness={0.82}
             clippingPlanes={clippingPlanes}
           />
         </mesh>
@@ -192,17 +198,39 @@ export const ColumnMesh: React.FC<{
             color={column.color}
             map={tex.map}
             bumpMap={tex.bumpMap}
-            bumpScale={0.02}
-            roughness={0.75}
+            bumpScale={0.055}
+            roughnessMap={tex.roughnessMap}
+            roughness={0.82}
             clippingPlanes={clippingPlanes}
           />
         </mesh>
       )}
-      {/* Base plinth collar */}
-      <mesh position={[0, -column.height / 2 + 0.08, 0]} receiveShadow>
-        <boxGeometry args={[column.width + 0.08, 0.16, column.depth + 0.08]} />
-        <meshStandardMaterial color="#474542" roughness={0.8} clippingPlanes={clippingPlanes} />
+      {/* Chamfered Base Plinth Collar */}
+      <mesh position={[0, -column.height / 2 + 0.09, 0]} receiveShadow>
+        <boxGeometry args={[column.width + 0.1, 0.18, column.depth + 0.1]} />
+        <meshStandardMaterial color="#3c3a37" roughness={0.76} clippingPlanes={clippingPlanes} />
       </mesh>
+      {/* Top Capital Collar */}
+      <mesh position={[0, column.height / 2 - 0.07, 0]} castShadow>
+        <boxGeometry args={[column.width + 0.08, 0.14, column.depth + 0.08]} />
+        <meshStandardMaterial color="#353840" roughness={0.65} clippingPlanes={clippingPlanes} />
+      </mesh>
+      {/* Subtle Column Front Warm Sconce */}
+      <group position={[0, 0.25, column.depth / 2 + 0.035]}>
+        <mesh>
+          <boxGeometry args={[0.08, 0.2, 0.06]} />
+          <meshStandardMaterial color="#1f2329" metalness={0.75} roughness={0.32} clippingPlanes={clippingPlanes} />
+        </mesh>
+        <mesh position={[0, -0.105, 0]}>
+          <boxGeometry args={[0.065, 0.015, 0.045]} />
+          <meshStandardMaterial
+            color="#fff6df"
+            emissive="#ffca72"
+            emissiveIntensity={exteriorLightsOn ? 2.4 : 0.15}
+            clippingPlanes={clippingPlanes}
+          />
+        </mesh>
+      </group>
     </group>
   );
 };
@@ -385,8 +413,9 @@ export const StaircaseMesh: React.FC<{
 export const BalconyMesh: React.FC<{
   balcony: BalconyElement;
   exterior: ExteriorConfig;
+  exteriorLightsOn?: boolean;
   clippingPlanes?: THREE.Plane[];
-}> = ({ balcony, exterior, clippingPlanes = [] }) => {
+}> = ({ balcony, exterior, exteriorLightsOn = false, clippingPlanes = [] }) => {
   const { minX, maxX, minZ, maxZ } = balcony.bounds;
   const w = maxX - minX;
   const d = maxZ - minZ;
@@ -405,7 +434,7 @@ export const BalconyMesh: React.FC<{
     len: number,
     rotY: number
   ) => {
-    const postCount = Math.max(2, Math.ceil(len / 1.4) + 1);
+    const postCount = Math.max(2, Math.ceil(len / 1.35) + 1);
     return (
       <group key={key} position={pos} rotation={[0, rotY, 0]}>
         {/* Top Handrail */}
@@ -423,27 +452,43 @@ export const BalconyMesh: React.FC<{
           <boxGeometry args={[len, 0.05, 0.05]} />
           <meshStandardMaterial color="#272a30" metalness={0.7} roughness={0.35} clippingPlanes={clippingPlanes} />
         </mesh>
-        {/* Posts */}
+        {/* Posts + Brushed Stainless Glass Spigot Clamps */}
         {Array.from({ length: postCount }).map((_, i) => {
           const px = -len / 2 + (i * len) / (postCount - 1);
           return (
-            <mesh key={i} position={[px, railH / 2, 0]} castShadow>
-              <boxGeometry args={[0.042, railH, 0.042]} />
-              <meshStandardMaterial color="#272a30" metalness={0.75} roughness={0.3} clippingPlanes={clippingPlanes} />
-            </mesh>
+            <group key={i} position={[px, 0, 0]}>
+              <mesh position={[0, railH / 2, 0]} castShadow>
+                <boxGeometry args={[0.042, railH, 0.042]} />
+                <meshStandardMaterial color="#272a30" metalness={0.75} roughness={0.3} clippingPlanes={clippingPlanes} />
+              </mesh>
+              {style === "glass" && (
+                <>
+                  <mesh position={[0, 0.14, 0]}>
+                    <boxGeometry args={[0.075, 0.075, 0.06]} />
+                    <meshStandardMaterial color="#cbd5e1" metalness={0.9} roughness={0.2} clippingPlanes={clippingPlanes} />
+                  </mesh>
+                  <mesh position={[0, 0.86, 0]}>
+                    <boxGeometry args={[0.075, 0.055, 0.06]} />
+                    <meshStandardMaterial color="#cbd5e1" metalness={0.9} roughness={0.2} clippingPlanes={clippingPlanes} />
+                  </mesh>
+                </>
+              )}
+            </group>
           );
         })}
-        {/* Tempered Glass or Horizontal Metal Bars */}
+        {/* Tempered Architectural Glass or Horizontal Metal Bars */}
         {style === "glass" ? (
           <mesh position={[0, railH / 2, 0]}>
             <boxGeometry args={[len - 0.06, railH - 0.12, 0.016]} />
             <meshPhysicalMaterial
-              color="#b9dceb"
+              color="#1f3547"
               transparent
-              opacity={0.34}
-              roughness={0.06}
-              metalness={0.1}
+              opacity={0.38}
+              roughness={0.04}
+              metalness={0.18}
+              reflectivity={1}
               clearcoat={1}
+              envMapIntensity={2.0}
               clippingPlanes={clippingPlanes}
             />
           </mesh>
@@ -467,14 +512,25 @@ export const BalconyMesh: React.FC<{
         <meshStandardMaterial
           color="#d2ccc2"
           map={floorTex.map}
+          roughnessMap={floorTex.roughnessMap}
           roughness={floorTex.roughness}
           clippingPlanes={clippingPlanes}
         />
       </mesh>
-      {/* Dark architectural fascia edge trim */}
+      {/* Dark Architectural Concrete Drip Fascia Trim */}
       <mesh position={[cx, -0.09, maxZ + 0.01]}>
-        <boxGeometry args={[w + 0.04, 0.18, 0.03]} />
-        <meshStandardMaterial color={exterior.trimColor} roughness={0.55} clippingPlanes={clippingPlanes} />
+        <boxGeometry args={[w + 0.04, 0.19, 0.035]} />
+        <meshStandardMaterial color={exterior.trimColor} roughness={0.52} metalness={0.2} clippingPlanes={clippingPlanes} />
+      </mesh>
+      {/* Subtle Under-Deck Linear LED Strip */}
+      <mesh position={[cx, -0.165, maxZ - 0.08]}>
+        <boxGeometry args={[Math.max(0.5, w - 0.4), 0.015, 0.03]} />
+        <meshStandardMaterial
+          color="#fff6df"
+          emissive="#ffcf75"
+          emissiveIntensity={exteriorLightsOn ? 2.2 : 0.08}
+          clippingPlanes={clippingPlanes}
+        />
       </mesh>
 
       {balcony.openSides.includes("south") &&
@@ -640,29 +696,123 @@ export const RoofMesh: React.FC<{
         <meshStandardMaterial color={exterior.wallColor} roughness={0.82} clippingPlanes={clippingPlanes} />
       </mesh>
 
-      {/* Dark Metal Coping Cap */}
+      {/* Dark Metal Coping Cap on all 4 parapet sides */}
       <mesh position={[0, 0.24 + parapetH + 0.03, rd / 2 - 0.1]}>
-        <boxGeometry args={[rw + 0.06, 0.06, 0.26]} />
-        <meshStandardMaterial color={exterior.trimColor} metalness={0.45} roughness={0.4} clippingPlanes={clippingPlanes} />
+        <boxGeometry args={[rw + 0.08, 0.065, 0.26]} />
+        <meshStandardMaterial color={exterior.trimColor} metalness={0.55} roughness={0.35} clippingPlanes={clippingPlanes} />
       </mesh>
       <mesh position={[0, 0.24 + parapetH + 0.03, -rd / 2 + 0.1]}>
-        <boxGeometry args={[rw + 0.06, 0.06, 0.26]} />
-        <meshStandardMaterial color={exterior.trimColor} metalness={0.45} roughness={0.4} clippingPlanes={clippingPlanes} />
+        <boxGeometry args={[rw + 0.08, 0.065, 0.26]} />
+        <meshStandardMaterial color={exterior.trimColor} metalness={0.55} roughness={0.35} clippingPlanes={clippingPlanes} />
+      </mesh>
+      <mesh position={[-rw / 2 + 0.1, 0.24 + parapetH + 0.03, 0]}>
+        <boxGeometry args={[0.26, 0.065, rd - 0.36]} />
+        <meshStandardMaterial color={exterior.trimColor} metalness={0.55} roughness={0.35} clippingPlanes={clippingPlanes} />
+      </mesh>
+      <mesh position={[rw / 2 - 0.1, 0.24 + parapetH + 0.03, 0]}>
+        <boxGeometry args={[0.26, 0.065, rd - 0.36]} />
+        <meshStandardMaterial color={exterior.trimColor} metalness={0.55} roughness={0.35} clippingPlanes={clippingPlanes} />
       </mesh>
 
-      {/* Exterior Soffit Recessed Downlights along front eaves */}
-      {exterior.roofStyle === "modern_overhang" &&
-        [-0.36, -0.12, 0.12, 0.36].map((frac, idx) => (
-          <mesh key={idx} position={[rw * frac, -0.02, rd / 2 - 0.32]}>
-            <cylinderGeometry args={[0.06, 0.06, 0.02, 12]} />
-            <meshStandardMaterial
-              color="#fff6df"
-              emissive="#ffcf75"
-              emissiveIntensity={exteriorLightsOn ? 2.4 : 0.15}
+      {/* Architectural Rooftop Glass Skylight Curb */}
+      {rw >= 5.0 && rd >= 4.5 && (
+        <group position={[0, 0.25, -rd * 0.1]}>
+          <mesh position={[0, 0.11, 0]} castShadow>
+            <boxGeometry args={[2.2, 0.22, 1.55]} />
+            <meshStandardMaterial color="#272a32" metalness={0.65} roughness={0.32} clippingPlanes={clippingPlanes} />
+          </mesh>
+          <mesh position={[0, 0.23, 0]}>
+            <boxGeometry args={[2.04, 0.04, 1.38]} />
+            <meshPhysicalMaterial
+              color="#1b2d3b"
+              transparent
+              opacity={0.52}
+              roughness={0.04}
+              metalness={0.22}
+              reflectivity={1}
+              clearcoat={1}
+              envMapIntensity={2.2}
               clippingPlanes={clippingPlanes}
             />
           </mesh>
-        ))}
+          {/* Skylight center mullion */}
+          <mesh position={[0, 0.24, 0]}>
+            <boxGeometry args={[0.05, 0.05, 1.4]} />
+            <meshStandardMaterial color="#272a32" metalness={0.7} roughness={0.3} clippingPlanes={clippingPlanes} />
+          </mesh>
+        </group>
+      )}
+
+      {/* Modern Slatted Cedar Rooftop Pergola Feature */}
+      {rw >= 7.0 && rd >= 6.0 && (
+        <group position={[-rw * 0.24, 0.24, rd * 0.18]}>
+          {/* 4 Corner Steel Pergola Posts */}
+          {[
+            [-1.7, -1.1],
+            [1.7, -1.1],
+            [-1.7, 1.1],
+            [1.7, 1.1],
+          ].map(([px, pz], i) => (
+            <mesh key={i} position={[px, 0.52, pz]} castShadow>
+              <boxGeometry args={[0.1, 1.04, 0.1]} />
+              <meshStandardMaterial color="#252830" metalness={0.68} roughness={0.32} clippingPlanes={clippingPlanes} />
+            </mesh>
+          ))}
+          {/* Outer Perimeter Steel Beams */}
+          {[-1.1, 1.1].map((pz, i) => (
+            <mesh key={`b_${i}`} position={[0, 1.04, pz]} castShadow>
+              <boxGeometry args={[3.56, 0.12, 0.1]} />
+              <meshStandardMaterial color="#252830" metalness={0.68} roughness={0.32} clippingPlanes={clippingPlanes} />
+            </mesh>
+          ))}
+          {/* Cedar Louver Slats */}
+          {Array.from({ length: 11 }).map((_, idx) => (
+            <mesh key={idx} position={[-1.5 + idx * 0.3, 1.08, 0]} castShadow>
+              <boxGeometry args={[0.06, 0.14, 2.32]} />
+              <meshStandardMaterial color="#8f623e" map={woodTex.map} roughness={0.55} clippingPlanes={clippingPlanes} />
+            </mesh>
+          ))}
+        </group>
+      )}
+
+      {/* Exterior Soffit Recessed Downlights along front & side eaves */}
+      {exterior.roofStyle === "modern_overhang" && (
+        <>
+          {[-0.36, -0.14, 0.14, 0.36].map((frac, idx) => (
+            <mesh key={`f_${idx}`} position={[rw * frac, -0.02, rd / 2 - 0.32]}>
+              <cylinderGeometry args={[0.065, 0.065, 0.02, 12]} />
+              <meshStandardMaterial
+                color="#fff6df"
+                emissive="#ffcf75"
+                emissiveIntensity={exteriorLightsOn ? 2.6 : 0.15}
+                clippingPlanes={clippingPlanes}
+              />
+            </mesh>
+          ))}
+          {[-0.25, 0.25].map((frac, idx) => (
+            <React.Fragment key={`s_${idx}`}>
+              <mesh position={[-rw / 2 + 0.32, -0.02, rd * frac]}>
+                <cylinderGeometry args={[0.06, 0.06, 0.02, 12]} />
+                <meshStandardMaterial
+                  color="#fff6df"
+                  emissive="#ffcf75"
+                  emissiveIntensity={exteriorLightsOn ? 2.4 : 0.15}
+                  clippingPlanes={clippingPlanes}
+                />
+              </mesh>
+              <mesh position={[rw / 2 - 0.32, -0.02, rd * frac]}>
+                <cylinderGeometry args={[0.06, 0.06, 0.02, 12]} />
+                <meshStandardMaterial
+                  color="#fff6df"
+                  emissive="#ffcf75"
+                  emissiveIntensity={exteriorLightsOn ? 2.4 : 0.15}
+                  clippingPlanes={clippingPlanes}
+                />
+              </mesh>
+            </React.Fragment>
+          ))}
+        </>
+      )}
     </group>
   );
 };

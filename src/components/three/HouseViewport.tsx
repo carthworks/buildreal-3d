@@ -150,8 +150,8 @@ const ArchitecturalScene: React.FC = () => {
       ) : (
         <PerspectiveCamera
           makeDefault
-          fov={44}
-          position={[18, 13, 21]}
+          fov={38}
+          position={[16, 5.2, 20]}
           near={0.12}
           far={260}
         />
@@ -241,6 +241,7 @@ const ArchitecturalScene: React.FC = () => {
                     wall={wall}
                     openings={floor.openings.filter((o) => o.wallId === wall.id)}
                     exterior={project.exterior}
+                    exteriorLightsOn={project.lighting.exteriorLightsOn}
                     isSelected={
                       selectedObject?.kind === "wall" &&
                       selectedObject.id === wall.id
@@ -316,6 +317,7 @@ const ArchitecturalScene: React.FC = () => {
                   <ColumnMesh
                     key={col.id}
                     column={col}
+                    exteriorLightsOn={project.lighting.exteriorLightsOn}
                     clippingPlanes={clippingPlanes}
                   />
                 ))}
@@ -357,6 +359,7 @@ const ArchitecturalScene: React.FC = () => {
                     key={balc.id}
                     balcony={balc}
                     exterior={project.exterior}
+                    exteriorLightsOn={project.lighting.exteriorLightsOn}
                     clippingPlanes={clippingPlanes}
                   />
                 ))}
@@ -495,14 +498,14 @@ export const HouseViewport: React.FC = () => {
   return (
     <div className="relative h-full w-full overflow-hidden bg-[#10141c]">
       <Canvas
-        shadows={renderQuality !== "low"}
+        shadows={renderQuality !== "low" ? "soft" : false}
         dpr={dpr}
         gl={{
           antialias: renderQuality !== "low",
           preserveDrawingBuffer: true,
           localClippingEnabled: true,
           toneMapping: THREE.ACESFilmicToneMapping,
-          toneMappingExposure: 1.06,
+          toneMappingExposure: 1.08,
         }}
       >
         <ArchitecturalScene />

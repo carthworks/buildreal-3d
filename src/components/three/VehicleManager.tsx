@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useMemo } from "react";
 import * as THREE from "three";
 import { VehicleItem, VehicleType } from "@/types/building";
 
@@ -12,60 +12,153 @@ interface VehicleMeshProps {
   clippingPlanes?: THREE.Plane[];
 }
 
-const VEHICLE_SPECS: Record<
-  VehicleType,
-  {
-    length: number;
-    width: number;
-    bodyH: number;
-    cabinH: number;
-    cabinLen: number;
-    cabinZ: number;
-    groundClearance: number;
-    wheelRadius: number;
-  }
-> = {
+interface VehicleSpec {
+  length: number;
+  width: number;
+  groundClearance: number;
+  wheelRadius: number;
+  beltY: number;
+  roofY: number;
+  profile: [number, number][];
+  glassProfile: [number, number][];
+  hasRoofRails?: boolean;
+}
+
+const VEHICLE_SPECS: Record<VehicleType, VehicleSpec> = {
   hatchback: {
-    length: 3.85,
-    width: 1.72,
-    bodyH: 0.56,
-    cabinH: 0.54,
-    cabinLen: 2.15,
-    cabinZ: -0.35,
-    groundClearance: 0.24,
+    length: 3.9,
+    width: 1.74,
+    groundClearance: 0.22,
     wheelRadius: 0.31,
+    beltY: 0.82,
+    roofY: 1.44,
+    profile: [
+      [-1.92, 0.26],
+      [-1.95, 0.72],
+      [-1.72, 1.32],
+      [-0.85, 1.44],
+      [0.35, 1.42],
+      [1.08, 0.94],
+      [1.82, 0.78],
+      [1.95, 0.48],
+      [1.88, 0.24],
+    ],
+    glassProfile: [
+      [-1.58, 0.88],
+      [-1.46, 1.28],
+      [-0.78, 1.38],
+      [0.28, 1.36],
+      [0.92, 0.92],
+    ],
   },
   sedan: {
-    length: 4.55,
+    length: 4.6,
     width: 1.82,
-    bodyH: 0.54,
-    cabinH: 0.5,
-    cabinLen: 2.15,
-    cabinZ: -0.1,
-    groundClearance: 0.22,
+    groundClearance: 0.2,
     wheelRadius: 0.33,
+    beltY: 0.82,
+    roofY: 1.38,
+    profile: [
+      [-2.24, 0.24],
+      [-2.28, 0.78],
+      [-1.68, 0.88],
+      [-1.12, 1.36],
+      [0.24, 1.38],
+      [1.08, 0.9],
+      [2.12, 0.74],
+      [2.28, 0.44],
+      [2.2, 0.22],
+    ],
+    glassProfile: [
+      [-1.44, 0.88],
+      [-1.02, 1.3],
+      [0.2, 1.32],
+      [0.92, 0.88],
+    ],
   },
   suv: {
-    length: 4.65,
+    length: 4.72,
     width: 1.92,
-    bodyH: 0.68,
-    cabinH: 0.62,
-    cabinLen: 2.65,
-    cabinZ: -0.25,
-    groundClearance: 0.32,
+    groundClearance: 0.3,
     wheelRadius: 0.38,
+    beltY: 0.96,
+    roofY: 1.62,
+    hasRoofRails: true,
+    profile: [
+      [-2.32, 0.34],
+      [-2.35, 0.78],
+      [-2.24, 1.04],
+      [-2.02, 1.52],
+      [-1.72, 1.61],
+      [-0.85, 1.63],
+      [0.45, 1.61],
+      [1.18, 1.04],
+      [2.12, 0.92],
+      [2.32, 0.74],
+      [2.34, 0.44],
+      [2.22, 0.32],
+    ],
+    glassProfile: [
+      [-1.9, 1.05],
+      [-1.74, 1.48],
+      [-0.82, 1.54],
+      [0.38, 1.53],
+      [1.04, 1.05],
+    ],
   },
   luxury: {
-    length: 4.82,
+    length: 4.86,
     width: 1.94,
-    bodyH: 0.48,
-    cabinH: 0.44,
-    cabinLen: 2.05,
-    cabinZ: -0.18,
-    groundClearance: 0.18,
+    groundClearance: 0.16,
     wheelRadius: 0.34,
+    beltY: 0.76,
+    roofY: 1.28,
+    profile: [
+      [-2.38, 0.2],
+      [-2.42, 0.72],
+      [-1.78, 0.84],
+      [-1.08, 1.26],
+      [0.14, 1.28],
+      [1.02, 0.82],
+      [2.26, 0.64],
+      [2.42, 0.36],
+      [2.32, 0.18],
+    ],
+    glassProfile: [
+      [-1.5, 0.82],
+      [-0.98, 1.2],
+      [0.12, 1.22],
+      [0.88, 0.82],
+    ],
   },
 };
+
+function buildExtrudedShape(
+  pts: [number, number][],
+  depth: number,
+  bevelThickness = 0.06,
+  bevelSize = 0.05
+): THREE.ExtrudeGeometry {
+  const shape = new THREE.Shape();
+  shape.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) {
+    shape.lineTo(pts[i][0], pts[i][1]);
+  }
+  shape.closePath();
+
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth,
+    bevelEnabled: true,
+    bevelSegments: 3,
+    steps: 1,
+    bevelSize,
+    bevelThickness,
+  });
+  // Center extrusion along local Z so rotating Y by -PI/2 centers vehicle on X
+  geo.translate(0, 0, -depth / 2);
+  geo.computeVertexNormals();
+  return geo;
+}
 
 export const VehicleMesh: React.FC<VehicleMeshProps> = ({
   vehicle,
@@ -76,10 +169,20 @@ export const VehicleMesh: React.FC<VehicleMeshProps> = ({
 }) => {
   const spec = VEHICLE_SPECS[vehicle.type];
   const paintColor = isSelected ? "#f59e0b" : vehicle.color;
-  const wheelOffsetX = spec.width / 2 - 0.08;
+
+  const { bodyGeo, glassGeo } = useMemo(() => {
+    const bGeo = buildExtrudedShape(spec.profile, spec.width - 0.14, 0.07, 0.055);
+    const gGeo = buildExtrudedShape(
+      spec.glassProfile,
+      spec.width - 0.09,
+      0.015,
+      0.015
+    );
+    return { bodyGeo: bGeo, glassGeo: gGeo };
+  }, [spec]);
+
+  const wheelOffsetX = spec.width / 2 - 0.06;
   const wheelOffsetZ = spec.length * 0.31;
-  const bodyCenterY = spec.groundClearance + spec.bodyH / 2;
-  const cabinCenterY = spec.groundClearance + spec.bodyH + spec.cabinH / 2 - 0.04;
 
   return (
     <group
@@ -90,105 +193,122 @@ export const VehicleMesh: React.FC<VehicleMeshProps> = ({
         onSelect();
       }}
     >
-      {/* Lower Sculpted Chassis */}
-      <mesh position={[0, bodyCenterY, 0]} castShadow receiveShadow>
-        <boxGeometry args={[spec.width, spec.bodyH, spec.length]} />
+      {/* Smooth Aerodynamic Sculpted Chassis & Cabin */}
+      <mesh
+        geometry={bodyGeo}
+        rotation={[0, -Math.PI / 2, 0]}
+        castShadow
+        receiveShadow
+      >
         <meshPhysicalMaterial
           color={paintColor}
-          metalness={0.5}
-          roughness={0.18}
+          metalness={0.55}
+          roughness={0.16}
           clearcoat={1}
-          clearcoatRoughness={0.08}
+          clearcoatRoughness={0.06}
+          envMapIntensity={1.65}
           clippingPlanes={clippingPlanes}
         />
       </mesh>
 
-      {/* Dark lower bumper skirt */}
-      <mesh position={[0, spec.groundClearance + 0.06, 0]} castShadow>
-        <boxGeometry args={[spec.width + 0.02, 0.14, spec.length + 0.04]} />
-        <meshStandardMaterial color="#1d2026" roughness={0.65} clippingPlanes={clippingPlanes} />
-      </mesh>
-
-      {/* Upper Greenhouse Cabin */}
-      <mesh position={[0, cabinCenterY, spec.cabinZ]} castShadow receiveShadow>
-        <boxGeometry args={[spec.width * 0.84, spec.cabinH, spec.cabinLen]} />
+      {/* Dark Tinted Wraparound Glass Greenhouse */}
+      <mesh geometry={glassGeo} rotation={[0, -Math.PI / 2, 0]}>
         <meshPhysicalMaterial
-          color={paintColor}
-          metalness={0.45}
-          roughness={0.18}
-          clearcoat={1}
-          clippingPlanes={clippingPlanes}
-        />
-      </mesh>
-
-      {/* Tinted Windshield, Rear & Side Windows */}
-      <mesh position={[0, cabinCenterY + 0.02, spec.cabinZ]} castShadow>
-        <boxGeometry args={[spec.width * 0.855, spec.cabinH * 0.72, spec.cabinLen * 0.88]} />
-        <meshPhysicalMaterial
-          color="#16212e"
-          roughness={0.06}
+          color="#131f2b"
+          roughness={0.04}
           metalness={0.35}
           clearcoat={1}
-          clippingPlanes={clippingPlanes}
-        />
-      </mesh>
-      <mesh position={[0, cabinCenterY + 0.01, spec.cabinZ + spec.cabinLen / 2 + 0.02]} rotation={[-0.45, 0, 0]}>
-        <boxGeometry args={[spec.width * 0.8, spec.cabinH * 0.85, 0.06]} />
-        <meshPhysicalMaterial
-          color="#182534"
-          roughness={0.06}
-          metalness={0.35}
-          clearcoat={1}
+          envMapIntensity={2.0}
           clippingPlanes={clippingPlanes}
         />
       </mesh>
 
-      {/* Front Radiator Grille */}
-      <mesh position={[0, bodyCenterY - 0.06, spec.length / 2 + 0.015]}>
-        <boxGeometry args={[spec.width * 0.56, spec.bodyH * 0.42, 0.04]} />
-        <meshStandardMaterial color="#181a1e" metalness={0.7} roughness={0.35} clippingPlanes={clippingPlanes} />
+      {/* Matte Black Lower Rocker Sill & Diffuser Skirt */}
+      <mesh position={[0, spec.groundClearance + 0.04, 0]} castShadow>
+        <boxGeometry args={[spec.width - 0.04, 0.11, spec.length * 0.94]} />
+        <meshStandardMaterial color="#181a1f" roughness={0.65} clippingPlanes={clippingPlanes} />
       </mesh>
 
-      {/* Front LED Headlights */}
+      {/* Optional Sleek SUV Roof Rails */}
+      {spec.hasRoofRails &&
+        [-1, 1].map((side) => (
+          <mesh
+            key={side}
+            position={[side * (spec.width * 0.32), spec.roofY + 0.07, -0.35]}
+            castShadow
+          >
+            <boxGeometry args={[0.045, 0.045, 2.1]} />
+            <meshStandardMaterial color="#cfd5dd" metalness={0.85} roughness={0.24} clippingPlanes={clippingPlanes} />
+          </mesh>
+        ))}
+
+      {/* Metallic Multi-Slat Front Radiator Grille */}
+      <mesh position={[0, spec.groundClearance + 0.26, spec.length / 2 + 0.025]}>
+        <boxGeometry args={[spec.width * 0.56, 0.24, 0.04]} />
+        <meshStandardMaterial color="#17191e" metalness={0.75} roughness={0.32} clippingPlanes={clippingPlanes} />
+      </mesh>
+      <mesh position={[0, spec.groundClearance + 0.3, spec.length / 2 + 0.042]}>
+        <boxGeometry args={[spec.width * 0.52, 0.025, 0.02]} />
+        <meshStandardMaterial color="#d4d8df" metalness={0.92} roughness={0.18} clippingPlanes={clippingPlanes} />
+      </mesh>
+
+      {/* Sleek LED DRL Headlights */}
       {[-1, 1].map((side) => (
         <mesh
           key={`hl_${side}`}
-          position={[side * (spec.width * 0.36), bodyCenterY + 0.08, spec.length / 2 + 0.012]}
+          position={[side * (spec.width * 0.36), spec.beltY - 0.16, spec.length / 2 - 0.04]}
+          rotation={[0, side * 0.12, 0]}
         >
-          <boxGeometry args={[0.32, 0.11, 0.04]} />
+          <boxGeometry args={[0.34, 0.09, 0.08]} />
           <meshStandardMaterial
             color="#f8fbff"
             emissive="#fff6dc"
-            emissiveIntensity={lightsOn ? 2.8 : 0.35}
+            emissiveIntensity={lightsOn ? 3.2 : 0.45}
             clippingPlanes={clippingPlanes}
           />
         </mesh>
       ))}
 
-      {/* Rear Full-Width LED Tail Light Bar */}
-      <mesh position={[0, bodyCenterY + 0.1, -spec.length / 2 - 0.012]}>
-        <boxGeometry args={[spec.width * 0.86, 0.1, 0.035]} />
+      {/* Rear Full-Width LED Tail Light Bar & Twin Chrome Exhausts */}
+      <mesh position={[0, spec.beltY - 0.06, -spec.length / 2 + 0.02]}>
+        <boxGeometry args={[spec.width * 0.84, 0.08, 0.05]} />
         <meshStandardMaterial
-          color="#b91c1c"
+          color="#991b1b"
           emissive="#ef4444"
-          emissiveIntensity={lightsOn ? 2.2 : 0.4}
+          emissiveIntensity={lightsOn ? 2.4 : 0.45}
           clippingPlanes={clippingPlanes}
         />
       </mesh>
-
-      {/* Side Mirrors */}
-      {[-1, 1].map((side) => (
+      {[-0.45, 0.45].map((ex, i) => (
         <mesh
-          key={`mir_${side}`}
-          position={[side * (spec.width / 2 + 0.08), bodyCenterY + spec.bodyH / 2 + 0.06, spec.cabinZ + spec.cabinLen * 0.34]}
-          castShadow
+          key={`ex_${i}`}
+          position={[ex, spec.groundClearance + 0.05, -spec.length / 2 + 0.02]}
+          rotation={[Math.PI / 2, 0, 0]}
         >
-          <boxGeometry args={[0.16, 0.09, 0.11]} />
-          <meshStandardMaterial color={paintColor} roughness={0.22} metalness={0.4} clippingPlanes={clippingPlanes} />
+          <cylinderGeometry args={[0.04, 0.04, 0.08, 12]} />
+          <meshStandardMaterial color="#d4d8df" metalness={0.92} roughness={0.18} clippingPlanes={clippingPlanes} />
         </mesh>
       ))}
 
-      {/* 4 Wheels with Rubber Tires & Metallic Alloy Rims */}
+      {/* Aerodynamic Wing Mirrors */}
+      {[-1, 1].map((side) => (
+        <mesh
+          key={`mir_${side}`}
+          position={[side * (spec.width / 2 + 0.05), spec.beltY + 0.05, 0.56]}
+          castShadow
+        >
+          <boxGeometry args={[0.16, 0.085, 0.12]} />
+          <meshPhysicalMaterial
+            color={paintColor}
+            roughness={0.18}
+            metalness={0.45}
+            clearcoat={1}
+            clippingPlanes={clippingPlanes}
+          />
+        </mesh>
+      ))}
+
+      {/* 4 Detailed 5-Spoke Alloy Wheels with Brake Discs & Rubber Tires */}
       {[
         [-wheelOffsetX, wheelOffsetZ],
         [wheelOffsetX, wheelOffsetZ],
@@ -198,18 +318,41 @@ export const VehicleMesh: React.FC<VehicleMeshProps> = ({
         <group key={idx} position={[wx, spec.wheelRadius, wz]} rotation={[0, 0, Math.PI / 2]}>
           {/* Rubber Tire */}
           <mesh castShadow>
-            <cylinderGeometry args={[spec.wheelRadius, spec.wheelRadius, 0.24, 24]} />
-            <meshStandardMaterial color="#18191d" roughness={0.86} clippingPlanes={clippingPlanes} />
+            <cylinderGeometry args={[spec.wheelRadius, spec.wheelRadius, 0.25, 28]} />
+            <meshStandardMaterial color="#18191d" roughness={0.88} clippingPlanes={clippingPlanes} />
           </mesh>
-          {/* Alloy Rim */}
+          {/* Dark Brake Rotor Backing */}
           <mesh>
-            <cylinderGeometry args={[spec.wheelRadius * 0.62, spec.wheelRadius * 0.62, 0.255, 16]} />
-            <meshStandardMaterial color="#cfd5dd" metalness={0.88} roughness={0.22} clippingPlanes={clippingPlanes} />
+            <cylinderGeometry args={[spec.wheelRadius * 0.64, spec.wheelRadius * 0.64, 0.255, 20]} />
+            <meshStandardMaterial color="#2c3038" metalness={0.75} roughness={0.35} clippingPlanes={clippingPlanes} />
           </mesh>
-          {/* Center Hub */}
+          {/* Metallic Outer Rim Barrel */}
           <mesh>
-            <cylinderGeometry args={[spec.wheelRadius * 0.2, spec.wheelRadius * 0.2, 0.27, 12]} />
-            <meshStandardMaterial color="#272b33" metalness={0.8} roughness={0.3} clippingPlanes={clippingPlanes} />
+            <torusGeometry args={[spec.wheelRadius * 0.62, 0.024, 8, 24]} />
+            <meshStandardMaterial color="#dbe0e8" metalness={0.92} roughness={0.18} clippingPlanes={clippingPlanes} />
+          </mesh>
+          {/* 5 Alloy Spokes */}
+          {[0, 1, 2, 3, 4].map((sp) => {
+            const ang = (sp * Math.PI * 2) / 5;
+            return (
+              <mesh
+                key={sp}
+                position={[
+                  Math.cos(ang) * spec.wheelRadius * 0.3,
+                  0,
+                  Math.sin(ang) * spec.wheelRadius * 0.3,
+                ]}
+                rotation={[0, -ang, 0]}
+              >
+                <boxGeometry args={[spec.wheelRadius * 0.56, 0.265, 0.038]} />
+                <meshStandardMaterial color="#cfd5dd" metalness={0.9} roughness={0.2} clippingPlanes={clippingPlanes} />
+              </mesh>
+            );
+          })}
+          {/* Center Cap */}
+          <mesh>
+            <cylinderGeometry args={[spec.wheelRadius * 0.16, spec.wheelRadius * 0.16, 0.275, 14]} />
+            <meshStandardMaterial color="#1f232a" metalness={0.8} roughness={0.28} clippingPlanes={clippingPlanes} />
           </mesh>
         </group>
       ))}

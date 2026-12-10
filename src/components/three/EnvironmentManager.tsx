@@ -11,63 +11,149 @@ interface EnvironmentManagerProps {
   exteriorLightsOn: boolean;
 }
 
-const StylizedTree: React.FC<{
+const CANOPY_PALETTE = [
+  "#3b5e34",
+  "#4a6e3e",
+  "#2e4d29",
+  "#557845",
+  "#426338",
+];
+
+const TREE_CLUSTERS: [number, number, number, number, number][] = [
+  [0, 3.05, 0, 0.88, 0],
+  [0.62, 2.8, 0.36, 0.72, 1],
+  [-0.58, 2.86, 0.42, 0.76, 2],
+  [0.45, 2.74, -0.52, 0.74, 3],
+  [-0.52, 2.9, -0.45, 0.7, 4],
+  [0.12, 3.65, 0.14, 0.78, 1],
+  [-0.36, 3.5, -0.22, 0.66, 0],
+  [0.44, 3.45, -0.18, 0.64, 3],
+  [0.95, 2.48, 0.08, 0.58, 4],
+  [-0.92, 2.55, -0.06, 0.62, 1],
+  [0.05, 2.5, 0.88, 0.6, 2],
+  [-0.12, 2.58, -0.86, 0.58, 0],
+  [0.68, 3.15, 0.56, 0.52, 3],
+  [-0.64, 3.2, 0.52, 0.54, 4],
+  [0.52, 3.25, -0.58, 0.5, 1],
+  [-0.56, 3.15, -0.52, 0.52, 2],
+  [-0.1, 4.02, -0.05, 0.56, 3],
+  [0.24, 3.85, 0.34, 0.48, 0],
+  [-0.28, 3.82, 0.28, 0.48, 4],
+];
+
+const RealisticCanopyTree: React.FC<{
   position: [number, number, number];
   scale?: number;
   variant?: number;
 }> = ({ position, scale = 1, variant = 0 }) => {
-  const leafColors = ["#3a6b35", "#487c3e", "#2e592d", "#518244"];
-  const leafColor = leafColors[variant % leafColors.length];
+  const barkTex = useMemo(() => getArchitecturalTexture("wood", 1, 3), []);
+
   return (
-    <group position={position} scale={scale}>
-      {/* Sculpted Trunk */}
-      <mesh position={[0, 1.1, 0]} castShadow receiveShadow>
-        <cylinderGeometry args={[0.12, 0.2, 2.2, 10]} />
-        <meshStandardMaterial color="#59412e" roughness={0.92} />
+    <group position={position} scale={scale} rotation={[0, variant * 1.15, 0]}>
+      {/* Tapered Bark Trunk with Root Flare */}
+      <mesh position={[0, 1.15, 0]} castShadow receiveShadow>
+        <cylinderGeometry args={[0.11, 0.24, 2.35, 12]} />
+        <meshStandardMaterial
+          color="#5c4738"
+          map={barkTex.map}
+          bumpMap={barkTex.bumpMap}
+          bumpScale={0.04}
+          roughness={0.94}
+        />
       </mesh>
-      {/* Multi-tier realistic organic canopy */}
-      <mesh position={[0, 2.65, 0]} castShadow receiveShadow>
-        <dodecahedronGeometry args={[1.25, 1]} />
-        <meshStandardMaterial color={leafColor} roughness={0.86} />
+      {/* Root buttresses */}
+      <mesh position={[0, 0.14, 0]} receiveShadow>
+        <cylinderGeometry args={[0.21, 0.34, 0.28, 10]} />
+        <meshStandardMaterial color="#4e3c2f" roughness={0.95} />
       </mesh>
-      <mesh position={[0.68, 2.25, 0.45]} castShadow>
-        <dodecahedronGeometry args={[0.82, 1]} />
-        <meshStandardMaterial color={leafColor} roughness={0.86} />
-      </mesh>
-      <mesh position={[-0.65, 2.35, -0.35]} castShadow>
-        <dodecahedronGeometry args={[0.88, 1]} />
-        <meshStandardMaterial color="#3d7038" roughness={0.86} />
-      </mesh>
-      <mesh position={[0.1, 3.45, -0.15]} castShadow>
-        <dodecahedronGeometry args={[0.78, 1]} />
-        <meshStandardMaterial color="#4e8544" roughness={0.84} />
-      </mesh>
+
+      {/* 4 Primary Angled Branches */}
+      {[
+        [0.42, 2.25, 0.22, 0.25, 0.62, 0.48],
+        [-0.4, 2.3, -0.18, -0.22, -0.58, 0.44],
+        [0.14, 2.35, -0.38, -0.52, 0.15, 0.42],
+        [-0.18, 2.2, 0.38, 0.52, -0.14, 0.4],
+      ].map(([bx, by, bz, rx, rz, rY], idx) => (
+        <mesh
+          key={idx}
+          position={[bx, by, bz]}
+          rotation={[rx, rY, rz]}
+          castShadow
+        >
+          <cylinderGeometry args={[0.045, 0.08, 1.15, 8]} />
+          <meshStandardMaterial color="#584334" roughness={0.92} />
+        </mesh>
+      ))}
+
+      {/* Overlapping Soft Organic Foliage Clusters */}
+      {TREE_CLUSTERS.map(([cx, cy, cz, rad, colorIdx], idx) => (
+        <mesh key={idx} position={[cx, cy, cz]} castShadow receiveShadow>
+          <icosahedronGeometry args={[rad, 2]} />
+          <meshStandardMaterial
+            color={CANOPY_PALETTE[(colorIdx + variant) % CANOPY_PALETTE.length]}
+            roughness={0.88}
+          />
+        </mesh>
+      ))}
     </group>
   );
 };
+
+const CypressTree: React.FC<{
+  position: [number, number, number];
+  scale?: number;
+}> = ({ position, scale = 1 }) => (
+  <group position={position} scale={scale}>
+    <mesh position={[0, 0.55, 0]} castShadow>
+      <cylinderGeometry args={[0.07, 0.11, 1.1, 8]} />
+      <meshStandardMaterial color="#4f3c2d" roughness={0.94} />
+    </mesh>
+    {[
+      [0, 1.3, 0, 0.44],
+      [0, 1.85, 0, 0.4],
+      [0, 2.4, 0, 0.34],
+      [0, 2.92, 0, 0.27],
+      [0, 3.38, 0, 0.19],
+      [0, 3.74, 0, 0.12],
+    ].map(([x, y, z, r], i) => (
+      <mesh key={i} position={[x, y, z]} castShadow receiveShadow>
+        <icosahedronGeometry args={[r, 2]} />
+        <meshStandardMaterial
+          color={i % 2 === 0 ? "#314f2d" : "#3a5c35"}
+          roughness={0.88}
+        />
+      </mesh>
+    ))}
+  </group>
+);
 
 const GardenShrub: React.FC<{
   position: [number, number, number];
   hasFlowers?: boolean;
 }> = ({ position, hasFlowers = false }) => (
   <group position={position}>
-    <mesh position={[0, 0.28, 0]} castShadow receiveShadow>
-      <dodecahedronGeometry args={[0.38, 1]} />
-      <meshStandardMaterial color="#3c6e37" roughness={0.88} />
+    <mesh position={[0, 0.26, 0]} castShadow receiveShadow>
+      <icosahedronGeometry args={[0.34, 2]} />
+      <meshStandardMaterial color="#3c5e35" roughness={0.88} />
     </mesh>
-    <mesh position={[0.24, 0.22, 0.14]} castShadow>
-      <dodecahedronGeometry args={[0.26, 1]} />
-      <meshStandardMaterial color="#4b7f40" roughness={0.88} />
+    <mesh position={[0.24, 0.2, 0.14]} castShadow>
+      <icosahedronGeometry args={[0.24, 2]} />
+      <meshStandardMaterial color="#4c7041" roughness={0.88} />
+    </mesh>
+    <mesh position={[-0.2, 0.18, -0.12]} castShadow>
+      <icosahedronGeometry args={[0.22, 2]} />
+      <meshStandardMaterial color="#33522d" roughness={0.88} />
     </mesh>
     {hasFlowers &&
       [
-        [0.12, 0.46, 0.18, "#f472b6"],
-        [-0.14, 0.48, 0.1, "#fbbf24"],
-        [0.05, 0.52, -0.12, "#f87171"],
+        [0.12, 0.44, 0.18, "#e28ca8"],
+        [-0.14, 0.45, 0.1, "#e8c068"],
+        [0.05, 0.48, -0.12, "#d8736a"],
+        [0.24, 0.34, 0.2, "#f0e7d8"],
       ].map(([x, y, z, col], i) => (
         <mesh key={i} position={[x as number, y as number, z as number]}>
-          <sphereGeometry args={[0.06, 8, 8]} />
-          <meshStandardMaterial color={col as string} roughness={0.6} />
+          <sphereGeometry args={[0.045, 8, 8]} />
+          <meshStandardMaterial color={col as string} roughness={0.68} />
         </mesh>
       ))}
   </group>
@@ -79,11 +165,11 @@ const OutdoorBollardLight: React.FC<{
 }> = ({ position, on }) => (
   <group position={position}>
     <mesh position={[0, 0.35, 0]} castShadow>
-      <cylinderGeometry args={[0.055, 0.065, 0.7, 12]} />
-      <meshStandardMaterial color="#25282e" metalness={0.65} roughness={0.35} />
+      <cylinderGeometry args={[0.05, 0.06, 0.7, 12]} />
+      <meshStandardMaterial color="#23262d" metalness={0.7} roughness={0.32} />
     </mesh>
     <mesh position={[0, 0.64, 0]}>
-      <cylinderGeometry args={[0.05, 0.05, 0.14, 12]} />
+      <cylinderGeometry args={[0.046, 0.046, 0.14, 12]} />
       <meshStandardMaterial
         color="#fff6df"
         emissive="#ffca6b"
@@ -94,7 +180,7 @@ const OutdoorBollardLight: React.FC<{
       <pointLight
         position={[0, 0.72, 0]}
         color="#ffd280"
-        intensity={1.5}
+        intensity={1.4}
         distance={5.5}
         decay={2}
       />
@@ -111,6 +197,7 @@ export const EnvironmentManager: React.FC<EnvironmentManagerProps> = ({
   const grassTex = useMemo(() => getArchitecturalTexture("grass", 18, 18), []);
   const paverTex = useMemo(() => getArchitecturalTexture("concrete_paver", 4, 8), []);
   const wallTex = useMemo(() => getArchitecturalTexture("plaster", 8, 2), []);
+  const asphaltTex = useMemo(() => getArchitecturalTexture("asphalt", 18, 3), []);
 
   const margin = landscaping.plotMargin;
   const plotMinX = buildingBounds.minX - margin * 0.72;
@@ -122,7 +209,6 @@ export const EnvironmentManager: React.FC<EnvironmentManagerProps> = ({
   const plotCx = (plotMinX + plotMaxX) / 2;
   const plotCz = (plotMinZ + plotMaxZ) / 2;
 
-  // Locate car parking room if present to align driveway & compound gate
   const parkingRoom = groundFloor.rooms.find((r) => r.type === "parking");
   const drivewayCenterX = parkingRoom
     ? (parkingRoom.bounds.minX + parkingRoom.bounds.maxX) / 2
@@ -131,9 +217,11 @@ export const EnvironmentManager: React.FC<EnvironmentManagerProps> = ({
     ? Math.max(3.2, parkingRoom.bounds.maxX - parkingRoom.bounds.minX + 0.2)
     : 3.4;
 
-  // Footpath aligns to south main door or center-left entrance
   const footpathX = parkingRoom
-    ? Math.min(buildingBounds.minX + (buildingBounds.maxX - buildingBounds.minX) * 0.45, drivewayCenterX - 3.6)
+    ? Math.min(
+        buildingBounds.minX + (buildingBounds.maxX - buildingBounds.minX) * 0.45,
+        drivewayCenterX - 3.6
+      )
     : plotCx;
 
   const gateLeft = drivewayCenterX - drivewayWidth / 2;
@@ -142,10 +230,10 @@ export const EnvironmentManager: React.FC<EnvironmentManagerProps> = ({
 
   return (
     <group name="environment_landscape">
-      {/* Extended Neighborhood Ground Plane */}
+      {/* Extended Neighborhood Terrain (Natural Muted Olive-Green) */}
       <mesh position={[plotCx, -0.18, plotCz]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[180, 180]} />
-        <meshStandardMaterial color="#58704a" roughness={0.96} />
+        <meshStandardMaterial color="#4b5d3f" roughness={0.96} />
       </mesh>
 
       {/* Residential Grass Lawn Plot */}
@@ -153,36 +241,49 @@ export const EnvironmentManager: React.FC<EnvironmentManagerProps> = ({
         <mesh position={[plotCx, -0.09, plotCz]} receiveShadow>
           <boxGeometry args={[plotW, 0.16, plotD]} />
           <meshStandardMaterial
-            color="#8bb36f"
+            color="#7d9664"
             map={grassTex.map}
             bumpMap={grassTex.bumpMap}
             bumpScale={0.04}
+            roughnessMap={grassTex.roughnessMap}
             roughness={0.95}
           />
         </mesh>
       )}
 
-      {/* Paved Front Street & Sidewalk */}
+      {/* Paved Front Asphalt Street, Concrete Curb & Jointed Sidewalk */}
       <group position={[plotCx, -0.11, plotMaxZ + 4.4]}>
         <mesh receiveShadow>
-          <boxGeometry args={[120, 0.12, 6.2]} />
-          <meshStandardMaterial color="#343840" roughness={0.9} />
+          <boxGeometry args={[120, 0.12, 6.4]} />
+          <meshStandardMaterial
+            color="#4c5159"
+            map={asphaltTex.map}
+            bumpMap={asphaltTex.bumpMap}
+            bumpScale={0.03}
+            roughnessMap={asphaltTex.roughnessMap}
+            roughness={0.92}
+          />
         </mesh>
-        {/* Dashed road center line */}
+        {/* Dashed road center markings */}
         {Array.from({ length: 14 }).map((_, i) => (
           <mesh key={i} position={[-36 + i * 5.5, 0.065, 0]}>
-            <boxGeometry args={[2.6, 0.01, 0.16]} />
+            <boxGeometry args={[2.6, 0.01, 0.15]} />
             <meshStandardMaterial color="#d4d4d8" roughness={0.8} />
           </mesh>
         ))}
-        {/* Concrete sidewalk */}
-        <mesh position={[0, 0.04, -3.7]} receiveShadow>
-          <boxGeometry args={[120, 0.14, 1.35]} />
+        {/* Raised concrete street curb */}
+        <mesh position={[0, 0.06, -3.12]} receiveShadow>
+          <boxGeometry args={[120, 0.16, 0.2]} />
+          <meshStandardMaterial color="#9fa1a6" roughness={0.85} />
+        </mesh>
+        {/* Expansion-jointed concrete sidewalk */}
+        <mesh position={[0, 0.04, -3.9]} receiveShadow>
+          <boxGeometry args={[120, 0.14, 1.4]} />
           <meshStandardMaterial color="#b4b0a8" roughness={0.88} />
         </mesh>
       </group>
 
-      {/* Driveway Leading to Car Parking */}
+      {/* Travertine/Cobble Paver Driveway */}
       {landscaping.showDriveway && (
         <mesh
           position={[
@@ -203,8 +304,9 @@ export const EnvironmentManager: React.FC<EnvironmentManagerProps> = ({
             color="#a3a7ad"
             map={paverTex.map}
             bumpMap={paverTex.bumpMap}
-            bumpScale={0.03}
-            roughness={0.85}
+            bumpScale={0.035}
+            roughnessMap={paverTex.roughnessMap}
+            roughness={0.86}
           />
         </mesh>
       )}
@@ -224,7 +326,7 @@ export const EnvironmentManager: React.FC<EnvironmentManagerProps> = ({
               ]}
               receiveShadow
             >
-              <boxGeometry args={[1.35, 0.04, 0.62]} />
+              <boxGeometry args={[1.38, 0.04, 0.62]} />
               <meshStandardMaterial color="#ccc6bc" roughness={0.78} />
             </mesh>
           ))}
@@ -234,35 +336,34 @@ export const EnvironmentManager: React.FC<EnvironmentManagerProps> = ({
       {/* Compound Boundary Walls */}
       {landscaping.showBoundaryWall && (
         <group>
-          {/* Back North Boundary Wall */}
           <mesh position={[plotCx, wallH / 2 - 0.05, plotMinZ]} castShadow receiveShadow>
             <boxGeometry args={[plotW, wallH, 0.24]} />
             <meshStandardMaterial
               color={landscaping.boundaryWallColor}
               map={wallTex.map}
+              roughnessMap={wallTex.roughnessMap}
               roughness={0.85}
             />
           </mesh>
-          {/* West Boundary Wall */}
           <mesh position={[plotMinX, wallH / 2 - 0.05, plotCz]} castShadow receiveShadow>
             <boxGeometry args={[0.24, wallH, plotD]} />
             <meshStandardMaterial
               color={landscaping.boundaryWallColor}
               map={wallTex.map}
+              roughnessMap={wallTex.roughnessMap}
               roughness={0.85}
             />
           </mesh>
-          {/* East Boundary Wall */}
           <mesh position={[plotMaxX, wallH / 2 - 0.05, plotCz]} castShadow receiveShadow>
             <boxGeometry args={[0.24, wallH, plotD]} />
             <meshStandardMaterial
               color={landscaping.boundaryWallColor}
               map={wallTex.map}
+              roughnessMap={wallTex.roughnessMap}
               roughness={0.85}
             />
           </mesh>
 
-          {/* Front South Wall (Left of driveway gate) */}
           {gateLeft > plotMinX + 0.5 && (
             <mesh
               position={[(plotMinX + gateLeft) / 2, wallH / 2 - 0.05, plotMaxZ]}
@@ -277,7 +378,6 @@ export const EnvironmentManager: React.FC<EnvironmentManagerProps> = ({
               />
             </mesh>
           )}
-          {/* Front South Wall (Right of driveway gate) */}
           {plotMaxX > gateRight + 0.5 && (
             <mesh
               position={[(gateRight + plotMaxX) / 2, wallH / 2 - 0.05, plotMaxZ]}
@@ -293,7 +393,12 @@ export const EnvironmentManager: React.FC<EnvironmentManagerProps> = ({
             </mesh>
           )}
 
-          {/* Gate Pillars with Caps */}
+          {/* Wall Coping Trim */}
+          <mesh position={[plotCx, wallH - 0.04, plotMinZ]}>
+            <boxGeometry args={[plotW + 0.06, 0.06, 0.28]} />
+            <meshStandardMaterial color="#3c3e44" roughness={0.65} />
+          </mesh>
+
           {[gateLeft, gateRight, plotMinX, plotMaxX].map((px, idx) => (
             <group key={idx} position={[px, 0, plotMaxZ]}>
               <mesh position={[0, (wallH + 0.24) / 2 - 0.05, 0]} castShadow receiveShadow>
@@ -304,7 +409,6 @@ export const EnvironmentManager: React.FC<EnvironmentManagerProps> = ({
                 <boxGeometry args={[0.48, 0.08, 0.48]} />
                 <meshStandardMaterial color="#272a30" roughness={0.5} />
               </mesh>
-              {/* Gate Pillar Lamp */}
               {landscaping.showOutdoorLights && (idx === 0 || idx === 1) && (
                 <group position={[0, wallH + 0.36, 0]}>
                   <mesh>
@@ -331,7 +435,7 @@ export const EnvironmentManager: React.FC<EnvironmentManagerProps> = ({
         </group>
       )}
 
-      {/* Compound Gate (Modern Slatted Wood & Steel Double Gate — slightly open invitingly) */}
+      {/* Compound Gate */}
       {landscaping.showCompoundGate && (
         <group position={[drivewayCenterX, 0, plotMaxZ]}>
           {[-1, 1].map((side) => {
@@ -343,12 +447,10 @@ export const EnvironmentManager: React.FC<EnvironmentManagerProps> = ({
                 rotation={[0, side * 0.24, 0]}
               >
                 <group position={[-side * (leafW / 2), 0.78, 0]}>
-                  {/* Steel outer frame */}
                   <mesh castShadow>
                     <boxGeometry args={[leafW, 1.48, 0.06]} />
                     <meshStandardMaterial color="#272a30" metalness={0.7} roughness={0.35} />
                   </mesh>
-                  {/* Warm wood infill slats */}
                   {Array.from({ length: 6 }).map((_, sIdx) => (
                     <mesh key={sIdx} position={[0, -0.5 + sIdx * 0.2, 0]}>
                       <boxGeometry args={[leafW - 0.14, 0.13, 0.075]} />
@@ -362,25 +464,30 @@ export const EnvironmentManager: React.FC<EnvironmentManagerProps> = ({
         </group>
       )}
 
-      {/* Garden Plants, Shrubs, and Flower Beds */}
+      {/* Architectural Stone-Coped Planter Boxes, Shrubs & Flowers */}
       {landscaping.showGarden && (
         <group>
-          {/* Front Facade Planter Bed */}
-          <mesh
-            position={[
-              (buildingBounds.minX + footpathX - 1.2) / 2,
-              0.12,
-              buildingBounds.maxZ + 1.75,
-            ]}
-            receiveShadow
-          >
-            <boxGeometry
-              args={[Math.max(1.8, footpathX - buildingBounds.minX - 1.2), 0.24, 0.9]}
-            />
-            <meshStandardMaterial color="#594638" roughness={0.92} />
-          </mesh>
-          <GardenShrub position={[buildingBounds.minX + 0.8, 0, buildingBounds.maxZ + 1.75]} hasFlowers />
-          <GardenShrub position={[buildingBounds.minX + 2.1, 0, buildingBounds.maxZ + 1.75]} hasFlowers />
+          {(() => {
+            const bedW = Math.max(1.8, footpathX - buildingBounds.minX - 1.2);
+            const bedX = (buildingBounds.minX + footpathX - 1.2) / 2;
+            const bedZ = buildingBounds.maxZ + 1.75;
+            return (
+              <group position={[bedX, 0, bedZ]}>
+                {/* Stone planter surround */}
+                <mesh position={[0, 0.14, 0]} castShadow receiveShadow>
+                  <boxGeometry args={[bedW + 0.12, 0.28, 0.98]} />
+                  <meshStandardMaterial color="#6e685f" roughness={0.85} />
+                </mesh>
+                {/* Dark organic mulch bed */}
+                <mesh position={[0, 0.27, 0]} receiveShadow>
+                  <boxGeometry args={[bedW - 0.06, 0.04, 0.8]} />
+                  <meshStandardMaterial color="#3c2b1e" roughness={0.96} />
+                </mesh>
+              </group>
+            );
+          })()}
+          <GardenShrub position={[buildingBounds.minX + 0.8, 0.2, buildingBounds.maxZ + 1.75]} hasFlowers />
+          <GardenShrub position={[buildingBounds.minX + 2.1, 0.2, buildingBounds.maxZ + 1.75]} hasFlowers />
           <GardenShrub position={[buildingBounds.minX - 1.1, 0, buildingBounds.maxZ - 0.5]} />
           <GardenShrub position={[buildingBounds.minX - 1.1, 0, buildingBounds.minZ + 1.2]} hasFlowers />
           <GardenShrub position={[plotMinX + 1.4, 0, plotMaxZ - 1.2]} hasFlowers />
@@ -388,14 +495,18 @@ export const EnvironmentManager: React.FC<EnvironmentManagerProps> = ({
         </group>
       )}
 
-      {/* Lush Landscaping Trees */}
+      {/* Multi-Branch Canopy Trees & Ornamental Cypress Spires */}
       {landscaping.showTrees && (
         <group>
-          <StylizedTree position={[plotMinX + 2.1, 0, plotMaxZ - 2.3]} scale={1.1} variant={0} />
-          <StylizedTree position={[plotMinX + 1.9, 0, plotMinZ + 2.2]} scale={1.25} variant={1} />
-          <StylizedTree position={[plotMaxX - 2.0, 0, plotMinZ + 2.1]} scale={1.05} variant={2} />
-          <StylizedTree position={[plotMinX - 4.2, 0, plotCz]} scale={1.35} variant={3} />
-          <StylizedTree position={[plotMaxX + 4.5, 0, plotMaxZ - 3.0]} scale={1.2} variant={0} />
+          <RealisticCanopyTree position={[plotMinX + 2.1, 0, plotMaxZ - 2.3]} scale={1.08} variant={0} />
+          <RealisticCanopyTree position={[plotMinX + 1.9, 0, plotMinZ + 2.2]} scale={1.22} variant={1} />
+          <RealisticCanopyTree position={[plotMaxX - 2.0, 0, plotMinZ + 2.1]} scale={1.04} variant={2} />
+          <RealisticCanopyTree position={[plotMinX - 4.2, 0, plotCz]} scale={1.32} variant={3} />
+          <RealisticCanopyTree position={[plotMaxX + 4.5, 0, plotMaxZ - 3.0]} scale={1.18} variant={0} />
+
+          {/* Columnar Cypresses framing the entrance & east corner */}
+          <CypressTree position={[footpathX - 1.55, 0, plotMaxZ - 0.9]} scale={0.92} />
+          <CypressTree position={[plotMaxX - 1.1, 0, plotMaxZ - 1.2]} scale={1.0} />
         </group>
       )}
 
@@ -421,55 +532,70 @@ export const EnvironmentManager: React.FC<EnvironmentManagerProps> = ({
         </group>
       )}
 
-      {/* Optional Neighboring Houses Context */}
+      {/* Detailed Neighboring Context Residences */}
       {landscaping.showNeighbors && (
         <group>
-          {/* Left Neighbor Villa */}
           <group position={[plotMinX - 10.5, 0, plotCz - 1]}>
             <mesh position={[0, 3.1, 0]} castShadow receiveShadow>
               <boxGeometry args={[9.5, 6.2, 10.2]} />
               <meshStandardMaterial color="#d9d2c7" roughness={0.88} />
             </mesh>
-            <mesh position={[0, 6.4, 0]} castShadow>
-              <boxGeometry args={[10.3, 0.4, 11.0]} />
-              <meshStandardMaterial color="#4a4e54" roughness={0.75} />
+            <mesh position={[0, 6.42, 0]} castShadow>
+              <boxGeometry args={[10.5, 0.35, 11.2]} />
+              <meshStandardMaterial color="#3b3f46" roughness={0.72} />
             </mesh>
-            {/* Subtle neighbor windows */}
+            <mesh position={[0, 6.72, 0]} castShadow>
+              <boxGeometry args={[10.1, 0.35, 10.8]} />
+              <meshStandardMaterial color="#d4cec4" roughness={0.85} />
+            </mesh>
             {[-2.4, 2.4].map((wx) =>
               [1.8, 4.5].map((wy) => (
-                <mesh key={`${wx}_${wy}`} position={[wx, wy, 5.14]}>
-                  <boxGeometry args={[2.1, 1.4, 0.08]} />
-                  <meshStandardMaterial
-                    color="#394b5e"
-                    emissive="#ffdca0"
-                    emissiveIntensity={exteriorLightsOn ? 0.45 : 0}
-                    roughness={0.2}
-                  />
-                </mesh>
+                <group key={`${wx}_${wy}`} position={[wx, wy, 5.14]}>
+                  <mesh>
+                    <boxGeometry args={[2.22, 1.52, 0.1]} />
+                    <meshStandardMaterial color="#272b33" roughness={0.4} metalness={0.5} />
+                  </mesh>
+                  <mesh position={[0, 0, 0.03]}>
+                    <boxGeometry args={[2.06, 1.36, 0.06]} />
+                    <meshStandardMaterial
+                      color="#26384a"
+                      emissive="#ffdca0"
+                      emissiveIntensity={exteriorLightsOn ? 0.55 : 0.04}
+                      roughness={0.12}
+                      metalness={0.25}
+                    />
+                  </mesh>
+                </group>
               ))
             )}
           </group>
 
-          {/* Right Neighbor House */}
           <group position={[plotMaxX + 10.8, 0, plotCz - 0.5]}>
             <mesh position={[0, 2.4, 0]} castShadow receiveShadow>
               <boxGeometry args={[9.2, 4.8, 9.6]} />
               <meshStandardMaterial color="#cfd4d6" roughness={0.88} />
             </mesh>
-            <mesh position={[0, 5.0, 0]} castShadow>
-              <boxGeometry args={[9.8, 0.45, 10.2]} />
+            <mesh position={[0, 5.02, 0]} castShadow>
+              <boxGeometry args={[10.1, 0.4, 10.4]} />
               <meshStandardMaterial color="#5c4033" roughness={0.8} />
             </mesh>
             {[-2.2, 2.2].map((wx) => (
-              <mesh key={wx} position={[wx, 2.2, 4.84]}>
-                <boxGeometry args={[2.0, 1.5, 0.08]} />
-                <meshStandardMaterial
-                  color="#394b5e"
-                  emissive="#ffdca0"
-                  emissiveIntensity={exteriorLightsOn ? 0.35 : 0}
-                  roughness={0.2}
-                />
-              </mesh>
+              <group key={wx} position={[wx, 2.2, 4.84]}>
+                <mesh>
+                  <boxGeometry args={[2.12, 1.62, 0.1]} />
+                  <meshStandardMaterial color="#272b33" roughness={0.4} metalness={0.5} />
+                </mesh>
+                <mesh position={[0, 0, 0.03]}>
+                  <boxGeometry args={[1.96, 1.46, 0.06]} />
+                  <meshStandardMaterial
+                    color="#26384a"
+                    emissive="#ffdca0"
+                    emissiveIntensity={exteriorLightsOn ? 0.45 : 0.04}
+                    roughness={0.12}
+                    metalness={0.25}
+                  />
+                </mesh>
+              </group>
             ))}
           </group>
         </group>
