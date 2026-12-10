@@ -10,6 +10,7 @@ import {
   ExportModal,
   ProjectsModal,
 } from "@/components/dashboard/ProjectExportModals";
+import { WelcomeSlideModal } from "@/components/dashboard/WelcomeSlideModal";
 import { FloorPlanEditorModal } from "@/components/editor/FloorPlanEditorModal";
 import { useBuildingStore } from "@/store/useBuildingStore";
 import { useSettingsStore } from "@/store/useSettingsStore";
@@ -37,6 +38,8 @@ export const BuildRealStudio: React.FC = () => {
   const undo = useBuildingStore((s) => s.undo);
   const redo = useBuildingStore((s) => s.redo);
   const setStatusMessage = useBuildingStore((s) => s.setStatusMessage);
+  const startFromScratch = useBuildingStore((s) => s.startFromScratch);
+  const loadSampleProject = useBuildingStore((s) => s.loadSampleProject);
   const hydrateSettings = useSettingsStore((s) => s.hydrateSettings);
   const pageTitle = useSettingsStore((s) => s.settings.pageTitle);
 
@@ -52,6 +55,24 @@ export const BuildRealStudio: React.FC = () => {
 
   const [showProjects, setShowProjects] = useState(false);
   const [showExport, setShowExport] = useState(false);
+  const [showWelcome, setShowWelcome] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const forceWelcome = params.get("welcome") === "1";
+    const seen = localStorage.getItem("buildreal_welcome_seen") === "true";
+    if (forceWelcome || !seen) {
+      setShowWelcome(true);
+    }
+  }, []);
+
+  const handleCloseWelcome = () => {
+    setShowWelcome(false);
+    if (typeof window !== "undefined" && window.location.search.includes("welcome=1")) {
+      window.history.replaceState({}, "", window.location.pathname);
+    }
+  };
 
   // Global keyboard shortcuts (Ctrl+Z, Ctrl+Y)
   useEffect(() => {
@@ -104,6 +125,7 @@ export const BuildRealStudio: React.FC = () => {
       <TopToolbar
         onOpenProjects={() => setShowProjects(true)}
         onOpenExport={() => setShowExport(true)}
+        onOpenWelcome={() => setShowWelcome(true)}
         onQuickSave={handleQuickSave}
       />
 
@@ -124,6 +146,12 @@ export const BuildRealStudio: React.FC = () => {
         open={showProjects}
         onClose={() => setShowProjects(false)}
         onSaveCurrent={handleQuickSave}
+      />
+      <WelcomeSlideModal
+        open={showWelcome}
+        onClose={handleCloseWelcome}
+        onStartFromScratch={() => startFromScratch(true)}
+        onLoadSampleVilla={() => loadSampleProject("villa")}
       />
     </div>
   );

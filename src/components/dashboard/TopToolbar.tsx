@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import {
+  BookOpen,
   Box,
   Camera,
   Download,
@@ -11,6 +12,7 @@ import {
   Footprints,
   Layers,
   PencilLine,
+  Presentation,
   Redo2,
   Save,
   Scissors,
@@ -26,12 +28,14 @@ import { exportHighResPNG } from "@/lib/exportManager";
 interface TopToolbarProps {
   onOpenProjects: () => void;
   onOpenExport: () => void;
+  onOpenWelcome?: () => void;
   onQuickSave: () => Promise<void>;
 }
 
 export const TopToolbar: React.FC<TopToolbarProps> = ({
   onOpenProjects,
   onOpenExport,
+  onOpenWelcome,
   onQuickSave,
 }) => {
   const project = useBuildingStore((s) => s.project);
@@ -285,6 +289,24 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
           <Camera className="h-3.5 w-3.5" />
           <span className="hidden sm:inline">Render</span>
         </Button>
+
+        {onOpenWelcome && (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={onOpenWelcome}
+            title="Welcome Tour Slides"
+          >
+            <Presentation className="h-3.5 w-3.5" />
+          </Button>
+        )}
+
+        <Link href="/how-to" title="How-To User Guide">
+          <Button variant="ghost" size="sm">
+            <BookOpen className="h-3.5 w-3.5" />
+            <span className="hidden 2xl:inline">How To</span>
+          </Button>
+        </Link>
 
         <Link href="/settings" title="Brand, Designer & Page Settings">
           <Button variant="ghost" size="icon-sm">
