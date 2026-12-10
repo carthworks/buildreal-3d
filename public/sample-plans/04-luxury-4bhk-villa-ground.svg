@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 520" width="680" height="520" data-scale-ppm="40" data-plan-name="Luxury 4BHK Villa — Ground Floor">
+  <defs>
+    <pattern id="gridMinor3" width="20" height="20" patternUnits="userSpaceOnUse">
+      <path d="M 20 0 L 0 0 0 20" fill="none" stroke="#e2e8f0" stroke-width="0.6" />
+    </pattern>
+    <pattern id="gridMajor3" width="80" height="80" patternUnits="userSpaceOnUse">
+      <rect width="80" height="80" fill="url(#gridMinor3)" />
+      <path d="M 80 0 L 0 0 0 80" fill="none" stroke="#cbd5e1" stroke-width="1" />
+    </pattern>
+  </defs>
+
+  <rect x="0" y="0" width="680" height="520" fill="#ffffff" data-bg="true" />
+  <rect x="0" y="0" width="680" height="520" fill="url(#gridMajor3)" data-bg="true" />
+
+  <text x="30" y="20" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="700" fill="#0f172a">LUXURY 4BHK VILLA — GROUND FLOOR (40px = 1m)</text>
+  <text x="650" y="20" text-anchor="end" font-family="monospace" font-size="10" fill="#475569">50'10" × 37'9" (15.5m × 11.5m)</text>
+
+  <!-- Top Row -->
+  <rect x="30" y="30" width="160" height="220" fill="#f3e8ff" fill-opacity="0.55" stroke="#0f172a" stroke-width="6" data-room-type="dining" data-room-name="Formal Dining" />
+  <text x="110" y="135" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="700" fill="#1e293b">Formal Dining</text>
+  <text x="110" y="151" text-anchor="middle" font-family="monospace" font-size="10" fill="#475569">13'1" × 18'0"</text>
+
+  <rect x="190" y="30" width="160" height="220" fill="#fee2e2" fill-opacity="0.55" stroke="#0f172a" stroke-width="6" data-room-type="kitchen" data-room-name="Island Kitchen" />
+  <text x="270" y="135" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="700" fill="#1e293b">Island Kitchen</text>
+  <text x="270" y="151" text-anchor="middle" font-family="monospace" font-size="10" fill="#475569">13'1" × 18'0"</text>
+
+  <rect x="350" y="30" width="100" height="220" fill="#e0f2fe" fill-opacity="0.7" stroke="#0f172a" stroke-width="5" data-room-type="bathroom" data-room-name="En-Suite Bath" />
+  <text x="400" y="135" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="700" fill="#1e293b">En-Suite Bath</text>
+  <text x="400" y="151" text-anchor="middle" font-family="monospace" font-size="9" fill="#475569">8'2" × 18'0"</text>
+
+  <rect x="450" y="30" width="200" height="220" fill="#dbeafe" fill-opacity="0.6" stroke="#0f172a" stroke-width="6" data-room-type="bedroom" data-room-name="Primary Bedroom" />
+  <text x="550" y="135" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="700" fill="#1e293b">Primary Bedroom</text>
+  <text x="550" y="151" text-anchor="middle" font-family="monospace" font-size="10" fill="#475569">16'5" × 18'0"</text>
+
+  <!-- Bottom Row -->
+  <rect x="30" y="250" width="200" height="240" fill="#fef3c7" fill-opacity="0.6" stroke="#0f172a" stroke-width="6" data-room-type="living" data-room-name="Grand Living Hall" />
+  <text x="130" y="365" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="700" fill="#1e293b">Grand Living Hall</text>
+  <text x="130" y="381" text-anchor="middle" font-family="monospace" font-size="10" fill="#475569">16'5" × 19'8"</text>
+
+  <rect x="230" y="250" width="110" height="140" fill="#e2e8f0" fill-opacity="0.6" stroke="#0f172a" stroke-width="5" data-room-type="hallway" data-room-name="Foyer &amp; Stairs" />
+  <text x="285" y="316" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="700" fill="#1e293b">Foyer &amp; Stairs</text>
+  <text x="285" y="332" text-anchor="middle" font-family="monospace" font-size="9" fill="#475569">9'0" × 11'6"</text>
+
+  <rect x="230" y="390" width="110" height="100" fill="#d1fae5" fill-opacity="0.55" stroke="#0f172a" stroke-width="4" stroke-dasharray="6 3" data-room-type="porch" data-room-name="Front Porch" />
+  <text x="285" y="438" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="700" fill="#1e293b">Front Porch</text>
+  <text x="285" y="452" text-anchor="middle" font-family="monospace" font-size="9" fill="#475569">9'0" × 8'2"</text>
+
+  <rect x="340" y="250" width="110" height="240" fill="#dbeafe" fill-opacity="0.55" stroke="#0f172a" stroke-width="5" data-room-type="bedroom" data-room-name="Study / Bedroom" />
+  <text x="395" y="365" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="700" fill="#1e293b">Study / Bedroom</text>
+  <text x="395" y="381" text-anchor="middle" font-family="monospace" font-size="9" fill="#475569">9'0" × 19'8"</text>
+
+  <rect x="450" y="250" width="200" height="240" fill="#fde68a" fill-opacity="0.55" stroke="#0f172a" stroke-width="5" stroke-dasharray="6 3" data-room-type="parking" data-room-name="Double Car Parking" />
+  <text x="550" y="365" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="700" fill="#1e293b">Double Car Parking</text>
+  <text x="550" y="381" text-anchor="middle" font-family="monospace" font-size="10" fill="#475569">16'5" × 19'8"</text>
+
+  <line x1="30" y1="506" x2="650" y2="506" stroke="#334155" stroke-width="1.2" />
+  <text x="340" y="516" text-anchor="middle" font-family="monospace" font-size="10" font-weight="600" fill="#0f172a">VILLA SOUTH FRONTAGE — 50'10" (15.50 m)</text>
+</svg>

@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 480" width="600" height="480" data-scale-ppm="40" data-plan-name="Modern 3BHK — Second Floor Penthouse">
+  <defs>
+    <pattern id="gridMinor2" width="20" height="20" patternUnits="userSpaceOnUse">
+      <path d="M 20 0 L 0 0 0 20" fill="none" stroke="#e2e8f0" stroke-width="0.6" />
+    </pattern>
+    <pattern id="gridMajor2" width="80" height="80" patternUnits="userSpaceOnUse">
+      <rect width="80" height="80" fill="url(#gridMinor2)" />
+      <path d="M 80 0 L 0 0 0 80" fill="none" stroke="#cbd5e1" stroke-width="1" />
+    </pattern>
+  </defs>
+
+  <rect x="0" y="0" width="600" height="480" fill="#ffffff" data-bg="true" />
+  <rect x="0" y="0" width="600" height="480" fill="url(#gridMajor2)" data-bg="true" />
+
+  <text x="30" y="20" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="700" fill="#0f172a">MODERN 3BHK — SECOND FLOOR PENTHOUSE (40px = 1m)</text>
+  <text x="570" y="20" text-anchor="end" font-family="monospace" font-size="10" fill="#475569">44'3" × 34'5" (13.5m × 10.5m)</text>
+
+  <!-- Penthouse Enclosed Rooms -->
+  <rect x="80" y="40" width="220" height="240" fill="#fef3c7" fill-opacity="0.6" stroke="#0f172a" stroke-width="6" data-room-type="living" data-room-name="Penthouse Lounge" />
+  <text x="190" y="155" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="700" fill="#1e293b">Penthouse Lounge</text>
+  <text x="190" y="171" text-anchor="middle" font-family="monospace" font-size="10" fill="#475569">18'0" × 19'8"</text>
+
+  <rect x="300" y="40" width="220" height="160" fill="#dbeafe" fill-opacity="0.6" stroke="#0f172a" stroke-width="6" data-room-type="bedroom" data-room-name="Penthouse Suite" />
+  <text x="410" y="116" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="700" fill="#1e293b">Penthouse Suite</text>
+  <text x="410" y="132" text-anchor="middle" font-family="monospace" font-size="10" fill="#475569">18'0" × 13'1"</text>
+
+  <rect x="300" y="200" width="220" height="80" fill="#e0f2fe" fill-opacity="0.7" stroke="#0f172a" stroke-width="5" data-room-type="bathroom" data-room-name="Penthouse Bath" />
+  <text x="410" y="236" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="700" fill="#1e293b">Penthouse Bath</text>
+  <text x="410" y="250" text-anchor="middle" font-family="monospace" font-size="9" fill="#475569">18'0" × 6'7"</text>
+
+  <!-- Open Roof Terrace -->
+  <rect x="30" y="280" width="540" height="170" fill="#d1fae5" fill-opacity="0.55" stroke="#0f172a" stroke-width="4" stroke-dasharray="6 3" data-room-type="terrace" data-room-name="Open Roof Terrace" />
+  <text x="300" y="360" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="13" font-weight="700" fill="#065f46">Open Roof Terrace</text>
+  <text x="300" y="378" text-anchor="middle" font-family="monospace" font-size="10" fill="#047857">44'3" × 13'11"</text>
+
+  <line x1="30" y1="466" x2="570" y2="466" stroke="#334155" stroke-width="1.2" />
+  <text x="300" y="476" text-anchor="middle" font-family="monospace" font-size="10" font-weight="600" fill="#0f172a">PENTHOUSE &amp; ROOF TERRACE — 44'3" (13.50 m)</text>
+</svg>

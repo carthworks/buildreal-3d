@@ -1,0 +1,447 @@
+# Project: BuildReal 3D – 2D Floor Plan to Realistic 3D House Rendering
+
+## 1. Project Overview
+
+Build a professional, interactive 3D house visualization application that transforms uploaded 2D civil house floor plans into realistic, architecturally accurate 3D house models.
+
+The application should allow users to upload a ground floor plan, automatically generate a 3D house model using Three.js, customize architectural elements, add furniture and interior designs, visualize the house in a realistic environment, and explore the completed house interactively.
+
+If the user uploads a second-floor plan, the application must automatically generate and integrate the second floor into the existing 3D model, preserving the ground-floor structure.
+
+The final result should look like a real constructed residential house, not a simple block-based 3D visualization.
+
+## 2. Technology Stack
+
+Use the following technologies:
+
+- Next.js with App Router
+- TypeScript
+- Three.js
+- React Three Fiber
+- Drei
+- Shadcn UI
+- Tailwind CSS
+- Zustand for state management
+- React Hook Form
+- Zod for validation
+- Lucide React for icons
+
+Use a modular, scalable architecture.
+
+## 3. Floor Plan Upload and Processing
+
+Create an upload interface supporting:
+
+- JPG
+- PNG
+- PDF
+- SVG
+- CAD-compatible floor plan input where feasible
+
+Users should be able to upload civil floor plan drawings.
+
+The system should identify and extract:
+
+- External walls
+- Internal partition walls
+- Wall thickness
+- Room boundaries
+- Room dimensions
+- Doors
+- Windows
+- Staircases
+- Columns
+- Bathrooms
+- Kitchen
+- Living room
+- Bedrooms
+- Balconies
+- Utility areas
+- Car parking spaces
+
+Allow users to define the drawing scale using a known dimension.
+
+Provide a manual correction interface where users can adjust detected walls, dimensions, and room boundaries before generating the 3D model.
+
+Do not rely on image-based visual estimation alone when accurate dimensions are available.
+
+## 4. 2D Floor Plan to 3D Model Generation
+
+Generate a complete 3D architectural model from the uploaded floor plan.
+
+### Architectural elements
+
+- Construct walls with realistic thickness and height.
+- Generate floor slabs.
+- Generate roof slabs.
+- Create openings for doors and windows.
+- Generate columns and beams where represented.
+- Add staircase geometry.
+- Create balconies and terraces.
+- Support realistic architectural proportions.
+
+Default configuration:
+- Wall height: 10 feet
+- External wall thickness: 9 inches
+- Internal wall thickness: 4.5 inches
+- Floor slab thickness: 6 inches
+
+Allow users to customize these parameters.
+
+### Multi-floor support
+
+The application must support:
+
+- Ground floor
+- First floor
+- Second floor
+- Additional floors
+
+When a second-floor plan is uploaded:
+
+1. Parse the second-floor plan.
+2. Align it with the existing building footprint.
+3. Generate the upper-floor walls and rooms.
+4. Create connecting staircases.
+5. Generate floor slabs between levels.
+6. Preserve the existing ground floor.
+7. Update the complete 3D house model dynamically.
+
+Provide floor visibility controls:
+- Ground Floor
+- First Floor
+- Second Floor
+- All Floors
+- Exploded View
+
+## 5. Realistic Exterior Rendering
+
+Render the house with realistic materials and environmental elements.
+
+### Exterior materials
+
+- Cement plaster
+- Exterior paint
+- Brick
+- Stone cladding
+- Wood
+- Glass
+- Concrete
+- Roof tiles
+- Metal railings
+
+Allow users to customize the house exterior colors and materials.
+
+### Environment
+
+Add a realistic outdoor environment:
+
+- Blue sky
+- Dynamic sunlight
+- Directional shadows
+- HDRI environment lighting
+- Grass lawn
+- Garden plants
+- Trees
+- Shrubs
+- Flower beds
+- Boundary walls
+- Compound gates
+- Driveway
+- Footpaths
+- Outdoor lighting
+- Neighboring structures as optional context
+
+Provide day, evening, sunset, and night lighting modes.
+
+## 6. Interior Design and Furniture
+
+Automatically furnish rooms based on their detected room type.
+
+### Living Room
+- Sofa
+- Coffee table
+- TV unit
+- Curtains
+- Ceiling lights
+- Decorative wall panels
+- Indoor plants
+
+### Bedroom
+- Bed
+- Wardrobe
+- Side tables
+- Dressing table
+- Curtains
+- Ceiling fan
+- Lighting
+
+### Kitchen
+- Modular kitchen cabinets
+- Countertops
+- Sink
+- Refrigerator
+- Chimney
+- Stove
+- Kitchen island when space permits
+
+### Bathroom
+- Toilet
+- Wash basin
+- Shower
+- Bathtub when appropriate
+- Bathroom tiles
+- Mirrors
+- Glass partitions
+
+### Dining Room
+- Dining table
+- Dining chairs
+- Pendant lights
+- Storage cabinets
+
+### Additional interiors
+- False ceilings
+- LED lighting
+- Wall textures
+- Flooring tiles
+- Wooden flooring
+- Marble flooring
+- Doors
+- Windows
+- Glass panels
+- Curtains
+
+All furniture must be positioned according to room dimensions and avoid obstructing doors, windows, and walking paths.
+
+Furniture and interior objects must be editable, movable, rotatable, resizable, and removable.
+
+## 7. Car Parking and Vehicle Visualization
+
+If the uploaded floor plan contains a car parking area:
+
+- Automatically identify the parking zone.
+- Generate a realistic parking surface.
+- Add a realistic 3D car model.
+- Align the car within the parking space.
+- Allow users to select vehicle type:
+  - Hatchback
+  - Sedan
+  - SUV
+  - Luxury car
+
+Allow users to change car color, position, and rotation.
+
+If no car parking is detected, do not automatically add a car.
+
+## 8. Interactive 3D Viewer
+
+Create a high-quality interactive 3D viewport using Three.js and React Three Fiber.
+
+Features:
+
+- Orbit camera
+- Zoom
+- Pan
+- Rotate
+- First-person walkthrough
+- Exterior view
+- Interior view
+- Top view
+- Front elevation
+- Side elevation
+- Perspective view
+- Orthographic view
+- Floor isolation
+- Exploded building view
+- Section cut view
+
+Allow users to walk through the house using keyboard controls.
+
+Controls:
+- WASD movement
+- Mouse look
+- Collision detection
+- Doorway navigation
+
+Provide a realistic walkthrough experience.
+
+## 9. Rendering Quality
+
+Implement:
+
+- Physically based rendering (PBR)
+- Realistic material roughness and metalness
+- Ambient occlusion
+- Contact shadows
+- Soft directional shadows
+- Environment reflections
+- Tone mapping
+- Anti-aliasing
+- Realistic glass transparency
+- High-quality lighting
+
+Use optimized rendering techniques for smooth performance.
+
+Provide rendering quality modes:
+- Low
+- Medium
+- High
+- Ultra
+
+## 10. User Interface
+
+Design a professional architectural visualization dashboard.
+
+### Layout
+
+Left Sidebar:
+- Floor Plan Upload
+- Building Structure
+- Floors
+- Rooms
+- Furniture
+- Materials
+- Landscaping
+- Vehicles
+
+Center:
+- Interactive 3D viewport
+
+Right Sidebar:
+- Object properties
+- Dimensions
+- Material settings
+- Color settings
+- Position
+- Rotation
+- Scale
+- Lighting settings
+
+Top Toolbar:
+- Project name
+- Undo
+- Redo
+- Save
+- Export
+- Render
+- View modes
+- Floor selection
+
+Bottom Toolbar:
+- Camera controls
+- Zoom controls
+- Measurement tools
+- Rendering status
+
+Use a clean, premium architectural software interface inspired by professional CAD and 3D design tools.
+
+## 11. Project Management
+
+Users should be able to:
+
+- Create projects
+- Upload floor plans
+- Save projects
+- Reopen projects
+- Edit 3D house models
+- Manage multiple floors
+- Save material configurations
+- Store furniture layouts
+- Export project data
+
+Persist project data using a suitable database and object storage.
+
+## 12. Export Features
+
+Provide export functionality for:
+
+- GLB
+- GLTF
+- OBJ where supported
+- High-resolution PNG rendering
+- Floor-wise 3D models
+- Complete building model
+
+Allow users to generate high-quality exterior and interior screenshots.
+
+## 13. Application Architecture
+
+Separate the application into reusable modules:
+
+- FloorPlanUploader
+- FloorPlanParser
+- DimensionCalibration
+- WallGenerator
+- RoomGenerator
+- FloorGenerator
+- DoorGenerator
+- WindowGenerator
+- StaircaseGenerator
+- FurnitureGenerator
+- MaterialManager
+- EnvironmentManager
+- VehicleManager
+- LightingManager
+- CameraController
+- WalkthroughController
+- RenderingEngine
+- ExportManager
+
+Use a centralized building model data structure.
+
+All generated objects must be associated with the corresponding floor and room.
+
+## 14. Important Functional Requirements
+
+- The uploaded floor plan must drive the actual geometry generation.
+- Do not create a random house unrelated to the uploaded plan.
+- Preserve dimensions and spatial relationships.
+- Adding an upper floor must update the existing building.
+- Furniture must be placed inside the correct rooms.
+- Doors and windows must create actual wall openings.
+- Car parking should be derived from the floor plan.
+- Changes in dimensions must update the 3D model.
+- The rendering must be interactive, not a static image.
+- All UI controls must work.
+- Use realistic 3D assets instead of placeholder cubes wherever possible.
+- Avoid a generic AI-generated dashboard design.
+- Ensure responsive behavior.
+
+## 15. Development Approach
+
+Build the application incrementally.
+
+Phase 1:
+Create the Next.js dashboard and 3D viewer.
+
+Phase 2:
+Implement floor plan upload and scale calibration.
+
+Phase 3:
+Implement floor plan parsing and wall generation.
+
+Phase 4:
+Generate doors, windows, rooms, slabs, and staircases.
+
+Phase 5:
+Implement multi-floor integration.
+
+Phase 6:
+Add materials, furniture, interior design, and landscaping.
+
+Phase 7:
+Add vehicles, lighting, and environmental rendering.
+
+Phase 8:
+Implement walkthrough, editing, and camera controls.
+
+Phase 9:
+Implement saving, loading, and exporting.
+
+Phase 10:
+Optimize performance and polish the user interface.
+
+Start by implementing a working MVP with a sample floor plan. Then progressively implement the remaining features.
+
+The final application should feel like a professional residential architectural visualization tool capable of turning a civil floor plan into a realistic, interactive, fully furnished 3D house model.

@@ -1,0 +1,749 @@
+"use client";
+
+import React from "react";
+import {
+  CloudSun,
+  Moon,
+  RotateCw,
+  Sun,
+  Sunset,
+  Trash2,
+  SlidersHorizontal,
+} from "lucide-react";
+import { useBuildingStore } from "@/store/useBuildingStore";
+import {
+  InteriorFloorMaterialType,
+  LightingPreset,
+  RenderQuality,
+  VehicleType,
+} from "@/types/building";
+import { Button } from "@/components/ui/button";
+import { Badge, Input, Label, Separator } from "@/components/ui/primitives";
+import { Slider } from "@/components/ui/slider";
+import { Switch } from "@/components/ui/switch";
+import { mToFt } from "@/lib/utils";
+
+export const RightSidebar: React.FC = () => {
+  const project = useBuildingStore((s) => s.project);
+  const view = useBuildingStore((s) => s.view);
+  const setView = useBuildingStore((s) => s.setView);
+  const selectedObject = useBuildingStore((s) => s.selectedObject);
+  const updateWall = useBuildingStore((s) => s.updateWall);
+  const deleteWall = useBuildingStore((s) => s.deleteWall);
+  const updateOpening = useBuildingStore((s) => s.updateOpening);
+  const deleteOpening = useBuildingStore((s) => s.deleteOpening);
+  const updateRoom = useBuildingStore((s) => s.updateRoom);
+  const updateFurniture = useBuildingStore((s) => s.updateFurniture);
+  const deleteFurniture = useBuildingStore((s) => s.deleteFurniture);
+  const updateVehicle = useBuildingStore((s) => s.updateVehicle);
+  const deleteVehicle = useBuildingStore((s) => s.deleteVehicle);
+  const updateStaircase = useBuildingStore((s) => s.updateStaircase);
+  const deleteStaircase = useBuildingStore((s) => s.deleteStaircase);
+  const updateLighting = useBuildingStore((s) => s.updateLighting);
+  const setLightingPreset = useBuildingStore((s) => s.setLightingPreset);
+
+  const selectedFloor = selectedObject
+    ? project.floors.find((f) => f.id === selectedObject.floorId)
+    : null;
+
+  const renderInspector = () => {
+    if (!selectedObject || !selectedFloor) {
+      return (
+        <div className="rounded-lg border border-zinc-800/80 bg-zinc-900/40 p-3 text-center">
+          <SlidersHorizontal className="h-5 w-5 text-zinc-500 mx-auto mb-1.5" />
+          <p className="text-xs font-medium text-zinc-300">No Object Selected</p>
+          <p className="text-[11px] text-zinc-500 mt-0.5">
+            Click any wall, door, window, room, furniture item, staircase, or vehicle in the 3D viewport to edit its properties.
+          </p>
+        </div>
+      );
+    }
+
+    if (selectedObject.kind === "furniture") {
+      const item = selectedFloor.furniture.find((f) => f.id === selectedObject.id);
+      if (!item) return null;
+      const rotDeg = Math.round(((item.rotation[1] * 180) / Math.PI) % 360);
+
+      return (
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <div>
+              <Badge className="mb-1">Furniture</Badge>
+              <h4 className="text-xs font-semibold text-zinc-100">{item.name}</h4>
+            </div>
+            <Button
+              variant="destructive"
+              size="icon-sm"
+              onClick={() => deleteFurniture(selectedFloor.id, item.id)}
+              title="Remove Furniture"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </Button>
+          </div>
+
+          {/* Position X / Z / Y */}
+          <div className="space-y-2">
+            <Label className="uppercase tracking-wider text-[10px]">Position (m)</Label>
+            <div className="grid grid-cols-3 gap-1.5">
+              {(["X", "Y", "Z"] as const).map((axis, idx) => (
+                <div key={axis} className="space-y-0.5">
+                  <span className="text-[10px] text-zinc-500">{axis}</span>
+                  <Input
+                    type="number"
+                    step="0.1"
+                    value={Number(item.position[idx].toFixed(2))}
+                    onChange={(e) => {
+                      const next: [number, number, number] = [...item.position];
+                      next[idx] = parseFloat(e.target.value) || 0;
+                      updateFurniture(selectedFloor.id, item.id, { position: next });
+                    }}
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Rotation */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <Label>Rotation Y</Label>
+              <span className="text-[11px] font-mono text-amber-400">{rotDeg}°</span>
+            </div>
+            <Slider
+              value={[rotDeg < 0 ? rotDeg + 360 : rotDeg]}
+              min={0}
+              max={360}
+              step={5}
+              onValueChange={([deg]) =>
+                updateFurniture(selectedFloor.id, item.id, {
+                  rotation: [0, (deg * Math.PI) / 180, 0],
+                })
+              }
+            />
+            <Button
+              variant="outline"
+              size="sm"
+              className="w-full"
+              onClick={() =>
+                updateFurniture(selectedFloor.id, item.id, {
+                  rotation: [0, item.rotation[1] + Math.PI / 2, 0],
+                })
+              }
+            >
+              <RotateCw className="h-3 w-3" /> Rotate +90°
+            </Button>
+          </div>
+
+          {/* Scale */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <Label>Uniform Scale</Label>
+              <span className="text-[11px] font-mono text-amber-400">
+                {item.scale[0].toFixed(2)}×
+              </span>
+            </div>
+            <Slider
+              value={[item.scale[0]]}
+              min={0.5}
+              max={1.8}
+              step={0.05}
+              onValueChange={([s]) =>
+                updateFurniture(selectedFloor.id, item.id, { scale: [s, s, s] })
+              }
+            />
+          </div>
+
+          {/* Color Controls */}
+          <div className="grid grid-cols-2 gap-2">
+            <div className="space-y-1">
+              <Label>Primary Color</Label>
+              <input
+                type="color"
+                value={item.color}
+                onChange={(e) =>
+                  updateFurniture(selectedFloor.id, item.id, { color: e.target.value })
+                }
+                className="h-7 w-full rounded border border-zinc-700 bg-zinc-900 cursor-pointer"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label>Accent Color</Label>
+              <input
+                type="color"
+                value={item.secondaryColor || "#5a4635"}
+                onChange={(e) =>
+                  updateFurniture(selectedFloor.id, item.id, {
+                    secondaryColor: e.target.value,
+                  })
+                }
+                className="h-7 w-full rounded border border-zinc-700 bg-zinc-900 cursor-pointer"
+              />
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    if (selectedObject.kind === "vehicle") {
+      const veh = selectedFloor.vehicles.find((v) => v.id === selectedObject.id);
+      if (!veh) return null;
+      const rotDeg = Math.round(((veh.rotation * 180) / Math.PI) % 360);
+
+      return (
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <div>
+              <Badge className="mb-1">Vehicle</Badge>
+              <h4 className="text-xs font-semibold text-zinc-100">{veh.name}</h4>
+            </div>
+            <Button
+              variant="destructive"
+              size="icon-sm"
+              onClick={() => deleteVehicle(selectedFloor.id, veh.id)}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </Button>
+          </div>
+
+          <div className="space-y-1">
+            <Label>Vehicle Body Type</Label>
+            <select
+              value={veh.type}
+              onChange={(e) =>
+                updateVehicle(selectedFloor.id, veh.id, {
+                  type: e.target.value as VehicleType,
+                })
+              }
+              className="w-full h-7 rounded border border-zinc-700 bg-zinc-900 px-2 text-xs text-zinc-100"
+            >
+              <option value="hatchback">Hatchback</option>
+              <option value="sedan">Sedan</option>
+              <option value="suv">SUV</option>
+              <option value="luxury">Luxury Coupe</option>
+            </select>
+          </div>
+
+          <div className="space-y-1">
+            <Label>Paint Finish Color</Label>
+            <div className="flex flex-wrap gap-1.5">
+              {["#2b3d54", "#e5e7eb", "#181a1f", "#b91c1c", "#2d5a47", "#3b6ba5", "#b48a4e"].map(
+                (c) => (
+                  <button
+                    key={c}
+                    onClick={() => updateVehicle(selectedFloor.id, veh.id, { color: c })}
+                    style={{ backgroundColor: c }}
+                    className={`h-6 w-6 rounded-full border-2 cursor-pointer ${
+                      veh.color === c ? "border-amber-400" : "border-zinc-700"
+                    }`}
+                  />
+                )
+              )}
+              <input
+                type="color"
+                value={veh.color}
+                onChange={(e) =>
+                  updateVehicle(selectedFloor.id, veh.id, { color: e.target.value })
+                }
+                className="h-6 w-6 rounded cursor-pointer bg-transparent"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <div className="space-y-1">
+              <Label>Position X (m)</Label>
+              <Input
+                type="number"
+                step="0.15"
+                value={Number(veh.position[0].toFixed(2))}
+                onChange={(e) =>
+                  updateVehicle(selectedFloor.id, veh.id, {
+                    position: [
+                      parseFloat(e.target.value) || 0,
+                      veh.position[1],
+                      veh.position[2],
+                    ],
+                  })
+                }
+              />
+            </div>
+            <div className="space-y-1">
+              <Label>Position Z (m)</Label>
+              <Input
+                type="number"
+                step="0.15"
+                value={Number(veh.position[2].toFixed(2))}
+                onChange={(e) =>
+                  updateVehicle(selectedFloor.id, veh.id, {
+                    position: [
+                      veh.position[0],
+                      veh.position[1],
+                      parseFloat(e.target.value) || 0,
+                    ],
+                  })
+                }
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="flex justify-between">
+              <Label>Orientation</Label>
+              <span className="text-[11px] font-mono text-amber-400">{rotDeg}°</span>
+            </div>
+            <Slider
+              value={[rotDeg < 0 ? rotDeg + 360 : rotDeg]}
+              min={0}
+              max={360}
+              step={15}
+              onValueChange={([deg]) =>
+                updateVehicle(selectedFloor.id, veh.id, {
+                  rotation: (deg * Math.PI) / 180,
+                })
+              }
+            />
+          </div>
+        </div>
+      );
+    }
+
+    if (selectedObject.kind === "room") {
+      const room = selectedFloor.rooms.find((r) => r.id === selectedObject.id);
+      if (!room) return null;
+      const wFt = mToFt(room.bounds.maxX - room.bounds.minX);
+      const dFt = mToFt(room.bounds.maxZ - room.bounds.minZ);
+
+      return (
+        <div className="space-y-3">
+          <div>
+            <Badge className="mb-1">Room</Badge>
+            <Input
+              value={room.name}
+              onChange={(e) =>
+                updateRoom(selectedFloor.id, room.id, { name: e.target.value })
+              }
+            />
+            <p className="text-[11px] text-zinc-400 mt-1 font-mono">
+              {wFt.toFixed(1)}&apos; × {dFt.toFixed(1)}&apos; ({Math.round(wFt * dFt)} sq ft)
+            </p>
+          </div>
+
+          <div className="space-y-1">
+            <Label>Flooring Material</Label>
+            <select
+              value={room.floorMaterial}
+              onChange={(e) =>
+                updateRoom(selectedFloor.id, room.id, {
+                  floorMaterial: e.target.value as InteriorFloorMaterialType,
+                })
+              }
+              className="w-full h-7 rounded border border-zinc-700 bg-zinc-900 px-2 text-xs text-zinc-100"
+            >
+              <option value="marble">Polished Marble</option>
+              <option value="wood_plank">Hardwood Planks</option>
+              <option value="ceramic_tile">Ceramic Tiles</option>
+              <option value="bathroom_tile">Bathroom Tiles</option>
+              <option value="granite">Granite Stone</option>
+              <option value="concrete_paver">Concrete Pavers</option>
+              <option value="carpet">Woven Carpet</option>
+            </select>
+          </div>
+
+          <div className="space-y-1">
+            <Label>Flooring Tint</Label>
+            <input
+              type="color"
+              value={room.floorColor}
+              onChange={(e) =>
+                updateRoom(selectedFloor.id, room.id, { floorColor: e.target.value })
+              }
+              className="h-7 w-full rounded border border-zinc-700 bg-zinc-900 cursor-pointer"
+            />
+          </div>
+
+          <div className="flex items-center justify-between">
+            <Label>False Ceiling + Cove LED</Label>
+            <Switch
+              checked={room.hasFalseCeiling}
+              onCheckedChange={(checked) =>
+                updateRoom(selectedFloor.id, room.id, { hasFalseCeiling: checked })
+              }
+            />
+          </div>
+        </div>
+      );
+    }
+
+    if (selectedObject.kind === "wall") {
+      const wall = selectedFloor.walls.find((w) => w.id === selectedObject.id);
+      if (!wall) return null;
+      const len = Math.hypot(
+        wall.end[0] - wall.start[0],
+        wall.end[1] - wall.start[1]
+      );
+
+      return (
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <div>
+              <Badge className="mb-1">
+                {wall.isExternal ? "External Wall" : "Partition Wall"}
+              </Badge>
+              <div className="text-xs font-mono text-zinc-200">
+                Length: {mToFt(len).toFixed(1)} ft ({len.toFixed(2)} m)
+              </div>
+            </div>
+            <Button
+              variant="destructive"
+              size="icon-sm"
+              onClick={() => deleteWall(selectedFloor.id, wall.id)}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </Button>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <div className="space-y-1">
+              <Label>Height (m)</Label>
+              <Input
+                type="number"
+                step="0.1"
+                value={Number(wall.height.toFixed(2))}
+                onChange={(e) =>
+                  updateWall(selectedFloor.id, wall.id, {
+                    height: Math.max(1.5, parseFloat(e.target.value) || 3.05),
+                  })
+                }
+              />
+            </div>
+            <div className="space-y-1">
+              <Label>Thickness (m)</Label>
+              <Input
+                type="number"
+                step="0.02"
+                value={Number(wall.thickness.toFixed(3))}
+                onChange={(e) =>
+                  updateWall(selectedFloor.id, wall.id, {
+                    thickness: Math.max(0.08, parseFloat(e.target.value) || 0.2),
+                  })
+                }
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1">
+            <Label>Wall Surface Color</Label>
+            <input
+              type="color"
+              value={
+                wall.isExternal
+                  ? wall.color ?? project.exterior.wallColor
+                  : wall.interiorColor ?? "#f2eee7"
+              }
+              onChange={(e) =>
+                updateWall(
+                  selectedFloor.id,
+                  wall.id,
+                  wall.isExternal
+                    ? { color: e.target.value }
+                    : { interiorColor: e.target.value }
+                )
+              }
+              className="h-7 w-full rounded border border-zinc-700 bg-zinc-900 cursor-pointer"
+            />
+          </div>
+        </div>
+      );
+    }
+
+    if (selectedObject.kind === "opening") {
+      const op = selectedFloor.openings.find((o) => o.id === selectedObject.id);
+      if (!op) return null;
+
+      return (
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <div>
+              <Badge className="mb-1 capitalize">{op.type}</Badge>
+              <h4 className="text-xs font-semibold text-zinc-100 capitalize">
+                {op.variant.replace("_", " ")}
+              </h4>
+            </div>
+            <Button
+              variant="destructive"
+              size="icon-sm"
+              onClick={() => deleteOpening(selectedFloor.id, op.id)}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </Button>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <div className="space-y-1">
+              <Label>Width (m)</Label>
+              <Input
+                type="number"
+                step="0.1"
+                value={op.width}
+                onChange={(e) =>
+                  updateOpening(selectedFloor.id, op.id, {
+                    width: Math.max(0.5, parseFloat(e.target.value) || 1),
+                  })
+                }
+              />
+            </div>
+            <div className="space-y-1">
+              <Label>Height (m)</Label>
+              <Input
+                type="number"
+                step="0.1"
+                value={op.height}
+                onChange={(e) =>
+                  updateOpening(selectedFloor.id, op.id, {
+                    height: Math.max(0.5, parseFloat(e.target.value) || 2),
+                  })
+                }
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <div className="space-y-1">
+              <Label>Frame Color</Label>
+              <input
+                type="color"
+                value={op.frameColor}
+                onChange={(e) =>
+                  updateOpening(selectedFloor.id, op.id, {
+                    frameColor: e.target.value,
+                  })
+                }
+                className="h-7 w-full rounded border border-zinc-700 bg-zinc-900 cursor-pointer"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label>Panel / Glass</Label>
+              <input
+                type="color"
+                value={op.panelColor}
+                onChange={(e) =>
+                  updateOpening(selectedFloor.id, op.id, {
+                    panelColor: e.target.value,
+                  })
+                }
+                className="h-7 w-full rounded border border-zinc-700 bg-zinc-900 cursor-pointer"
+              />
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    if (selectedObject.kind === "staircase") {
+      const stair = selectedFloor.staircases.find(
+        (s) => s.id === selectedObject.id
+      );
+      if (!stair) return null;
+
+      return (
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <Badge>Staircase</Badge>
+            <Button
+              variant="destructive"
+              size="icon-sm"
+              onClick={() => deleteStaircase(selectedFloor.id, stair.id)}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </Button>
+          </div>
+          <div className="space-y-1">
+            <Label>Style</Label>
+            <select
+              value={stair.style}
+              onChange={(e) =>
+                updateStaircase(selectedFloor.id, stair.id, {
+                  style: e.target.value as "straight" | "l_shaped" | "u_shaped",
+                })
+              }
+              className="w-full h-7 rounded border border-zinc-700 bg-zinc-900 px-2 text-xs text-zinc-100"
+            >
+              <option value="l_shaped">L-Shaped with Landing</option>
+              <option value="straight">Straight Flight</option>
+            </select>
+          </div>
+          <div className="space-y-1">
+            <Label>Tread Timber Color</Label>
+            <input
+              type="color"
+              value={stair.materialColor}
+              onChange={(e) =>
+                updateStaircase(selectedFloor.id, stair.id, {
+                  materialColor: e.target.value,
+                })
+              }
+              className="h-7 w-full rounded border border-zinc-700 bg-zinc-900 cursor-pointer"
+            />
+          </div>
+        </div>
+      );
+    }
+
+    return null;
+  };
+
+  return (
+    <aside className="flex h-full w-64 shrink-0 flex-col border-l border-zinc-800/90 bg-zinc-950/95 overflow-y-auto p-3 space-y-4 select-none">
+      {/* Object Properties Section */}
+      <div className="space-y-2.5">
+        <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-100">
+          Object Inspector
+        </h3>
+        {renderInspector()}
+      </div>
+
+      <Separator />
+
+      {/* Lighting & Atmosphere Controls */}
+      <div className="space-y-3">
+        <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-100">
+          Lighting &amp; Atmosphere
+        </h3>
+
+        <div className="grid grid-cols-4 gap-1">
+          {(
+            [
+              { id: "day", label: "Day", icon: Sun },
+              { id: "evening", label: "Even", icon: CloudSun },
+              { id: "sunset", label: "Dusk", icon: Sunset },
+              { id: "night", label: "Night", icon: Moon },
+            ] as { id: LightingPreset; label: string; icon: React.ElementType }[]
+          ).map((mode) => {
+            const Icon = mode.icon;
+            const active = project.lighting.preset === mode.id;
+            return (
+              <button
+                key={mode.id}
+                onClick={() => setLightingPreset(mode.id)}
+                className={`flex flex-col items-center gap-0.5 rounded-md py-1.5 text-[10px] font-medium transition-colors cursor-pointer ${
+                  active
+                    ? "bg-amber-500 text-zinc-950"
+                    : "bg-zinc-900 text-zinc-300 hover:bg-zinc-800"
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                {mode.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="space-y-2">
+          <div className="flex justify-between">
+            <Label>Sun Azimuth</Label>
+            <span className="text-[10px] font-mono text-amber-400">
+              {project.lighting.sunAzimuth}°
+            </span>
+          </div>
+          <Slider
+            value={[project.lighting.sunAzimuth]}
+            min={0}
+            max={360}
+            step={2}
+            onValueChange={([v]) => updateLighting({ sunAzimuth: v })}
+          />
+        </div>
+
+        <div className="space-y-2">
+          <div className="flex justify-between">
+            <Label>Sun Elevation</Label>
+            <span className="text-[10px] font-mono text-amber-400">
+              {project.lighting.sunElevation}°
+            </span>
+          </div>
+          <Slider
+            value={[project.lighting.sunElevation]}
+            min={5}
+            max={85}
+            step={1}
+            onValueChange={([v]) => updateLighting({ sunElevation: v })}
+          />
+        </div>
+
+        <div className="flex items-center justify-between pt-1">
+          <Label className="text-zinc-300">Interior LED Lights</Label>
+          <Switch
+            checked={project.lighting.interiorLightsOn}
+            onCheckedChange={(checked) =>
+              updateLighting({ interiorLightsOn: checked })
+            }
+          />
+        </div>
+
+        <div className="flex items-center justify-between">
+          <Label className="text-zinc-300">Outdoor &amp; Car Lights</Label>
+          <Switch
+            checked={project.lighting.exteriorLightsOn}
+            onCheckedChange={(checked) =>
+              updateLighting({ exteriorLightsOn: checked })
+            }
+          />
+        </div>
+      </div>
+
+      <Separator />
+
+      {/* Section Cut & Rendering Quality */}
+      <div className="space-y-3">
+        <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-100">
+          Section Cut &amp; Quality
+        </h3>
+
+        <div className="flex items-center justify-between">
+          <Label className="text-zinc-300">Enable Section Cut</Label>
+          <Switch
+            checked={view.sectionCutEnabled}
+            onCheckedChange={(checked) => setView({ sectionCutEnabled: checked })}
+          />
+        </div>
+
+        {view.sectionCutEnabled && (
+          <div className="space-y-1.5">
+            <div className="flex justify-between">
+              <Label>Cut Elevation</Label>
+              <span className="text-[10px] font-mono text-amber-400">
+                {mToFt(view.sectionCutHeight).toFixed(1)} ft
+              </span>
+            </div>
+            <Slider
+              value={[view.sectionCutHeight]}
+              min={0.5}
+              max={10}
+              step={0.1}
+              onValueChange={([v]) => setView({ sectionCutHeight: v })}
+            />
+          </div>
+        )}
+
+        <div className="space-y-1.5">
+          <Label>Rendering Quality</Label>
+          <div className="grid grid-cols-4 gap-1">
+            {(["low", "medium", "high", "ultra"] as RenderQuality[]).map((q) => (
+              <button
+                key={q}
+                onClick={() => setView({ renderQuality: q })}
+                className={`rounded py-1 text-[10px] font-medium capitalize cursor-pointer ${
+                  view.renderQuality === q
+                    ? "bg-amber-500 text-zinc-950"
+                    : "bg-zinc-900 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
+                }`}
+              >
+                {q}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+    </aside>
+  );
+};

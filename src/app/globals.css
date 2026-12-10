@@ -1,0 +1,61 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --background: 222 18% 9%;
+    --foreground: 210 20% 96%;
+    --card: 222 16% 12%;
+    --card-foreground: 210 20% 96%;
+    --popover: 222 16% 11%;
+    --popover-foreground: 210 20% 96%;
+    --primary: 35 88% 58%;
+    --primary-foreground: 222 20% 8%;
+    --secondary: 222 14% 17%;
+    --secondary-foreground: 210 18% 92%;
+    --muted: 222 13% 16%;
+    --muted-foreground: 215 12% 62%;
+    --accent: 222 15% 20%;
+    --accent-foreground: 210 20% 96%;
+    --destructive: 0 72% 54%;
+    --destructive-foreground: 210 20% 98%;
+    --border: 220 13% 21%;
+    --input: 220 14% 18%;
+    --ring: 35 88% 58%;
+    --radius: 0.4rem;
+  }
+
+  * {
+    border-color: hsl(var(--border));
+  }
+
+  html,
+  body {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background-color: hsl(var(--background));
+    color: hsl(var(--foreground));
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    -webkit-font-smoothing: antialiased;
+  }
+}
+
+/* Custom sleek CAD scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.22);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.4);
+}
