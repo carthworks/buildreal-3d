@@ -19,10 +19,12 @@ import {
   AppWindow,
 } from "lucide-react";
 import { useBuildingStore } from "@/store/useBuildingStore";
+import { useSettingsStore } from "@/store/useSettingsStore";
 import { FloorData, RoomType, WallElement } from "@/types/building";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/primitives";
 import { autoFurnishFloor, computeRoomBounds } from "@/lib/autoFurnish";
+import { exportCanvasAsPDF } from "@/lib/exportManager";
 import { ftToM, generateId, inToM, mToFt } from "@/lib/utils";
 
 type EditorTool =
@@ -51,6 +53,7 @@ export const FloorPlanEditorModal: React.FC = () => {
   const project = useBuildingStore((s) => s.project);
   const activeFloorIndex = useBuildingStore((s) => s.view.activeFloorIndex);
   const integrateFloorPlan = useBuildingStore((s) => s.integrateFloorPlan);
+  const settings = useSettingsStore((s) => s.settings);
 
   const sourceFloor = project.floors[activeFloorIndex] ?? project.floors[0];
 
@@ -378,6 +381,63 @@ export const FloorPlanEditorModal: React.FC = () => {
     ctx.fillText("N", naX, naY + 28);
     ctx.restore();
 
+    // Architectural Title Block Box (Bottom-Right Corner)
+    if (settings.showBlueprintTitleBlock) {
+      ctx.save();
+      const boxW = 248;
+      const boxH = 68;
+      const bx = CANVAS_W - boxW - 12;
+      const by = CANVAS_H - boxH - 12;
+      ctx.fillStyle = isLight ? "rgba(255,255,255,0.94)" : "rgba(15,23,42,0.92)";
+      ctx.strokeStyle = isLight ? "#0f172a" : "#64748b";
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(bx, by, boxW, boxH);
+      ctx.strokeRect(bx, by, boxW, boxH);
+
+      ctx.fillStyle = isLight ? "#0f172a" : "#f8fafc";
+      ctx.font = "700 10.5px Inter, sans-serif";
+      ctx.textAlign = "left";
+      ctx.fillText(
+        `${settings.brandName || "BuildReal"} ${settings.brandAccentText || ""} — ${draft.name}`.trim(),
+        bx + 8,
+        by + 15
+      );
+
+      ctx.strokeStyle = isLight ? "#cbd5e1" : "#334155";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(bx + 6, by + 21);
+      ctx.lineTo(bx + boxW - 6, by + 21);
+      ctx.stroke();
+
+      ctx.fillStyle = isLight ? "#334155" : "#cbd5e1";
+      ctx.font = "600 9.5px Inter, sans-serif";
+      ctx.fillText(settings.firmName || "Architectural Studio", bx + 8, by + 34);
+
+      ctx.font = "500 9px Inter, sans-serif";
+      ctx.fillText(
+        `Architect: ${settings.designerName || "Principal Architect"}${
+          settings.designerRole ? ` (${settings.designerRole})` : ""
+        }`,
+        bx + 8,
+        by + 47
+      );
+
+      const metaLine = [
+        settings.licenseNumber,
+        settings.location,
+        settings.phone || settings.email,
+      ]
+        .filter(Boolean)
+        .join(" • ");
+      if (metaLine) {
+        ctx.fillStyle = isLight ? "#64748b" : "#94a3b8";
+        ctx.font = "8.5px monospace";
+        ctx.fillText(metaLine.slice(0, 44), bx + 8, by + 60);
+      }
+      ctx.restore();
+    }
+
     // Active drag preview
     if (dragStart && dragCurrent) {
       const [x1, y1] = worldToCanvas(dragStart[0], dragStart[1]);
@@ -411,7 +471,7 @@ export const FloorPlanEditorModal: React.FC = () => {
       }
       ctx.restore();
     }
-  }, [show2DEditor, draft, bgImg, bgOpacity, selectedWallId, selectedRoomId, dragStart, dragCurrent, tool, blueprintTheme]);
+  }, [show2DEditor, draft, bgImg, bgOpacity, selectedWallId, selectedRoomId, dragStart, dragCurrent, tool, blueprintTheme, settings]);
 
   if (!show2DEditor || !draft) return null;
 
@@ -705,6 +765,14 @@ export const FloorPlanEditorModal: React.FC = () => {
     a.click();
   };
 
+  const handleDownload2DPdf = () => {
+    if (!canvasRef.current) return;
+    exportCanvasAsPDF(
+      canvasRef.current,
+      `${draft.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-blueprint`
+    );
+  };
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
       <div className="flex w-full max-w-[1160px] flex-col overflow-hidden rounded-xl border border-zinc-700/80 bg-zinc-950 shadow-2xl">
@@ -989,6 +1057,10 @@ export const FloorPlanEditorModal: React.FC = () => {
             <Button variant="outline" size="sm" onClick={handleDownload2DPng}>
               <Download className="h-3.5 w-3.5" />
               Download 2D Plan (PNG)
+            </Button>
+            <Button variant="outline" size="sm" onClick={handleDownload2DPdf}>
+              <Download className="h-3.5 w-3.5 text-emerald-400" />
+              Download 2D Plan (PDF)
             </Button>
             <Button variant="outline" onClick={() => setShow2DEditor(false)}>
               Cancel

@@ -6,6 +6,7 @@ import {
   Download,
   FileBox,
   FileJson,
+  FileText,
   FolderOpen,
   Layers,
   Plus,
@@ -16,6 +17,7 @@ import { useBuildingStore } from "@/store/useBuildingStore";
 import { BuildingProject } from "@/types/building";
 import { Button } from "@/components/ui/button";
 import {
+  exportBrandedPresentationPDF,
   exportBuildingGLTF,
   exportBuildingOBJ,
   exportHighResPNG,
@@ -144,6 +146,20 @@ export const ExportModal: React.FC<{ open: boolean; onClose: () => void }> = ({
           >
             <Camera className="h-4 w-4 text-amber-400" />
             Capture High-Resolution PNG Render
+          </Button>
+
+          <Button
+            variant="secondary"
+            className="w-full justify-start"
+            disabled={busy}
+            onClick={() =>
+              run("Architectural Presentation (.pdf)", () =>
+                exportBrandedPresentationPDF(`${slug}-presentation`)
+              )
+            }
+          >
+            <FileText className="h-4 w-4 text-emerald-400" />
+            Export Architectural Presentation Sheet (.PDF)
           </Button>
 
           <Button

@@ -12,6 +12,7 @@ import {
 } from "@react-three/drei";
 import { Pencil, Upload } from "lucide-react";
 import { useBuildingStore } from "@/store/useBuildingStore";
+import { useSettingsStore } from "@/store/useSettingsStore";
 import { computeBuildingBounds, computeFloorBounds } from "@/lib/autoFurnish";
 import { WallMesh } from "@/components/three/WallGenerator";
 import { OpeningMesh } from "@/components/three/OpeningGenerators";
@@ -480,6 +481,7 @@ export const HouseViewport: React.FC = () => {
   const setView = useBuildingStore((s) => s.setView);
   const setShow2DEditor = useBuildingStore((s) => s.setShow2DEditor);
   const setActiveSidebarTab = useBuildingStore((s) => s.setActiveSidebarTab);
+  const settings = useSettingsStore((s) => s.settings);
 
   const isProjectEmpty = project.floors.every(
     (f) =>
@@ -510,6 +512,26 @@ export const HouseViewport: React.FC = () => {
       >
         <ArchitecturalScene />
       </Canvas>
+
+      {/* Brand & Designer Watermark Pill */}
+      {settings.showViewportWatermark && (
+        <div className="pointer-events-none absolute top-3 left-3 z-10 inline-flex items-center gap-2 rounded-lg border border-zinc-700/70 bg-zinc-950/75 px-2.5 py-1.5 shadow-lg backdrop-blur-md">
+          <span
+            className="h-2 w-2 rounded-full shrink-0"
+            style={{ backgroundColor: settings.brandColor || "#f59e0b" }}
+          />
+          <div className="leading-tight">
+            <div className="text-[11px] font-semibold text-zinc-100">
+              {settings.brandName || "BuildReal"} {settings.brandAccentText}
+              {settings.firmName ? ` • ${settings.firmName}` : ""}
+            </div>
+            <div className="text-[10px] text-zinc-300">
+              Designed by {settings.designerName || "Principal Architect"}
+              {settings.designerRole ? ` (${settings.designerRole})` : ""}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Walkthrough HUD Overlay */}
       {cameraMode === "walkthrough" && (

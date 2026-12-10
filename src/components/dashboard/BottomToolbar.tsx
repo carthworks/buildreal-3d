@@ -12,6 +12,7 @@ import {
   ZoomOut,
 } from "lucide-react";
 import { useBuildingStore } from "@/store/useBuildingStore";
+import { useSettingsStore } from "@/store/useSettingsStore";
 import { CameraPreset } from "@/types/building";
 import { Button } from "@/components/ui/button";
 
@@ -32,6 +33,13 @@ export const BottomToolbar: React.FC = () => {
   const triggerCameraPreset = useBuildingStore((s) => s.triggerCameraPreset);
   const triggerZoom = useBuildingStore((s) => s.triggerZoom);
   const clearMeasurements = useBuildingStore((s) => s.clearMeasurements);
+  const settings = useSettingsStore((s) => s.settings);
+
+  const creditText =
+    settings.footerCreditText?.trim() ||
+    `Designed by ${settings.designerName || "Principal Architect"}${
+      settings.firmName ? ` • ${settings.firmName}` : ""
+    }`;
 
   const totalWalls = project.floors.reduce((s, f) => s + f.walls.length, 0);
   const totalRooms = project.floors.reduce((s, f) => s + f.rooms.length, 0);
@@ -128,7 +136,10 @@ export const BottomToolbar: React.FC = () => {
 
       {/* Live Rendering Status */}
       <div className="flex items-center gap-3 text-zinc-400 truncate">
-        <span className="hidden xl:inline truncate max-w-[320px] text-zinc-300">
+        <span className="hidden 2xl:inline truncate max-w-[240px] text-zinc-400 border-r border-zinc-800 pr-3">
+          {creditText}
+        </span>
+        <span className="hidden xl:inline truncate max-w-[280px] text-zinc-300">
           {statusMessage}
         </span>
         <div className="hidden md:flex items-center gap-2 font-mono text-[10px] text-zinc-500">

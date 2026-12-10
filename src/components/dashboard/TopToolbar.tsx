@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import Link from "next/link";
 import {
   Box,
   Camera,
@@ -13,10 +14,12 @@ import {
   Redo2,
   Save,
   Scissors,
+  Settings,
   Undo2,
   Building2,
 } from "lucide-react";
 import { useBuildingStore } from "@/store/useBuildingStore";
+import { useSettingsStore } from "@/store/useSettingsStore";
 import { Button } from "@/components/ui/button";
 import { exportHighResPNG } from "@/lib/exportManager";
 
@@ -42,6 +45,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
   const setShow2DEditor = useBuildingStore((s) => s.setShow2DEditor);
   const startFromScratch = useBuildingStore((s) => s.startFromScratch);
   const setStatusMessage = useBuildingStore((s) => s.setStatusMessage);
+  const settings = useSettingsStore((s) => s.settings);
 
   const [editingName, setEditingName] = useState(false);
   const [nameDraft, setNameDraft] = useState(project.name);
@@ -54,12 +58,14 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
     }
   };
 
-  const handleRenderCapture = () => {
-    const ok = exportHighResPNG(
+  const handleRenderCapture = async () => {
+    const ok = await exportHighResPNG(
       `${project.name.toLowerCase().replace(/\s+/g, "-")}-render`
     );
     setStatusMessage(
-      ok ? "Exported high-resolution PNG render" : "3D viewport not ready yet"
+      ok
+        ? "Exported branded high-resolution PNG render"
+        : "3D viewport not ready yet"
     );
   };
 
@@ -68,15 +74,29 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
       {/* Left: Brand & Project Title */}
       <div className="flex items-center gap-2.5 min-w-0">
         <div className="flex items-center gap-2 pr-2 border-r border-zinc-800">
-          <div className="flex h-7 w-7 items-center justify-center rounded-md bg-gradient-to-br from-amber-400 to-amber-600 text-zinc-950 shadow">
-            <Building2 className="h-4 w-4 stroke-[2.4]" />
-          </div>
+          {settings.logoDataUrl ? (
+            <img
+              src={settings.logoDataUrl}
+              alt={settings.brandName}
+              className="h-7 w-7 rounded-md object-cover border border-zinc-700"
+            />
+          ) : (
+            <div
+              className="flex h-7 w-7 items-center justify-center rounded-md text-zinc-950 shadow"
+              style={{ backgroundColor: settings.brandColor || "#f59e0b" }}
+            >
+              <Building2 className="h-4 w-4 stroke-[2.4]" />
+            </div>
+          )}
           <div className="leading-tight hidden sm:block">
             <div className="text-xs font-bold tracking-tight text-zinc-100">
-              BuildReal <span className="text-amber-400">3D</span>
+              {settings.brandName || "BuildReal"}{" "}
+              <span style={{ color: settings.brandColor || "#f59e0b" }}>
+                {settings.brandAccentText}
+              </span>
             </div>
             <div className="text-[9px] uppercase tracking-widest text-zinc-500">
-              ArchViz Studio
+              {settings.brandTagline || "ArchViz Studio"}
             </div>
           </div>
         </div>
@@ -265,6 +285,12 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
           <Camera className="h-3.5 w-3.5" />
           <span className="hidden sm:inline">Render</span>
         </Button>
+
+        <Link href="/settings" title="Brand, Designer & Page Settings">
+          <Button variant="ghost" size="icon-sm">
+            <Settings className="h-3.5 w-3.5" />
+          </Button>
+        </Link>
       </div>
     </header>
   );

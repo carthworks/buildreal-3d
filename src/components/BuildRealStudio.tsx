@@ -12,6 +12,7 @@ import {
 } from "@/components/dashboard/ProjectExportModals";
 import { FloorPlanEditorModal } from "@/components/editor/FloorPlanEditorModal";
 import { useBuildingStore } from "@/store/useBuildingStore";
+import { useSettingsStore } from "@/store/useSettingsStore";
 
 const HouseViewport = dynamic(
   () =>
@@ -36,6 +37,18 @@ export const BuildRealStudio: React.FC = () => {
   const undo = useBuildingStore((s) => s.undo);
   const redo = useBuildingStore((s) => s.redo);
   const setStatusMessage = useBuildingStore((s) => s.setStatusMessage);
+  const hydrateSettings = useSettingsStore((s) => s.hydrateSettings);
+  const pageTitle = useSettingsStore((s) => s.settings.pageTitle);
+
+  useEffect(() => {
+    hydrateSettings();
+  }, [hydrateSettings]);
+
+  useEffect(() => {
+    if (pageTitle?.trim()) {
+      document.title = pageTitle.trim();
+    }
+  }, [pageTitle]);
 
   const [showProjects, setShowProjects] = useState(false);
   const [showExport, setShowExport] = useState(false);
