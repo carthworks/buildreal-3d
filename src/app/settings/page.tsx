@@ -8,6 +8,7 @@ import { z } from "zod";
 import {
   ArrowLeft,
   Building2,
+  Cpu,
   CheckCircle2,
   FileText,
   ImagePlus,
@@ -23,6 +24,7 @@ import { Button } from "@/components/ui/button";
 import { Input, Label, Separator } from "@/components/ui/primitives";
 import { Switch } from "@/components/ui/switch";
 import { AiEngineSettings } from "@/components/settings/AiEngineSettings";
+import { cn } from "@/lib/utils";
 
 const brandSettingsSchema = z.object({
   brandName: z.string().min(1, "Brand name is required").max(40),
@@ -55,6 +57,21 @@ const COLOR_SWATCHES = [
   "#e2e8f0",
 ];
 
+type SettingsTab = "brand" | "designer" | "page" | "ai";
+
+const TABS: { id: SettingsTab; label: string; hash: string; icon: React.ComponentType<{ className?: string }>; fields: (keyof BrandSettings)[] }[] = [
+  { id: "brand", label: "Brand", hash: "brand", icon: Palette, fields: ["brandName", "brandAccentText", "brandTagline", "brandColor", "logoDataUrl"] },
+  { id: "designer", label: "Designer & firm", hash: "designer", icon: UserCheck, fields: ["designerName", "designerRole", "firmName", "licenseNumber", "email", "phone", "website", "location"] },
+  { id: "page", label: "Page & display", hash: "page", icon: FileText, fields: ["pageTitle", "footerCreditText", "showViewportWatermark", "showBlueprintTitleBlock"] },
+  { id: "ai", label: "AI engine", hash: "ai-engine", icon: Cpu, fields: [] },
+];
+
+function tabFromHash(): SettingsTab {
+  if (typeof window === "undefined") return "brand";
+  const h = window.location.hash.replace("#", "");
+  return TABS.find((t) => t.hash === h)?.id ?? "brand";
+}
+
 export default function SettingsPage() {
   const settings = useSettingsStore((s) => s.settings);
   const hydrated = useSettingsStore((s) => s.hydrated);
@@ -64,6 +81,21 @@ export default function SettingsPage() {
   const resetSettings = useSettingsStore((s) => s.resetSettings);
 
   const [savedNotice, setSavedNotice] = useState(false);
+  const [tab, setTabState] = useState<SettingsTab>("brand");
+
+  // Deep links such as /settings#ai-engine open the matching tab.
+  useEffect(() => {
+    const sync = () => setTabState(tabFromHash());
+    sync();
+    window.addEventListener("hashchange", sync);
+    return () => window.removeEventListener("hashchange", sync);
+  }, []);
+
+  const setTab = (t: SettingsTab) => {
+    setTabState(t);
+    const hash = TABS.find((x) => x.id === t)!.hash;
+    window.history.replaceState(null, "", `#${hash}`);
+  };
   const logoInputRef = useRef<HTMLInputElement | null>(null);
 
   const form = useForm<BrandSettings>({
@@ -82,6 +114,11 @@ export default function SettingsPage() {
   }, [hydrated, settings, form]);
 
   const live = form.watch();
+
+  const onInvalid = (errors: Record<string, unknown>) => {
+    const bad = TABS.find((t) => t.fields.some((f) => f in errors));
+    if (bad) setTab(bad.id);
+  };
 
   const onSubmit = async (values: BrandSettings) => {
     await saveSettings(values);
@@ -115,7 +152,8 @@ export default function SettingsPage() {
   return (
     <div className="h-screen w-screen overflow-y-auto bg-zinc-950 text-zinc-100">
       {/* Sticky Header */}
-      <header className="sticky top-0 z-20 flex items-center justify-between border-b border-zinc-800 bg-zinc-950/95 px-6 py-3 backdrop-blur-md">
+      <div className="sticky top-0 z-20 bg-zinc-950/95 backdrop-blur-md">
+      <header className="flex items-center justify-between border-b border-zinc-800 px-6 py-3">
         <div className="flex items-center gap-3">
           <Link href="/">
             <Button variant="outline" size="sm">
@@ -125,16 +163,17 @@ export default function SettingsPage() {
           </Link>
           <div className="h-5 w-px bg-zinc-800" />
           <div>
-            <h1 className="text-sm font-semibold text-zinc-100">
-              Brand, Designer &amp; Page Settings
-            </h1>
+            <h1 className="text-sm font-semibold text-zinc-100">Settings</h1>
             <p className="text-[11px] text-zinc-400">
-              Customize studio branding, architect credentials, viewport watermark, and 2D blueprint title block.
+              Studio branding, architect details, exports and the AI engine.
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className={cn("flex items-center gap-2", tab === "ai" && "invisible")}>
+          {form.formState.isDirty && !savedNotice && (
+            <span className="text-[11px] text-amber-300">Unsaved changes</span>
+          )}
           {savedNotice && (
             <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/15 px-2.5 py-1 text-xs font-medium text-emerald-300">
               <CheckCircle2 className="h-3.5 w-3.5" />
@@ -147,7 +186,7 @@ export default function SettingsPage() {
           </Button>
           <Button
             size="sm"
-            onClick={form.handleSubmit(onSubmit)}
+            onClick={form.handleSubmit(onSubmit, onInvalid)}
             disabled={isSaving}
           >
             <Save className="h-3.5 w-3.5" />
@@ -156,16 +195,50 @@ export default function SettingsPage() {
         </div>
       </header>
 
+      {/* Tabs */}
+      <nav
+        role="tablist"
+        aria-label="Settings sections"
+        className="border-b border-zinc-800 px-6"
+      >
+        <div className="mx-auto flex max-w-6xl gap-1">
+          {TABS.map((t) => {
+            const Icon = t.icon;
+            const active = tab === t.id;
+            const hasError = t.fields.some((f) => f in form.formState.errors);
+            return (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setTab(t.id)}
+                className={cn(
+                  "relative inline-flex items-center gap-2 px-3.5 py-3 text-[12.5px] font-medium transition-colors",
+                  active ? "text-zinc-100" : "text-zinc-400 hover:text-zinc-200"
+                )}
+              >
+                <Icon className={cn("h-4 w-4", active ? "text-amber-400" : "text-zinc-500")} />
+                {t.label}
+                {hasError && <span className="h-1.5 w-1.5 rounded-full bg-red-400" aria-label="has errors" />}
+                {active && <span className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-amber-400" />}
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+      </div>
+
       {/* Main Content */}
       <main className="mx-auto grid max-w-6xl grid-cols-1 gap-6 px-6 py-6 lg:grid-cols-12">
         {/* Left: Form Sections */}
-        <div className="space-y-6 lg:col-span-7">
+        <div className={cn("space-y-6", tab === "ai" ? "lg:col-span-12" : "lg:col-span-7")}>
         <form
-          onSubmit={form.handleSubmit(onSubmit)}
-          className="space-y-6"
+          onSubmit={form.handleSubmit(onSubmit, onInvalid)}
+          className={cn("space-y-6", tab === "ai" && "hidden")}
         >
           {/* 1. Brand & Identity */}
-          <section className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-5 space-y-4">
+          <section hidden={tab !== "brand"} className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-5 space-y-4">
             <div className="flex items-center gap-2">
               <Palette className="h-4 w-4 text-amber-400" />
               <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-100">
@@ -277,7 +350,7 @@ export default function SettingsPage() {
           </section>
 
           {/* 2. Designer & Architectural Firm Details */}
-          <section className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-5 space-y-4">
+          <section hidden={tab !== "designer"} className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-5 space-y-4">
             <div className="flex items-center gap-2">
               <UserCheck className="h-4 w-4 text-amber-400" />
               <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-100">
@@ -352,7 +425,7 @@ export default function SettingsPage() {
           </section>
 
           {/* 3. Page Text & Display Controls */}
-          <section className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-5 space-y-4">
+          <section hidden={tab !== "page"} className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-5 space-y-4">
             <div className="flex items-center gap-2">
               <FileText className="h-4 w-4 text-amber-400" />
               <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-100">
@@ -419,12 +492,16 @@ export default function SettingsPage() {
         </form>
 
         {/* 4. AI Engine (saved separately; the API key stays on the server) */}
-        <AiEngineSettings />
+        {tab === "ai" && (
+          <div className="mx-auto max-w-4xl">
+            <AiEngineSettings />
+          </div>
+        )}
         </div>
 
         {/* Right: Live Preview Card */}
-        <aside className="lg:col-span-5">
-          <div className="sticky top-20 rounded-xl border border-zinc-800 bg-zinc-900/60 p-5 space-y-5">
+        <aside className={cn("lg:col-span-5", tab === "ai" && "hidden")}>
+          <div className="sticky top-32 rounded-xl border border-zinc-800 bg-zinc-900/60 p-5 space-y-5">
             <div>
               <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-100">
                 Live Studio Preview
