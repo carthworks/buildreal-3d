@@ -1,33 +1,53 @@
 # BuildReal 3D
 
-**2D floor plan to realistic 3D house, with construction-ready outputs.** An architectural studio built with Next.js and Three.js that turns 2D plans (scans, PDFs, CAD, or drawings made in the app) into furnished multi-floor 3D houses, then produces a cost estimate in ₹, a Vastu check, a drawing set and CAD files from the same model.
+**2D floor plan to realistic 3D house, with construction-ready outputs.** An architectural studio built with Next.js and Three.js that turns 2D plans (scans, PDFs, CAD, or drawings made in the app) into furnished multi-floor 3D houses. From the same model it produces a cost estimate in ₹, a Vastu check, a drawing set, CAD files, renders and short videos for Reels.
 
-Runs locally on the desktop. AI features use a local model through Ollama, or any OpenAI-compatible API you configure, and everything has a non-AI fallback.
+It runs locally on the desktop. AI features use a local model through Ollama, or any OpenAI-compatible API you configure, and everything has a non-AI fallback.
 
 ![Horizon Contemporary Villa 3D Render](./outcoimg-plans/horizon-contemporary-villa-render.png)
+
+## Contents
+- [Features](#features)
+- [Quick start](#quick-start)
+- [Using the app](#using-the-app)
+- [AI engine setup](#ai-engine-setup)
+- [How the outputs work](#how-the-outputs-work)
+- [Keyboard shortcuts](#keyboard-shortcuts)
+- [Scripts and tests](#scripts-and-tests)
+- [Where data is stored](#where-data-is-stored)
+- [Project structure](#project-structure)
+- [Troubleshooting](#troubleshooting)
+- [Tech stack](#tech-stack)
 
 ## Features
 
 ### Plans in
 - **Import** `.jpg`, `.png`, `.webp`, `.pdf` (page 1, rendered with pdf.js), `.svg` and `.dxf`, or load the built-in sample plans.
-- **AI plan reading (optional):** a vision model reads room names, printed sizes, door/window/stair symbols and the north arrow. The built-in parser finds the walls; the two are combined, and printed sizes set the drawing scale automatically. If AI is off or fails, the built-in parser result is used.
-- **2D plan editor:** draw walls corner to corner (type `12'6` + Enter for exact lengths), drag out rooms, click to place doors and windows, snap to corners, midpoints, 45°/90° and the grid, undo/redo everything, zoom and pan, ft-in or metres. See [Editor shortcuts](#2d-editor-shortcuts).
+- **AI plan reading (optional):** a vision model reads room names, printed sizes, door, window and stair symbols and the north arrow. The built-in parser finds the walls; the two are combined, and printed sizes set the drawing scale. If AI is off or fails, the built-in parser result is used.
+- **2D plan editor:** draw walls corner to corner (type `12'6` + Enter for exact lengths), drag out rooms, click to place doors and windows, snap to corners, midpoints, 45°/90° and the grid, undo everything, zoom and pan, feet-inches or metres.
 
 ### 3D
-- Multi-floor stacking, isolated and exploded views, roof styles, interior and exterior materials.
-- Auto-furnishing, vehicles in parking bays, lighting presets, camera presets and first-person walkthrough.
+- Multi-floor stacking, isolated and exploded views, roof styles, railings and staircases.
+- Facade materials and colours, auto-furnishing, site and landscaping, vehicles in parking bays.
+- Day, evening, dusk and night lighting, camera presets, section cut, measuring and first-person walkthrough.
+
+### Analysis
+- **Cost estimate (BOQ) in ₹:** quantities measured from the drawing (brickwork net of openings, plaster, flooring by finish, slabs, doors, windows), priced from an editable rate card with Chennai 2026 defaults. Shows cost per sq ft and a material list (cement bags, steel, sand, aggregate, bricks); exports CSV and PDF.
+- **Vastu check:** every room placed in its compass zone (8 directions + Brahmasthan) using the project's North, with a score, per-room advice and a zone overlay in the 2D editor. The rules are plain data you can edit.
 
 ### Outputs
-- **Cost estimate (BOQ) in ₹:** quantities measured from the drawing (brickwork net of openings, plaster, flooring by finish, slabs, doors, windows), priced from an editable rate card with Chennai 2026 defaults. Shows cost per sq ft, a material list (cement bags, steel, sand, aggregate, bricks), CSV and PDF export.
-- **Vastu check:** every room placed in its compass zone (8 directions + Brahmasthan) using the project's North, with a score, per-room advice and a zone overlay in the 2D editor. Rules are plain data you can edit.
-- **Drawing set (PDF, A3):** one plan sheet per floor, four elevations generated from the model, door and window schedule, and area statement (carpet and built-up), with a title strip on every sheet.
+- **Renders:** branded high-resolution PNG and a one-page presentation PDF, both with a floor-plan miniature and north arrow (switchable).
+- **Drawing set (PDF, A3):** one plan sheet per floor, four elevations generated from the model, a door and window schedule and an area statement (carpet and built-up), with a title strip on every sheet.
 - **DXF for AutoCAD:** floor plans in millimetres on standard layers (`A-WALL`, `A-DOOR`, `A-GLAZ`, `A-AREA-IDEN`, `A-ANNO-DIMS`).
-- **Renders:** branded high-resolution PNG and presentation PDF, both with a floor-plan miniature (switchable), plus `.glb`, `.gltf` and `.obj` models.
+- **Video & Reels (MP4):** drone orbit and day-to-night shots in Reel 9:16, 16:9, 1:1 or 4:5; 15, 30 or 60 seconds; Draft, 1080p or 4K; with a title, brand label and an end card with your contact details.
+- **3D models:** `.glb`, `.gltf` and `.obj`, for the whole building or one floor.
+- **Branding:** your logo, firm, designer and contact details from Settings appear on all of the above.
 
-## Getting started
+## Quick start
 
 ### Prerequisites
 - Node.js 22.13+ recommended (pdf.js asks for it; Node 20 works with an install warning) and npm.
+- For video export: the desktop app, Chrome or Edge (they include an H.264 video encoder).
 - Optional, for AI plan reading: [Ollama](https://ollama.com) with a vision model, for example `ollama pull qwen2.5vl:7b`.
 
 ### Install and run
@@ -35,39 +55,67 @@ Runs locally on the desktop. AI features use a local model through Ollama, or an
 npm install          # also copies the pdf.js worker into public/
 npm run dev
 ```
-Open http://127.0.0.1:3000. The dev and production servers listen on 127.0.0.1 only, so other machines on the network cannot reach the app.
+Open http://127.0.0.1:3000. The dev and production servers listen on 127.0.0.1 only, so other machines on the network can't reach the app.
 
-### AI engine setup
-Open **Settings → AI Engine**:
+### Your first house
+1. Load a sample from the **Upload** tab, or drop in your own JPG, PDF, SVG or DXF.
+2. Fix anything in the **2D Plan** editor and click **Apply to 3D**.
+3. Open **Estimate & Vastu** for the cost and Vastu check.
+4. Use **Render**, **Export** (drawing set, DXF, PDFs, 3D models) or **Video**.
+
+Set your logo and contact details in **Settings** first so they appear on every output.
+
+## Using the app
+The full user guide is built into the app at **How To** (`/how-to`), with search and a keyboard reference. It follows the order of a project:
+
+| Chapter | Covers |
+| --- | --- |
+| 1. Getting started | First house in five minutes, a tour of the screen, brand settings, AI engine, saving projects |
+| 2. Create the plan | 2D editor, importing with AI, setting scale and North |
+| 3. Build the 3D house | Floors and structure, materials and furniture, site and vehicles, lighting, viewing and walkthrough |
+| 4. Check cost and Vastu | Cost estimate (BOQ), Vastu check |
+| 5. Share with clients | Renders, drawing set and DXF, video and Reels, 3D models |
+| Reference | Keyboard shortcuts, troubleshooting and FAQ |
+
+## AI engine setup
+Open **Settings → AI engine**:
 - **Local Ollama:** URL `http://127.0.0.1:11434` (this computer only) and a vision model such as `qwen2.5vl:7b`.
 - **External API:** any OpenAI-compatible endpoint (a cloud provider, a client's on-prem server, LM Studio, vLLM, or Ollama on another machine via `http://HOST:11434/v1`), its API key and model name. Optionally fall back to local Ollama when it fails.
-- Press **Test saved connection**. The API key is stored only on the server in `.data/ai-settings.json` (git-ignored) and is never sent back to the browser.
+- Click **Test saved connection**. The API key is stored only on the server (see [Where data is stored](#where-data-is-stored)) and is never sent back to the browser.
 
-Check each model's licence before commercial use.
+On a laptop without a graphics card, raise the timeout: a vision model can take 1–3 minutes per plan. Check each model's licence before commercial use.
 
-### Scripts
-| Command | Description |
-| --- | --- |
-| `npm run dev` | Development server (Turbopack), 127.0.0.1 |
-| `npm run build` / `npm run start` | Production build and server, 127.0.0.1 |
-| `npm run typecheck` | TypeScript check |
-| `npm run lint` | ESLint |
-| `npm run test:fusion` | AI-plan fusion and scale tests on the sample plans |
-| `npm run test:editor` | 2D editor geometry, snapping and render tests |
-| `npm run test:estimate` | Cost estimate and Vastu tests |
+## How the outputs work
 
-## Cost estimate: how it works
-- **Measured** lines come straight from the drawing. **Allowance** lines (foundations, columns and beams, electrical, tanks) use standard ratios on built-up area because a plan cannot show them.
+### Cost estimate
+- **Measured** lines come straight from the drawing. **Allowance** lines (foundations, columns and beams, electrical, tanks) use standard ratios on built-up area because a plan can't show them.
 - RCC, brickwork and plaster are priced as material consumption × material price + labour, so changing the cement or steel price flows through.
 - Edit the main rates in the window's rate card (saved in the browser). All rates and consumption figures are in `src/lib/analysis/estimate.ts`.
-- It is an indicative estimate, not a quotation. It excludes land, approvals, GST and interiors.
+- It's an indicative estimate, not a quotation. It excludes land, approvals, GST and interiors.
 
-## Vastu: how it works
+### Vastu
 - Set North in the Estimate & Vastu window or in the 2D editor (0° = the top of the plan faces North). AI import sets it when the drawing has a north arrow.
 - Each floor is split into a 3 × 3 grid; the centre ninth is the Brahmasthan. The main entrance is judged by the direction it faces.
 - Guidelines differ between practitioners. The rule table is `RULES` in `src/lib/analysis/vastu.ts`. Results are advisory.
 
-## 2D editor shortcuts
+### Video
+- **Shots:** the drone orbit makes one full turn from above, starting from the current 3D view; day to night pushes in slowly while the lighting blends from day to night and the lights come on. Camera distance and lens are worked out from the building's size and the video's shape, so the house fills a tall Reel as well as a wide frame.
+- **Rendering:** every frame is rendered off screen at the full video size and encoded with the browser's built-in H.264 encoder (WebCodecs) into an MP4 (`mp4-muxer`). Because frames don't depend on real time, videos are smooth on any PC; slower machines just take longer (about 1–3 minutes for a 15 s 1080p reel on a normal laptop).
+- **Overlays:** the title, brand label and end card are drawn on each frame from the Settings details.
+- The project and its undo history are not changed by rendering. Code: `src/lib/video/` and `src/components/dashboard/VideoExportModal.tsx`.
+
+## Keyboard shortcuts
+
+**3D studio**
+
+| Keys | Action |
+| --- | --- |
+| Left-drag / right-drag / scroll | Orbit / pan / zoom |
+| `W` `A` `S` `D` or arrows (+`Shift`) | Walk (faster) in Walk mode |
+| `Ctrl+Z` / `Ctrl+Y` | Undo / redo |
+
+**2D editor**
+
 | Keys | Action |
 | --- | --- |
 | `V` `H` `W` `R` `D` `N` `M` `E` | Select, Pan, Wall, Room, Door, Window, Measure & scale, Eraser |
@@ -83,20 +131,44 @@ Check each model's licence before commercial use.
 | `G` | Snap on/off |
 | `?` | Shortcut sheet |
 
+## Scripts and tests
+| Command | Description |
+| --- | --- |
+| `npm run dev` | Development server (Turbopack), 127.0.0.1 |
+| `npm run build` / `npm run start` | Production build and server, 127.0.0.1 |
+| `npm run typecheck` | TypeScript check |
+| `npm run lint` | ESLint |
+| `npm run test:fusion` | AI-plan fusion and scale tests on the sample plans |
+| `npm run test:editor` | 2D editor geometry, snapping and render tests |
+| `npm run test:estimate` | Cost estimate and Vastu tests |
+| `npm run test:video` | Video timeline, sizes, camera framing and day-to-night lighting tests |
+
+## Where data is stored
+Everything stays on the computer running the app.
+
+| What | Where |
+| --- | --- |
+| Saved projects | `.data/projects/` (browser storage if the server can't be reached) |
+| AI engine settings and API key | `.data/ai-settings.json` (file mode 0600; git-ignored; the key is never sent to the browser) |
+| Brand, designer and page settings | `.data/settings.json`, with a copy in browser storage |
+| Estimate rates and video options | Browser storage |
+
 ## Project structure
 ```text
 ├── public/sample-plans/       # Built-in SVG sample plans
 ├── scripts/                   # copy-pdf-worker.mjs (postinstall)
-├── tests/                     # fusion, editor, estimate and DXF tests (run with tsx)
+├── tests/                     # fusion, editor, estimate, DXF and video tests (run with tsx)
 └── src/
     ├── app/
     │   ├── api/ai/            # parse-plan, settings, status (AI engine)
     │   ├── api/projects/      # project persistence (.data/projects)
-    │   ├── how-to/            # in-app guide
-    │   └── settings/          # brand and AI engine settings
+    │   ├── api/settings/      # brand and studio settings (.data/settings.json)
+    │   ├── how-to/            # in-app user guide
+    │   ├── settings/          # brand, designer, page and AI engine settings
+    │   └── favicon.ico, icon.svg, apple-icon.png
     ├── components/
     │   ├── analysis/          # Estimate & Vastu window
-    │   ├── dashboard/         # toolbars, sidebars, export and import panels
+    │   ├── dashboard/         # toolbars, sidebars, export, video and import panels
     │   ├── editor/            # 2D plan editor; plan/ = geometry, snapping, renderer, undo
     │   ├── settings/          # AI engine card
     │   └── three/             # 3D viewport, walls, openings, furniture, lighting, camera
@@ -104,12 +176,24 @@ Check each model's licence before commercial use.
     │   ├── ai/                # providers, plan semantics, fusion, dimension parsing
     │   ├── analysis/          # take-off, estimate (BOQ), Vastu, PDF report
     │   ├── drawings/          # elevations, schedule, DXF, drawing set, PDF writer
+    │   ├── video/             # shot camera paths, day-to-night lighting, title/end cards, MP4 renderer
     │   ├── floorPlanParser.ts # SVG / DXF / raster parsing
     │   ├── planMiniature.ts   # plan inset for renders
     │   └── exportManager.ts   # 3D, PNG and presentation exports
-    ├── store/                 # building, settings and estimate-rate stores
+    ├── store/                 # building, settings, estimate-rate and video-render stores
     └── types/                 # domain models
 ```
 
+## Troubleshooting
+| Problem | Fix |
+| --- | --- |
+| Imported plan is the wrong size | In the 2D editor press `M`, drag across a wall of known length and type its real length. |
+| AI import says the engine is unreachable | Start Ollama (`ollama serve`) or check **Settings → AI engine → Test saved connection**. The built-in parser is used meanwhile. |
+| Vastu zones or elevation names look wrong | Set the real North in Estimate & Vastu or the 2D editor. |
+| Video export says the browser can't encode video | Use the desktop app, Chrome or Edge; if 4K fails, choose 1080p. |
+| End card or renders miss your phone or logo | Fill them in under **Settings** and save. |
+| 3D view is slow | Lower **Rendering Quality** in the right panel; raise it before rendering. |
+| PDF import fails after a fresh clone | Run `npm install` again so the pdf.js worker is copied into `public/`. |
+
 ## Tech stack
-Next.js 15 (App Router), React 19, TypeScript · Three.js, React Three Fiber, drei · Zustand, Zod, React Hook Form · Tailwind CSS v4, Radix UI, Lucide · pdf.js.
+Next.js 15 (App Router), React 19, TypeScript · Three.js, React Three Fiber, drei · Zustand, Zod, React Hook Form · Tailwind CSS v4, Radix UI, Lucide · pdf.js · WebCodecs + mp4-muxer.

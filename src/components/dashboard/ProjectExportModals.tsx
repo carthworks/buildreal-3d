@@ -7,6 +7,7 @@ import {
   FileBox,
   FileJson,
   FileText,
+  Film,
   FolderOpen,
   Layers,
   LayoutGrid,
@@ -31,9 +32,10 @@ import {
   exportHighResPNG,
 } from "@/lib/exportManager";
 
-export const ExportModal: React.FC<{ open: boolean; onClose: () => void }> = ({
+export const ExportModal: React.FC<{ open: boolean; onClose: () => void; onOpenVideo?: () => void }> = ({
   open,
   onClose,
+  onOpenVideo,
 }) => {
   const project = useBuildingStore((s) => s.project);
   const activeFloorIndex = useBuildingStore((s) => s.view.activeFloorIndex);
@@ -201,6 +203,13 @@ export const ExportModal: React.FC<{ open: boolean; onClose: () => void }> = ({
             <Camera className="h-4 w-4 text-amber-400" />
             Capture High-Resolution PNG Render
           </Button>
+
+          {onOpenVideo && (
+            <Button variant="secondary" className="w-full justify-start" disabled={busy} onClick={onOpenVideo}>
+              <Film className="h-4 w-4 text-amber-400" />
+              Video &amp; Reels: Drone Orbit, Day to Night (.MP4)
+            </Button>
+          )}
 
           <Button
             variant="secondary"

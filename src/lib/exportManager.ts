@@ -10,16 +10,30 @@ export interface RenderExportOptions {
   includePlan?: boolean;
 }
 
+/** Direct access to the live 3D renderer, used by the video renderer. */
+export interface SceneRenderContext {
+  gl: THREE.WebGLRenderer;
+  scene: THREE.Scene;
+  camera: THREE.Camera;
+  /** Pause ("never") or resume ("always") the viewport's own render loop. */
+  setFrameloop: (mode: "always" | "demand" | "never") => void;
+}
+
 export interface SceneExportHandles {
   getBuildingGroup: () => THREE.Object3D | null;
   getFloorGroup: (floorId: string) => THREE.Object3D | null;
   captureScreenshot: () => string | null;
+  getRenderContext?: () => SceneRenderContext | null;
 }
 
 let activeHandles: SceneExportHandles | null = null;
 
 export function registerSceneExportHandles(handles: SceneExportHandles | null) {
   activeHandles = handles;
+}
+
+export function getSceneExportHandles(): SceneExportHandles | null {
+  return activeHandles;
 }
 
 function triggerDownload(blob: Blob, filename: string) {

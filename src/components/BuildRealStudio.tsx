@@ -7,6 +7,7 @@ import { AnalysisModal } from "@/components/analysis/AnalysisModal";
 import { LeftSidebar } from "@/components/dashboard/LeftSidebar";
 import { RightSidebar } from "@/components/dashboard/RightSidebar";
 import { BottomToolbar } from "@/components/dashboard/BottomToolbar";
+import { VideoExportModal } from "@/components/dashboard/VideoExportModal";
 import {
   ExportModal,
   ProjectsModal,
@@ -57,6 +58,7 @@ export const BuildRealStudio: React.FC = () => {
   const [showProjects, setShowProjects] = useState(false);
   const [showExport, setShowExport] = useState(false);
   const [showAnalysis, setShowAnalysis] = useState(false);
+  const [showVideo, setShowVideo] = useState(false);
   const [showWelcome, setShowWelcome] = useState(false);
 
   useEffect(() => {
@@ -128,6 +130,7 @@ export const BuildRealStudio: React.FC = () => {
         onOpenProjects={() => setShowProjects(true)}
         onOpenExport={() => setShowExport(true)}
         onOpenAnalysis={() => setShowAnalysis(true)}
+        onOpenVideo={() => setShowVideo(true)}
         onOpenWelcome={() => setShowWelcome(true)}
         onQuickSave={handleQuickSave}
       />
@@ -144,7 +147,15 @@ export const BuildRealStudio: React.FC = () => {
 
       {/* Modals */}
       <FloorPlanEditorModal />
-      <ExportModal open={showExport} onClose={() => setShowExport(false)} />
+      <ExportModal
+        open={showExport}
+        onClose={() => setShowExport(false)}
+        onOpenVideo={() => {
+          setShowExport(false);
+          setShowVideo(true);
+        }}
+      />
+      <VideoExportModal open={showVideo} onClose={() => setShowVideo(false)} />
       <AnalysisModal open={showAnalysis} onClose={() => setShowAnalysis(false)} />
       <ProjectsModal
         open={showProjects}

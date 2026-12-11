@@ -20,6 +20,7 @@ import {
   Undo2,
   Building2,
   Calculator,
+  Film,
 } from "lucide-react";
 import { useBuildingStore } from "@/store/useBuildingStore";
 import { useSettingsStore } from "@/store/useSettingsStore";
@@ -30,6 +31,7 @@ interface TopToolbarProps {
   onOpenProjects: () => void;
   onOpenExport: () => void;
   onOpenAnalysis?: () => void;
+  onOpenVideo?: () => void;
   onOpenWelcome?: () => void;
   onQuickSave: () => Promise<void>;
 }
@@ -37,6 +39,7 @@ interface TopToolbarProps {
 export const TopToolbar: React.FC<TopToolbarProps> = ({
   onOpenProjects,
   onOpenExport,
+  onOpenVideo,
   onOpenAnalysis,
   onOpenWelcome,
   onQuickSave,
@@ -299,6 +302,13 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
           <Camera className="h-3.5 w-3.5" />
           <span className="hidden sm:inline">Render</span>
         </Button>
+
+        {onOpenVideo && (
+          <Button variant="outline" size="sm" onClick={onOpenVideo} title="Drone orbit and day-to-night videos for Reels, Shorts and YouTube">
+            <Film className="h-3.5 w-3.5 text-amber-400" />
+            <span className="hidden sm:inline">Video</span>
+          </Button>
+        )}
 
         {onOpenWelcome && (
           <Button

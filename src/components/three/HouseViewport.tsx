@@ -31,13 +31,14 @@ import { EnvironmentManager } from "@/components/three/EnvironmentManager";
 import { LightingManager } from "@/components/three/LightingManager";
 import { CameraAndWalkthrough } from "@/components/three/CameraAndWalkthrough";
 import { registerSceneExportHandles } from "@/lib/exportManager";
+import { useVideoRenderStore } from "@/store/useVideoRenderStore";
 import { mToFt } from "@/lib/utils";
 
 const ExportBridge: React.FC<{
   buildingRef: React.RefObject<THREE.Group | null>;
   floorRefs: React.MutableRefObject<Record<string, THREE.Group | null>>;
 }> = ({ buildingRef, floorRefs }) => {
-  const { gl, scene, camera } = useThree();
+  const { gl, scene, camera, setFrameloop } = useThree();
 
   useEffect(() => {
     registerSceneExportHandles({
@@ -47,9 +48,10 @@ const ExportBridge: React.FC<{
         gl.render(scene, camera);
         return gl.domElement.toDataURL("image/png", 1.0);
       },
+      getRenderContext: () => ({ gl, scene, camera, setFrameloop }),
     });
     return () => registerSceneExportHandles(null);
-  }, [gl, scene, camera, buildingRef, floorRefs]);
+  }, [gl, scene, camera, setFrameloop, buildingRef, floorRefs]);
 
   return null;
 };
@@ -57,7 +59,14 @@ const ExportBridge: React.FC<{
 const ArchitecturalScene: React.FC = () => {
   const project = useBuildingStore((s) => s.project);
   const view = useBuildingStore((s) => s.view);
-  const selectedObject = useBuildingStore((s) => s.selectedObject);
+  // While a video renders, lighting may be animated without touching the project.
+  const lightingOverride = useVideoRenderStore((s) => s.lighting);
+  const paletteMix = useVideoRenderStore((s) => s.paletteMix);
+  const lighting = lightingOverride ?? project.lighting;
+  const videoRendering = useVideoRenderStore((s) => s.rendering);
+  const storeSelectedObject = useBuildingStore((s) => s.selectedObject);
+  // Videos never show the grid, selection highlights or measurements.
+  const selectedObject = videoRendering ? null : storeSelectedObject;
   const setSelectedObject = useBuildingStore((s) => s.setSelectedObject);
   const addMeasurement = useBuildingStore((s) => s.addMeasurement);
   const setStatusMessage = useBuildingStore((s) => s.setStatusMessage);
@@ -158,7 +167,11 @@ const ArchitecturalScene: React.FC = () => {
         />
       )}
 
-      <LightingManager lighting={project.lighting} quality={view.renderQuality} />
+      <LightingManager
+        lighting={lighting}
+        quality={view.renderQuality}
+        paletteMix={paletteMix ?? undefined}
+      />
 
       <CameraAndWalkthrough
         buildingBounds={buildingBounds}
@@ -168,7 +181,7 @@ const ArchitecturalScene: React.FC = () => {
       />
 
       {/* Interactive Measurement Click Surface & Floor Grid */}
-      {view.showGrid && (
+      {view.showGrid && !videoRendering && (
         <Grid
           position={[0, 0.005, 0]}
           args={[50, 50]}
@@ -188,7 +201,7 @@ const ArchitecturalScene: React.FC = () => {
           buildingBounds={buildingBounds}
           groundFloor={project.floors[0]}
           landscaping={project.landscaping}
-          exteriorLightsOn={project.lighting.exteriorLightsOn}
+          exteriorLightsOn={lighting.exteriorLightsOn}
         />
 
         {/* Complete Multi-Floor Architectural Building */}
@@ -242,7 +255,7 @@ const ArchitecturalScene: React.FC = () => {
                     wall={wall}
                     openings={floor.openings.filter((o) => o.wallId === wall.id)}
                     exterior={project.exterior}
-                    exteriorLightsOn={project.lighting.exteriorLightsOn}
+                    exteriorLightsOn={lighting.exteriorLightsOn}
                     isSelected={
                       selectedObject?.kind === "wall" &&
                       selectedObject.id === wall.id
@@ -281,7 +294,7 @@ const ArchitecturalScene: React.FC = () => {
                         })
                       }
                       clippingPlanes={clippingPlanes}
-                      interiorLightsOn={project.lighting.interiorLightsOn}
+                      interiorLightsOn={lighting.interiorLightsOn}
                     />
                   );
                 })}
@@ -301,7 +314,7 @@ const ArchitecturalScene: React.FC = () => {
                       (view.floorVisibility === "isolated" ||
                         floorIdx === view.activeFloorIndex)
                     }
-                    interiorLightsOn={project.lighting.interiorLightsOn}
+                    interiorLightsOn={lighting.interiorLightsOn}
                     onSelect={() =>
                       setSelectedObject({
                         kind: "room",
@@ -318,7 +331,7 @@ const ArchitecturalScene: React.FC = () => {
                   <ColumnMesh
                     key={col.id}
                     column={col}
-                    exteriorLightsOn={project.lighting.exteriorLightsOn}
+                    exteriorLightsOn={lighting.exteriorLightsOn}
                     clippingPlanes={clippingPlanes}
                   />
                 ))}
@@ -360,7 +373,7 @@ const ArchitecturalScene: React.FC = () => {
                     key={balc.id}
                     balcony={balc}
                     exterior={project.exterior}
-                    exteriorLightsOn={project.lighting.exteriorLightsOn}
+                    exteriorLightsOn={lighting.exteriorLightsOn}
                     clippingPlanes={clippingPlanes}
                   />
                 ))}
@@ -374,7 +387,7 @@ const ArchitecturalScene: React.FC = () => {
                       selectedObject?.kind === "furniture" &&
                       selectedObject.id === item.id
                     }
-                    interiorLightsOn={project.lighting.interiorLightsOn}
+                    interiorLightsOn={lighting.interiorLightsOn}
                     onSelect={() =>
                       setSelectedObject({
                         kind: "furniture",
@@ -395,7 +408,7 @@ const ArchitecturalScene: React.FC = () => {
                       selectedObject?.kind === "vehicle" &&
                       selectedObject.id === veh.id
                     }
-                    lightsOn={project.lighting.exteriorLightsOn}
+                    lightsOn={lighting.exteriorLightsOn}
                     onSelect={() =>
                       setSelectedObject({
                         kind: "vehicle",
@@ -413,7 +426,7 @@ const ArchitecturalScene: React.FC = () => {
                     bounds={topFloorBounds}
                     yBase={floor.wallHeight}
                     exterior={project.exterior}
-                    exteriorLightsOn={project.lighting.exteriorLightsOn}
+                    exteriorLightsOn={lighting.exteriorLightsOn}
                     clippingPlanes={clippingPlanes}
                   />
                 )}
@@ -423,7 +436,7 @@ const ArchitecturalScene: React.FC = () => {
         </group>
 
         {/* 3D Measurement Lines */}
-        {view.measurements.map((m, idx) => {
+        {!videoRendering && view.measurements.map((m, idx) => {
           const dist = Math.hypot(
             m.end[0] - m.start[0],
             m.end[1] - m.start[1],
