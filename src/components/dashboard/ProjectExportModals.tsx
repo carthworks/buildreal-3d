@@ -10,6 +10,8 @@ import {
   FolderOpen,
   Layers,
   LayoutGrid,
+  DraftingCompass,
+  PenTool,
   Plus,
   Trash2,
   X,
@@ -18,6 +20,10 @@ import { useBuildingStore } from "@/store/useBuildingStore";
 import { BuildingProject } from "@/types/building";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
+import { useSettingsStore } from "@/store/useSettingsStore";
+import { exportDrawingSetPDF } from "@/lib/drawings/drawingSet";
+import { projectToDxf } from "@/lib/drawings/dxf";
+import { downloadBlob } from "@/lib/drawings/pdf";
 import {
   exportBrandedPresentationPDF,
   exportBuildingGLTF,
@@ -34,6 +40,7 @@ export const ExportModal: React.FC<{ open: boolean; onClose: () => void }> = ({
   const setStatusMessage = useBuildingStore((s) => s.setStatusMessage);
   const [busy, setBusy] = useState(false);
   const [includePlan, setIncludePlan] = useState(true);
+  const settings = useSettingsStore((s) => s.settings);
 
   if (!open) return null;
 
@@ -42,7 +49,10 @@ export const ExportModal: React.FC<{ open: boolean; onClose: () => void }> = ({
 
   const run = async (label: string, fn: () => Promise<boolean> | boolean) => {
     setBusy(true);
+    setStatusMessage(`Preparing ${label}…`);
     try {
+      // Let the busy state paint before heavy, synchronous canvas work starts.
+      await new Promise((r) => setTimeout(r, 60));
       const ok = await fn();
       setStatusMessage(ok ? `Exported ${label}` : `Export failed for ${label}`);
       if (ok) onClose();
@@ -139,6 +149,39 @@ export const ExportModal: React.FC<{ open: boolean; onClose: () => void }> = ({
             Export Active Floor Only ({activeFloor.name} .GLB)
           </Button>
 
+          {busy && (
+            <div className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11.5px] text-amber-200">
+              Preparing your file… large drawing sets can take a few seconds.
+            </div>
+          )}
+          <div className="pt-1 text-[10.5px] font-semibold uppercase tracking-wider text-zinc-500">Drawings</div>
+          <Button
+            variant="secondary"
+            className="w-full justify-start"
+            disabled={busy}
+            onClick={() =>
+              run("Drawing set (.pdf)", () => exportDrawingSetPDF(project, settings, `${slug}-drawings`))
+            }
+          >
+            <DraftingCompass className="h-4 w-4 text-sky-400" />
+            Drawing Set: Plans, Elevations &amp; Schedule (.PDF)
+          </Button>
+          <Button
+            variant="secondary"
+            className="w-full justify-start"
+            disabled={busy}
+            onClick={() =>
+              run("CAD floor plans (.dxf)", () => {
+                downloadBlob(new Blob([projectToDxf(project)], { type: "application/dxf" }), `${slug}-plans.dxf`);
+                return true;
+              })
+            }
+          >
+            <PenTool className="h-4 w-4 text-sky-400" />
+            Floor Plans for AutoCAD (.DXF)
+          </Button>
+
+          <div className="pt-1 text-[10.5px] font-semibold uppercase tracking-wider text-zinc-500">Renders &amp; 3D</div>
           <label className="flex items-center justify-between rounded-md border border-zinc-800 bg-zinc-900/60 px-3 py-2 text-xs text-zinc-300">
             <span className="flex items-center gap-2">
               <LayoutGrid className="h-4 w-4 text-amber-400" />

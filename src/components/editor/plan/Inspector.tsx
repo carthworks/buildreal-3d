@@ -136,6 +136,9 @@ interface Props {
   onApplyScale: (realLength: number) => void;
   underlay: { visible: boolean; opacity: number } | null;
   onUnderlay: (u: { visible?: boolean; opacity?: number }) => void;
+  /** North direction, degrees clockwise from plan-up (project-wide) */
+  north?: number;
+  onNorth?: (deg: number) => void;
 }
 
 export function Inspector(p: Props) {
@@ -634,6 +637,35 @@ function FloorPanel(p: Props) {
           }
         />
       </Field>
+      {p.onNorth && (
+        <Field label="North">
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => p.onNorth!((p.north ?? 0) - 15)}
+              className="h-8 w-8 shrink-0 rounded-md border border-zinc-800 text-zinc-300 hover:bg-zinc-800"
+              aria-label="Rotate north anticlockwise"
+            >
+              ↺
+            </button>
+            <input
+              type="number"
+              value={p.north ?? 0}
+              onChange={(e) => p.onNorth!(Number(e.target.value) || 0)}
+              className={cn(inputCls, "text-right font-mono")}
+              aria-label="North, degrees clockwise from plan up"
+            />
+            <button
+              type="button"
+              onClick={() => p.onNorth!((p.north ?? 0) + 15)}
+              className="h-8 w-8 shrink-0 rounded-md border border-zinc-800 text-zinc-300 hover:bg-zinc-800"
+              aria-label="Rotate north clockwise"
+            >
+              ↻
+            </button>
+          </div>
+        </Field>
+      )}
       {p.underlay && (
         <div className="space-y-2 rounded-lg border border-zinc-800 p-2.5">
           <div className="flex items-center justify-between text-[11.5px] text-zinc-300">

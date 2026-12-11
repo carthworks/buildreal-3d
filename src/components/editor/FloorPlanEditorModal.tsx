@@ -33,6 +33,8 @@ import {
   PenLine,
   Ruler as RulerIcon,
   LayoutGrid,
+  Compass,
+  PenTool,
 } from "lucide-react";
 import { useBuildingStore } from "@/store/useBuildingStore";
 import { useSettingsStore } from "@/store/useSettingsStore";
@@ -40,6 +42,8 @@ import { FloorData, OpeningElement, WallElement } from "@/types/building";
 import { Button } from "@/components/ui/button";
 import { autoFurnishFloor } from "@/lib/autoFurnish";
 import { exportCanvasAsPDF } from "@/lib/exportManager";
+import { projectToDxf } from "@/lib/drawings/dxf";
+import { downloadBlob } from "@/lib/drawings/pdf";
 import { generateId } from "@/lib/utils";
 import { cn } from "@/lib/utils";
 import {
@@ -118,6 +122,8 @@ export const FloorPlanEditorModal: React.FC = () => {
   const activeFloorIndex = useBuildingStore((s) => s.view.activeFloorIndex);
   const integrateFloorPlan = useBuildingStore((s) => s.integrateFloorPlan);
   const settings = useSettingsStore((s) => s.settings);
+  const northAngleDeg = useBuildingStore((s) => s.project.site?.northAngleDeg ?? 0);
+  const updateSite = useBuildingStore((s) => s.updateSite);
 
   const hist = useUndoable<FloorData>();
   const draft = hist.present;
@@ -132,6 +138,7 @@ export const FloorPlanEditorModal: React.FC = () => {
   const [unit, setUnit] = useState<DisplayUnit>("ft");
   const [snapOn, setSnapOn] = useState(true);
   const [showDims, setShowDims] = useState(true);
+  const [showVastu, setShowVastu] = useState(false);
   const [bgImg, setBgImg] = useState<HTMLImageElement | null>(null);
   const [bg, setBg] = useState({ visible: true, opacity: 0.35 });
   const [cursor, setCursor] = useState<{ screen: Pt; world: Pt; snap: SnapResult } | null>(null);
@@ -291,10 +298,12 @@ export const FloorPlanEditorModal: React.FC = () => {
         snap: showSnap ? cursor!.snap : null,
         chainStart: tool === "wall" && chain && chain.count >= 2 ? chain.start : null,
         showNorth: true,
+        northAngleDeg,
+        vastuGrid: showVastu,
       });
     });
     return () => cancelAnimationFrame(raf);
-  }, [show2DEditor, draft, size, view, theme, unit, showDims, bgImg, bg, sel, hover, preview, cursor, chain, tool, spaceDown]);
+  }, [show2DEditor, draft, size, view, theme, unit, showDims, bgImg, bg, sel, hover, preview, cursor, chain, tool, spaceDown, northAngleDeg, showVastu]);
 
   // ---- helpers ------------------------------------------------------------
   const setTool = (t: Tool) => {
@@ -841,6 +850,7 @@ export const FloorPlanEditorModal: React.FC = () => {
       showDimensions: true,
       showGrid: false,
       showNorth: true,
+      northAngleDeg,
       titleBlock: settings.showBlueprintTitleBlock
         ? {
             title: `${settings.brandName || "BuildReal"} ${settings.brandAccentText || ""} — ${draft.name}`.replace(/\s+/g, " ").trim(),
@@ -862,6 +872,10 @@ export const FloorPlanEditorModal: React.FC = () => {
     a.click();
   };
   const downloadPdf = () => exportCanvasAsPDF(exportCanvas(), fileBase);
+  const downloadDxf = () => {
+    const dxf = projectToDxf({ ...project, floors: [draft] });
+    downloadBlob(new Blob([dxf], { type: "application/dxf" }), `${fileBase}.dxf`);
+  };
 
   const isEmpty = draft.walls.length === 0 && draft.rooms.length === 0;
   const zoomPct = Math.round((view.scale / 38) * 100);
@@ -940,6 +954,9 @@ export const FloorPlanEditorModal: React.FC = () => {
             </IconBtn>
             <IconBtn label="Export PDF" onClick={downloadPdf}>
               <FileDown className="h-4 w-4" />
+            </IconBtn>
+            <IconBtn label="Export DXF for AutoCAD" onClick={downloadDxf} disabled={draft.walls.length === 0}>
+              <PenTool className="h-4 w-4" />
             </IconBtn>
             <IconBtn label="Clear drawing (undoable)" onClick={clearDrawing} disabled={isEmpty}>
               <Trash2 className="h-4 w-4" />
@@ -1073,6 +1090,8 @@ export const FloorPlanEditorModal: React.FC = () => {
             measure={measure ? { length: dist(measure.a, measure.b) } : null}
             onApplyScale={applyScale}
             underlay={bgImg ? bg : null}
+            north={northAngleDeg}
+            onNorth={(d) => updateSite({ northAngleDeg: ((Math.round(d) % 360) + 360) % 360 })}
             onUnderlay={(u) => setBg((cur) => ({ ...cur, ...u }))}
           />
         </div>
@@ -1089,6 +1108,9 @@ export const FloorPlanEditorModal: React.FC = () => {
           </span>
           <Toggle on={snapOn} onClick={() => setSnapOn((v) => !v)} title="Snap (G)">
             <Magnet className="h-3.5 w-3.5" /> Snap {snapOn ? fmtLen(step, unit) : "off"}
+          </Toggle>
+          <Toggle on={showVastu} onClick={() => setShowVastu((v) => !v)} title="Vastu zones (3 × 3 grid by compass direction)">
+            <Compass className="h-3.5 w-3.5" /> Vastu
           </Toggle>
           <Toggle on={showDims} onClick={() => setShowDims((v) => !v)} title="Show dimensions">
             <RulerIcon className="h-3.5 w-3.5" /> Dimensions

@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { TopToolbar } from "@/components/dashboard/TopToolbar";
+import { AnalysisModal } from "@/components/analysis/AnalysisModal";
 import { LeftSidebar } from "@/components/dashboard/LeftSidebar";
 import { RightSidebar } from "@/components/dashboard/RightSidebar";
 import { BottomToolbar } from "@/components/dashboard/BottomToolbar";
@@ -55,6 +56,7 @@ export const BuildRealStudio: React.FC = () => {
 
   const [showProjects, setShowProjects] = useState(false);
   const [showExport, setShowExport] = useState(false);
+  const [showAnalysis, setShowAnalysis] = useState(false);
   const [showWelcome, setShowWelcome] = useState(false);
 
   useEffect(() => {
@@ -125,6 +127,7 @@ export const BuildRealStudio: React.FC = () => {
       <TopToolbar
         onOpenProjects={() => setShowProjects(true)}
         onOpenExport={() => setShowExport(true)}
+        onOpenAnalysis={() => setShowAnalysis(true)}
         onOpenWelcome={() => setShowWelcome(true)}
         onQuickSave={handleQuickSave}
       />
@@ -142,6 +145,7 @@ export const BuildRealStudio: React.FC = () => {
       {/* Modals */}
       <FloorPlanEditorModal />
       <ExportModal open={showExport} onClose={() => setShowExport(false)} />
+      <AnalysisModal open={showAnalysis} onClose={() => setShowAnalysis(false)} />
       <ProjectsModal
         open={showProjects}
         onClose={() => setShowProjects(false)}

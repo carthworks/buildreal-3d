@@ -174,6 +174,7 @@ export const LeftSidebar: React.FC = () => {
   const startFromScratch = useBuildingStore((s) => s.startFromScratch);
   const clearActiveFloor = useBuildingStore((s) => s.clearActiveFloor);
   const setStatusMessage = useBuildingStore((s) => s.setStatusMessage);
+  const updateSite = useBuildingStore((s) => s.updateSite);
 
   const activeFloor =
     project.floors[view.activeFloorIndex] ?? project.floors[0];
@@ -211,6 +212,10 @@ export const LeftSidebar: React.FC = () => {
       });
       const parsed = outcome.parsed;
       setLastImport(outcome);
+      // A north arrow read from the drawing sets the project's orientation (Vastu, elevations).
+      if (outcome.report?.northArrowDeg != null) {
+        updateSite({ northAngleDeg: Math.round(outcome.report.northArrowDeg) });
+      }
       integrateFloorPlan(parsed.floor, uploadTargetLevel);
       setUploadStatus(parsed.summary);
       setStatusMessage(parsed.summary);

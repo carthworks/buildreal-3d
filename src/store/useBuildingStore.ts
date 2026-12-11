@@ -11,6 +11,7 @@ import {
   FurnitureType,
   LandscapingConfig,
   LightingConfig,
+  SiteConfig,
   LightingPreset,
   MeasurementPoint,
   OpeningElement,
@@ -169,6 +170,8 @@ interface BuildingStoreState {
   updateExterior: (patch: Partial<ExteriorConfig>) => void;
   updateLandscaping: (patch: Partial<LandscapingConfig>) => void;
   updateLighting: (patch: Partial<LightingConfig>) => void;
+  /** North direction etc. Undoable. */
+  updateSite: (patch: Partial<SiteConfig>) => void;
   setLightingPreset: (preset: LightingPreset) => void;
 
   // View & Camera Controls
@@ -1099,6 +1102,14 @@ export const useBuildingStore = create<BuildingStoreState>((set, get) => ({
       pushHistory(state, {
         ...state.project,
         landscaping: { ...state.project.landscaping, ...patch },
+      })
+    ),
+
+  updateSite: (patch) =>
+    set((state) =>
+      pushHistory(state, {
+        ...state.project,
+        site: { northAngleDeg: 0, ...state.project.site, ...patch },
       })
     ),
 

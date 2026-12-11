@@ -15,6 +15,7 @@ import {
   wallLength,
 } from "./geometry";
 import { DisplayUnit, fmtArea, fmtLen } from "./units";
+import { zoneOfPoint } from "@/lib/analysis/vastu";
 
 export type Theme = "light" | "dark";
 
@@ -60,6 +61,10 @@ export interface RenderOptions {
   labelMode?: "full" | "compact" | "names";
   /** Length labels on individual walls (default true; miniatures turn them off). */
   wallLabels?: boolean;
+  /** Where North points, degrees clockwise from plan-up; rotates the north arrow. */
+  northAngleDeg?: number;
+  /** Draw the 3×3 Vastu zone grid over the floor. */
+  vastuGrid?: boolean;
 }
 
 const C = {
@@ -138,6 +143,8 @@ export function renderPlan(ctx: CanvasRenderingContext2D, o: RenderOptions) {
       ctx.setLineDash([]);
     }
   }
+
+  if (o.vastuGrid) drawVastuGrid(ctx, o, c);
 
   // Walls: poché fill drawn as thick lines with square caps (clean corners)
   for (const w of o.floor.walls) drawWall(ctx, o, c, w);
@@ -279,7 +286,7 @@ function drawOpening(
   ctx: CanvasRenderingContext2D,
   o: RenderOptions,
   c: Palette,
-  op: Pick<OpeningElement, "wallId" | "offset" | "width" | "type"> & { id?: string },
+  op: Pick<OpeningElement, "wallId" | "offset" | "width" | "type"> & { id?: string; variant?: OpeningElement["variant"] },
   ghost: boolean
 ) {
   const seg = openingSegment(o.floor, op as OpeningElement);
@@ -310,7 +317,17 @@ function drawOpening(
   ctx.lineWidth = 1.5;
   for (const p of [a, b]) line(ctx, [p[0] - nx * t / 2, p[1] - ny * t / 2], [p[0] + nx * t / 2, p[1] + ny * t / 2]);
 
-  if (op.type === "door") {
+  if (op.type === "door" && op.variant === "archway") {
+    // open archway: the gap and jambs are the symbol
+  } else if (op.type === "door" && op.variant === "sliding") {
+    const off = Math.max(1.5, t / 5);
+    const mx = (a[0] + b[0]) / 2;
+    const my = (a[1] + b[1]) / 2;
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 2;
+    line(ctx, [a[0] + nx * off, a[1] + ny * off], [mx + ux * 4 + nx * off, my + uy * 4 + ny * off]);
+    line(ctx, [mx - ux * 4 - nx * off, my - uy * 4 - ny * off], [b[0] - nx * off, b[1] - ny * off]);
+  } else if (op.type === "door") {
     const r = Math.hypot(b[0] - a[0], b[1] - a[1]);
     const base = Math.atan2(uy, ux);
     ctx.strokeStyle = col;
@@ -542,10 +559,48 @@ function drawSnap(ctx: CanvasRenderingContext2D, o: RenderOptions, c: Palette, s
   ctx.restore();
 }
 
+function drawVastuGrid(ctx: CanvasRenderingContext2D, o: RenderOptions, c: Palette) {
+  if (o.floor.walls.length + o.floor.rooms.length === 0) return;
+  const b = computeFloorBounds(o.floor);
+  const north = o.northAngleDeg ?? 0;
+  const xs = [b.minX, b.minX + (b.maxX - b.minX) / 3, b.minX + ((b.maxX - b.minX) * 2) / 3, b.maxX];
+  const zs = [b.minZ, b.minZ + (b.maxZ - b.minZ) / 3, b.minZ + ((b.maxZ - b.minZ) * 2) / 3, b.maxZ];
+  ctx.save();
+  for (let i = 0; i < 3; i++) {
+    for (let j = 0; j < 3; j++) {
+      const cx = (xs[i] + xs[i + 1]) / 2;
+      const cz = (zs[j] + zs[j + 1]) / 2;
+      const zone = zoneOfPoint([cx, cz], b, north);
+      const [x1, y1] = toScreen(o.view, [xs[i], zs[j]]);
+      const [x2, y2] = toScreen(o.view, [xs[i + 1], zs[j + 1]]);
+      ctx.fillStyle = withAlpha(ZONE_TINT[zone], o.theme === "light" ? 0.12 : 0.16);
+      ctx.fillRect(x1, y1, x2 - x1, y2 - y1);
+      ctx.strokeStyle = withAlpha("#a855f7", 0.55);
+      ctx.setLineDash([6, 5]);
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
+      ctx.setLineDash([]);
+      ctx.fillStyle = withAlpha("#7e22ce", 0.85);
+      ctx.font = "700 11px Inter, system-ui, sans-serif";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+      ctx.fillText(zone === "C" ? "CENTRE" : zone, x1 + 5, y1 + 4);
+    }
+  }
+  ctx.restore();
+}
+
+const ZONE_TINT: Record<string, string> = {
+  N: "#38bdf8", NE: "#22d3ee", E: "#34d399", SE: "#f97316", S: "#ef4444", SW: "#a16207", W: "#a3a3a3", NW: "#60a5fa", C: "#facc15",
+};
+
 function drawNorth(ctx: CanvasRenderingContext2D, o: RenderOptions, c: Palette) {
   const x = o.width - 34;
   const y = 36;
   ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(((o.northAngleDeg ?? 0) * Math.PI) / 180);
+  ctx.translate(-x, -y);
   ctx.strokeStyle = c.dim;
   ctx.fillStyle = c.dim;
   ctx.lineWidth = 1.25;

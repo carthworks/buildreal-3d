@@ -19,6 +19,7 @@ import {
   Settings,
   Undo2,
   Building2,
+  Calculator,
 } from "lucide-react";
 import { useBuildingStore } from "@/store/useBuildingStore";
 import { useSettingsStore } from "@/store/useSettingsStore";
@@ -28,6 +29,7 @@ import { exportHighResPNG } from "@/lib/exportManager";
 interface TopToolbarProps {
   onOpenProjects: () => void;
   onOpenExport: () => void;
+  onOpenAnalysis?: () => void;
   onOpenWelcome?: () => void;
   onQuickSave: () => Promise<void>;
 }
@@ -35,6 +37,7 @@ interface TopToolbarProps {
 export const TopToolbar: React.FC<TopToolbarProps> = ({
   onOpenProjects,
   onOpenExport,
+  onOpenAnalysis,
   onOpenWelcome,
   onQuickSave,
 }) => {
@@ -280,7 +283,14 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
           <span className="hidden sm:inline">Save</span>
         </Button>
 
-        <Button variant="outline" size="sm" onClick={onOpenExport} title="Export GLB / GLTF / OBJ / PNG">
+        {onOpenAnalysis && (
+          <Button variant="outline" size="sm" onClick={onOpenAnalysis} title="Cost estimate (BOQ) and Vastu check">
+            <Calculator className="h-3.5 w-3.5 text-amber-400" />
+            <span className="hidden sm:inline">Estimate &amp; Vastu</span>
+          </Button>
+        )}
+
+        <Button variant="outline" size="sm" onClick={onOpenExport} title="Export drawings, renders and 3D models">
           <Download className="h-3.5 w-3.5" />
           <span className="hidden sm:inline">Export</span>
         </Button>

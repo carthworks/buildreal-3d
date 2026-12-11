@@ -7,6 +7,8 @@ import {
   Armchair,
   BookOpen,
   Building2,
+  Calculator,
+  Cpu,
   Camera,
   ChevronDown,
   ChevronUp,
@@ -39,32 +41,34 @@ const GUIDE_SECTIONS: GuideSection[] = [
   {
     id: "scratch",
     number: "01",
-    title: "Getting Started & Starting From Scratch",
+    title: "Drawing a Plan in the 2D Editor",
     icon: FilePlus2,
     summary:
-      "Begin with a built-in architectural residence or clear the canvas to draft your own house from an empty building plot.",
+      "Draw walls corner to corner, drag out rooms, and place doors and windows. Everything snaps, shows live lengths and can be undone.",
     steps: [
-      "Click Clear in the Top Toolbar (or Start From Scratch in the Upload sidebar) to open a clean residential plot.",
-      "Use Draw Plan From Scratch (2D) to open the Crisp White Sheet 2D Blueprint Editor with Draw External Wall (9\") active.",
-      "Drag walls or choose Define Room Boundary to sketch rooms, then click Generate & Sync 3D Model to build the 3D house automatically.",
-      "Made a mistake? Press Ctrl+Z / Undo anytime—every clear, draw, and edit action is undoable.",
+      "Click Clear in the Top Toolbar (or Start From Scratch in the Upload tab) to open an empty plan, or click 2D Editor to edit the current floor.",
+      "Press W for the Wall tool. Click to start, click at each corner, and click the first point to close the shape. To give an exact length, type it while drawing (for example 12'6 or 3.6m) and press Enter. Hold Shift for straight lines; press Esc to finish.",
+      "Press R and drag to draw a room. Pick its type on the right; walls are added around it automatically. Rename it in the panel on the right.",
+      "Press D (door) or N (window), hover a wall to preview, and click to place. Choose the size and style in the right panel.",
+      "Press V to select: drag walls, rooms, doors and windows to move them, drag the handles to resize, and edit exact sizes in the right panel. Ctrl+Z undoes any step.",
+      "Click Apply to 3D to build the house.",
     ],
-    tip: "If you draw only room boundaries without explicit wall segments, clicking Generate & Sync 3D Model automatically builds perimeter external and internal walls around every room.",
+    tip: "Short on time? On an empty floor, click the 40' × 30' shell card to start from a rectangle and add interior walls.",
   },
   {
     id: "upload",
     number: "02",
-    title: "Uploading & Calibrating 2D Floor Plans",
+    title: "Importing Plans (with Optional AI Reading)",
     icon: Upload,
     summary:
-      "Convert existing JPG, PNG, PDF, SVG, or CAD DXF civil drawings into dimensionally accurate 3D buildings.",
+      "Turn JPG, PNG, PDF, SVG or DXF drawings into an editable plan. With AI on, room names, printed sizes and the drawing scale are read for you.",
     steps: [
-      "Open the Upload tab in the Left Sidebar and choose your Target Floor Level (Ground Floor, First Floor, or New Upper Floor).",
-      "Drag and drop a JPG, PNG, PDF, SVG, or DXF drawing—or click Load on any of the 4 built-in 1:25 Clear Architectural Floor Plans.",
-      "In the 2D Blueprint Editor, choose Calibrate Scale (Known Dim), drag across a wall whose real length you know, enter the feet value, and click Apply Calibrated Scale.",
-      "Adjust walls, doors, windows, or room labels if needed, then click Generate & Sync 3D Model.",
+      "Open the Upload tab in the Left Sidebar and choose the Target Floor Level.",
+      "Leave Read labels & dimensions with AI switched on (it needs an AI engine; see section 08), then drop a JPG, PNG or PDF. SVG and DXF files already carry their labels and do not use AI.",
+      "Check the import card: how many labels were placed, where the scale came from, and any rooms to check. If it says the scale is assumed, set it in the next step.",
+      "To set the scale by hand, open the 2D Editor, press M (Measure & scale), drag across a wall of known length and enter its real length.",
     ],
-    tip: "Download any of the built-in SVG plans from the Upload tab to inspect or modify them locally before re-uploading.",
+    tip: "If the AI engine is offline or a model fails, the import still works: the built-in parser result is used and the card says why.",
   },
   {
     id: "multifloor",
@@ -122,22 +126,65 @@ const GUIDE_SECTIONS: GuideSection[] = [
       "Toggle Interior LED Lights and Outdoor & Car Lights to illuminate wall sconces, soffit downlights, under-balcony LEDs, pathway bollards, and headlights.",
       "Click the Settings gear icon in the Top Toolbar (or open /settings) to customize Brand Name, Accent Color, Studio Logo, Designer Name, Role, Firm Name, License No., and Contact Details.",
     ],
-    tip: "Your brand and designer settings update the Top Toolbar, 3D Viewport watermark, 2D Blueprint title block, and all exported PNGs and PDFs automatically.",
+    tip: "Your brand and designer settings update the Top Toolbar, 3D Viewport watermark, plan title block, drawing-set title strips, reports and every exported PNG and PDF.",
   },
   {
     id: "export",
     number: "07",
-    title: "Exporting Branded PNGs, Presentation PDFs & 3D Models",
+    title: "Exporting Renders, Drawing Sets, CAD Files & 3D Models",
     icon: Download,
     summary:
-      "Deliver client-ready architectural sheets, high-resolution renders, 2D blueprints, and portable 3D assets.",
+      "Deliver client-ready renders, a full drawing set, AutoCAD files and portable 3D models.",
     steps: [
-      "Click Render in the Top Toolbar to download a branded High-Resolution PNG with your top-left studio badge and bottom designer/project footer.",
-      "Click Export -> Export Architectural Presentation Sheet (.PDF) to generate a Landscape A4 PDF sheet containing your branded header, framed 3D render, project specifications, and formal title block.",
-      "Inside the 2D Plan Editor, click Download 2D Plan (PNG) or Download 2D Plan (PDF) to export the calibrated architectural floor plan with title block.",
-      "Choose .GLB, .GLTF, .OBJ, or Floor-Wise .GLB inside the Export modal to import your house into Blender, Unreal, Unity, or web viewers.",
+      "Click Render in the Top Toolbar for a branded high-resolution PNG. Export → Architectural Presentation Sheet gives a one-page PDF. Both include a floor-plan miniature; switch it off in the Export window if you don't want it.",
+      "Export → Drawing Set (.PDF) produces A3 sheets: one plan per floor, front/right/rear/left elevations, and a door & window schedule with an area statement.",
+      "Export → Floor Plans for AutoCAD (.DXF) writes all floors in millimetres on standard layers (A-WALL, A-DOOR, A-GLAZ, room labels, dimensions). The 2D Editor can also export the current floor as DXF, PNG or PDF.",
+      "Choose .GLB, .GLTF, .OBJ, or Floor-Wise .GLB to open the house in Blender, Unreal, Unity, or web viewers.",
     ],
-    tip: "Use Save in the Top Toolbar to persist your entire multi-floor building, materials, and furniture layout and reopen it anytime via Projects.",
+    tip: "Set North first (section 10): it rotates the north arrow on every sheet and names the direction each elevation faces.",
+  },
+  {
+    id: "ai",
+    number: "08",
+    title: "Setting Up the AI Engine (Local or External)",
+    icon: Cpu,
+    summary:
+      "Use a model on this computer through Ollama, or connect any OpenAI-compatible API, such as a cloud provider or a client's own server.",
+    steps: [
+      "Local: install Ollama, run ollama pull qwen2.5vl:7b, then in Settings → AI Engine choose Local Ollama (URL http://127.0.0.1:11434) and the vision model.",
+      "External: choose External API, enter the base URL (for example https://api.openai.com/v1, or http://HOST:11434/v1 for Ollama on another machine), the API key and the model name. Optionally keep local Ollama as a backup.",
+      "Click Save AI settings, then Test saved connection.",
+    ],
+    tip: "The API key stays on this computer's server and is never shown again in the browser. On a CPU-only laptop, raise the timeout: vision models can take 1–3 minutes per plan.",
+  },
+  {
+    id: "estimate",
+    number: "09",
+    title: "Cost Estimate (BOQ) in Rupees",
+    icon: Calculator,
+    summary:
+      "Get an itemised estimate measured from your drawing: brickwork net of openings, plaster, flooring by finish, slabs, doors, windows and services.",
+    steps: [
+      "Click Estimate & Vastu in the Top Toolbar. The Cost estimate tab lists every item with quantity, rate and amount, grouped by trade.",
+      "Measured lines come from the drawing; allowance lines (foundations, columns and beams, electrical, tanks) use standard ratios on built-up area.",
+      "Edit your rates in the Rate card (cement, steel, sand, tiles, windows, margins). Masonry, RCC and plaster update from material prices automatically. Rates are saved in this browser.",
+      "Switch between sq ft and m², then download the CSV (for Excel) or the PDF report.",
+    ],
+    tip: "The green band shows the typical Chennai cost per sq ft for standard construction. If your estimate is far outside it, check the rate card and the wall heights.",
+  },
+  {
+    id: "vastu",
+    number: "10",
+    title: "Vastu Check & North Direction",
+    icon: Compass,
+    summary:
+      "See which compass zone each room falls in, a Vastu score, and what to move, based on commonly followed guidelines.",
+    steps: [
+      "Set North: in Estimate & Vastu → Vastu check, or in the 2D Editor's right panel. 0° means the top of the plan faces North; use the rotate buttons for 15° steps. AI import sets it automatically when the drawing has a north arrow.",
+      "Read the room-by-room list: Ideal, Acceptable or Reconsider, with the preferred zone for each.",
+      "In the 2D Editor, switch on Vastu in the status bar to overlay the 3 × 3 zone grid while you rearrange rooms.",
+    ],
+    tip: "Vastu guidelines differ between practitioners. Treat the result as advice and confirm with your Vastu consultant.",
   },
 ];
 
@@ -149,10 +196,27 @@ const SHORTCUTS = [
   { keys: "Shift + Walk", action: "Walk faster during first-person walkthrough" },
   { keys: "Mouse Drag (Walk)", action: "Look around 360° inside rooms" },
   { keys: "Ctrl + Z / Ctrl + Y", action: "Undo / Redo architectural, furniture & material edits" },
+  { keys: "2D: V H W R D N M E", action: "Select, Pan, Wall, Room, Door, Window, Measure & scale, Eraser" },
+  { keys: "2D: type 12'6 + Enter", action: "Exact wall length while drawing" },
+  { keys: "2D: Shift / Esc / Del", action: "Straight lines / finish or cancel / delete selection" },
+  { keys: "2D: Space + Drag, F, ?", action: "Pan, fit to screen, show all editor shortcuts" },
   { keys: "← / → / Esc", action: "Navigate or close Welcome Tour slides" },
 ];
 
 const FAQS = [
+  {
+    q: "Do I need AI or internet to use BuildReal?",
+    a: "No. Drawing, 3D, estimates, Vastu and all exports work offline. AI only improves plan import (reading labels, sizes and scale). With AI off or unreachable, the built-in parser is used automatically.",
+  },
+  {
+    q: "How accurate is the cost estimate?",
+    a: "Quantities are measured from your drawing, so they are as accurate as the plan. Prices are editable defaults for Chennai (late 2026). Replace them with your contractor's rates before sharing a figure. It is an indicative estimate, not a quotation, and excludes land, approvals, GST and interiors.",
+  },
+  {
+    q: "The Vastu zones look wrong. What should I check?",
+    a: "Check North. It defaults to the top of the plan. Set the real direction in Estimate & Vastu or in the 2D Editor's right panel; zones, elevation names and the north arrow on every sheet update together.",
+  },
+
   {
     q: "Why didn't a car appear in my house?",
     a: "Vehicles are only auto-placed when a room of type 'Car Parking' (or a label containing parking/garage/car) is detected in the floor plan. You can still add any vehicle manually from the Vehicles tab in the Left Sidebar.",

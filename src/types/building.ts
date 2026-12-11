@@ -279,6 +279,15 @@ export interface LightingConfig {
   exteriorLightsOn: boolean;
 }
 
+/** Site orientation and context. Optional so older saved projects still load. */
+export interface SiteConfig {
+  /**
+   * Where true North points, in degrees clockwise from "up" on the plan.
+   * 0 = plan up is North (default), 90 = North is to the right.
+   */
+  northAngleDeg: number;
+}
+
 export interface BuildingProject {
   id: string;
   name: string;
@@ -289,6 +298,7 @@ export interface BuildingProject {
   exterior: ExteriorConfig;
   landscaping: LandscapingConfig;
   lighting: LightingConfig;
+  site?: SiteConfig;
 }
 
 export type SelectedObjectRef =

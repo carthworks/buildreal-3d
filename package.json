@@ -12,7 +12,8 @@
     "predev": "node scripts/copy-pdf-worker.mjs",
     "prebuild": "node scripts/copy-pdf-worker.mjs",
     "test:fusion": "npx --yes tsx tests/fusion.test.ts",
-    "test:editor": "npx --yes tsx tests/editor.test.ts"
+    "test:editor": "npx --yes tsx tests/editor.test.ts",
+    "test:estimate": "npx --yes tsx tests/estimate.test.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.0.1",
