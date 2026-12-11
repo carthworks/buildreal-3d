@@ -34,7 +34,10 @@ import {
   DimensionDefaultsFormValues,
   dimensionDefaultsSchema,
 } from "@/schemas/building";
-import { parseSvgFloorPlan, parseUploadedFloorPlanFile } from "@/lib/floorPlanParser";
+import { parseSvgFloorPlan } from "@/lib/floorPlanParser";
+import { AiImportOutcome, importFloorPlan } from "@/lib/ai/visionImport";
+import { useAiStatus } from "@/lib/ai/useAiStatus";
+import { AiImportReportCard, AiImportToggle } from "@/components/dashboard/AiImportPanel";
 import { Button } from "@/components/ui/button";
 import { Badge, Input, Label, Separator } from "@/components/ui/primitives";
 import { Slider } from "@/components/ui/slider";
@@ -178,6 +181,9 @@ export const LeftSidebar: React.FC = () => {
   const [uploadTargetLevel, setUploadTargetLevel] = useState<number>(0);
   const [uploadStatus, setUploadStatus] = useState<string | null>(null);
   const [isParsing, setIsParsing] = useState(false);
+  const [useAiImport, setUseAiImport] = useState(true);
+  const [lastImport, setLastImport] = useState<AiImportOutcome | null>(null);
+  const { status: aiStatus, checking: aiChecking, refresh: refreshAi } = useAiStatus();
   const [targetRoomId, setTargetRoomId] = useState<string>("");
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -195,7 +201,16 @@ export const LeftSidebar: React.FC = () => {
     setIsParsing(true);
     setUploadStatus(`Analyzing ${file.name}...`);
     try {
-      const parsed = await parseUploadedFloorPlanFile(file, uploadTargetLevel);
+      setLastImport(null);
+      // AI is attempted whenever it is switched on and enabled in Settings, even
+      // if the last status check failed: importFloorPlan keeps the built-in
+      // parser result on any error.
+      const outcome = await importFloorPlan(file, uploadTargetLevel, {
+        useAi: useAiImport && aiStatus?.enabled !== false,
+        onStage: setUploadStatus,
+      });
+      const parsed = outcome.parsed;
+      setLastImport(outcome);
       integrateFloorPlan(parsed.floor, uploadTargetLevel);
       setUploadStatus(parsed.summary);
       setStatusMessage(parsed.summary);
@@ -217,6 +232,7 @@ export const LeftSidebar: React.FC = () => {
 
   const handleLoadClearPlan = async (plan: (typeof CLEAR_FLOOR_PLANS)[number]) => {
     setIsParsing(true);
+    setLastImport(null);
     setUploadStatus(`Loading ${plan.title}...`);
     try {
       const res = await fetch(`/sample-plans/${plan.file}`);
@@ -304,8 +320,16 @@ export const LeftSidebar: React.FC = () => {
               </select>
             </div>
 
+            <AiImportToggle
+              status={aiStatus}
+              checking={aiChecking}
+              enabled={useAiImport}
+              onEnabledChange={setUseAiImport}
+              onRefresh={refreshAi}
+            />
+
             <div
-              onClick={() => fileInputRef.current?.click()}
+              onClick={() => !isParsing && fileInputRef.current?.click()}
               onDragOver={(e) => e.preventDefault()}
               onDrop={(e) => {
                 e.preventDefault();
@@ -340,6 +364,8 @@ export const LeftSidebar: React.FC = () => {
                 <span>{uploadStatus}</span>
               </div>
             )}
+
+            {lastImport && !isParsing && <AiImportReportCard outcome={lastImport} />}
 
             <Button
               variant="outline"

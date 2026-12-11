@@ -22,6 +22,7 @@ import { BrandSettings, DEFAULT_BRAND_SETTINGS } from "@/types/settings";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Separator } from "@/components/ui/primitives";
 import { Switch } from "@/components/ui/switch";
+import { AiEngineSettings } from "@/components/settings/AiEngineSettings";
 
 const brandSettingsSchema = z.object({
   brandName: z.string().min(1, "Brand name is required").max(40),
@@ -158,9 +159,10 @@ export default function SettingsPage() {
       {/* Main Content */}
       <main className="mx-auto grid max-w-6xl grid-cols-1 gap-6 px-6 py-6 lg:grid-cols-12">
         {/* Left: Form Sections */}
+        <div className="space-y-6 lg:col-span-7">
         <form
           onSubmit={form.handleSubmit(onSubmit)}
-          className="space-y-6 lg:col-span-7"
+          className="space-y-6"
         >
           {/* 1. Brand & Identity */}
           <section className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-5 space-y-4">
@@ -415,6 +417,10 @@ export default function SettingsPage() {
             </div>
           </section>
         </form>
+
+        {/* 4. AI Engine (saved separately; the API key stays on the server) */}
+        <AiEngineSettings />
+        </div>
 
         {/* Right: Live Preview Card */}
         <aside className="lg:col-span-5">

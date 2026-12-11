@@ -1,51 +1,115 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+/**
+ * 2D floor plan editor.
+ *
+ * Layout: top bar (name, undo/redo, zoom, export, apply) · tool rail · canvas ·
+ * inspector · status bar. Drawing logic lives in ./plan (geometry, snapping,
+ * rendering, history); this file wires input to it.
+ */
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
+  AppWindow,
   Check,
   DoorOpen,
   Download,
   Eraser,
-  Grid3X3,
-  Layers,
+  FileDown,
+  Hand,
+  Keyboard,
+  Magnet,
+  Maximize,
+  Minus,
   Moon,
   MousePointer2,
-  Pencil,
+  Plus,
+  Redo2,
   Ruler,
   Square,
   Sun,
   Trash2,
+  Undo2,
   X,
-  AppWindow,
+  PenLine,
+  Ruler as RulerIcon,
+  LayoutGrid,
 } from "lucide-react";
 import { useBuildingStore } from "@/store/useBuildingStore";
 import { useSettingsStore } from "@/store/useSettingsStore";
-import { FloorData, RoomType, WallElement } from "@/types/building";
+import { FloorData, OpeningElement, WallElement } from "@/types/building";
 import { Button } from "@/components/ui/button";
-import { Input, Label } from "@/components/ui/primitives";
-import { autoFurnishFloor, computeRoomBounds } from "@/lib/autoFurnish";
+import { autoFurnishFloor } from "@/lib/autoFurnish";
 import { exportCanvasAsPDF } from "@/lib/exportManager";
-import { ftToM, generateId, inToM, mToFt } from "@/lib/utils";
+import { generateId } from "@/lib/utils";
+import { cn } from "@/lib/utils";
+import {
+  Pt,
+  SnapResult,
+  View,
+  addRectWalls,
+  deleteTarget,
+  dist,
+  fitView,
+  hitTest,
+  makeRoom,
+  makeWall,
+  moveJoint,
+  moveWall,
+  nearestWallForOpening,
+  projectOnSegment,
+  r2,
+  rp,
+  scaleFloor,
+  setRoomBounds,
+  snapPoint,
+  snapStep,
+  toScreen,
+  toWorld,
+  wallLength,
+  zoomAt,
+} from "./plan/geometry";
+import { Preview, Theme, renderPlan } from "./plan/renderPlan";
+import { useUndoable } from "./plan/useUndoable";
+import { DEFAULT_TOOL_OPTIONS, Inspector, ROOM_LABELS, Tool, ToolOptions } from "./plan/Inspector";
+import { DisplayUnit, fmtLen, parseLengthInput } from "./plan/units";
 
-type EditorTool =
-  | "select"
-  | "wall_ext"
-  | "wall_int"
-  | "door"
-  | "window"
-  | "room"
-  | "calibrate";
+type Sel = { kind: "wall" | "opening" | "room"; id: string } | null;
 
-const ROOM_TYPES: { value: RoomType; label: string; color: string }[] = [
-  { value: "living", label: "Living Room", color: "rgba(251, 191, 36, 0.22)" },
-  { value: "bedroom", label: "Bedroom", color: "rgba(96, 165, 250, 0.22)" },
-  { value: "kitchen", label: "Kitchen", color: "rgba(248, 113, 113, 0.22)" },
-  { value: "bathroom", label: "Bathroom", color: "rgba(56, 189, 248, 0.24)" },
-  { value: "dining", label: "Dining", color: "rgba(192, 132, 252, 0.22)" },
-  { value: "balcony", label: "Balcony", color: "rgba(52, 211, 153, 0.24)" },
-  { value: "utility", label: "Utility", color: "rgba(148, 163, 184, 0.24)" },
-  { value: "parking", label: "Car Parking", color: "rgba(245, 158, 11, 0.28)" },
+type Drag =
+  | { type: "pan"; start: Pt; view: View; moved: boolean }
+  | { type: "joint"; wallId: string; from: Pt; fixed: Pt; only?: string; orig: FloorData; downScreen: Pt; moved: boolean }
+  | { type: "wall"; id: string; start: Pt; orig: FloorData; downScreen: Pt; moved: boolean }
+  | { type: "room"; id: string; start: Pt; orig: FloorData; downScreen: Pt; moved: boolean }
+  | { type: "room-corner"; id: string; fixed: Pt; orig: FloorData; moved: boolean }
+  | { type: "opening"; id: string; orig: FloorData; downScreen: Pt; moved: boolean }
+  | { type: "room-draw"; a: Pt; b: Pt }
+  | { type: "measure"; a: Pt; b: Pt }
+  | { type: "wall-first"; downScreen: Pt };
+
+const TOOLS: { id: Tool; label: string; key: string; icon: React.ComponentType<{ className?: string }> }[] = [
+  { id: "select", label: "Select", key: "V", icon: MousePointer2 },
+  { id: "pan", label: "Pan", key: "H", icon: Hand },
+  { id: "wall", label: "Wall", key: "W", icon: PenLine },
+  { id: "room", label: "Room", key: "R", icon: Square },
+  { id: "door", label: "Door", key: "D", icon: DoorOpen },
+  { id: "window", label: "Window", key: "N", icon: AppWindow },
+  { id: "measure", label: "Measure & scale", key: "M", icon: Ruler },
+  { id: "eraser", label: "Eraser", key: "E", icon: Eraser },
 ];
+
+const STATUS_HINT: Record<Tool, string> = {
+  select: "Click to select · drag to move · drag empty space to pan",
+  pan: "Drag to pan · scroll to zoom",
+  wall: "Click to add corners · type a length + Enter · Shift = straight · Esc to finish",
+  room: "Drag to draw a room",
+  door: "Click a wall to place a door",
+  window: "Click a wall to place a window",
+  measure: "Drag across a known dimension to set the scale",
+  eraser: "Click anything to delete it",
+};
+
+const isTyping = (t: EventTarget | null) =>
+  t instanceof HTMLElement && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable);
 
 export const FloorPlanEditorModal: React.FC = () => {
   const show2DEditor = useBuildingStore((s) => s.show2DEditor);
@@ -55,634 +119,674 @@ export const FloorPlanEditorModal: React.FC = () => {
   const integrateFloorPlan = useBuildingStore((s) => s.integrateFloorPlan);
   const settings = useSettingsStore((s) => s.settings);
 
-  const sourceFloor = project.floors[activeFloorIndex] ?? project.floors[0];
+  const hist = useUndoable<FloorData>();
+  const draft = hist.present;
 
-  const [draft, setDraft] = useState<FloorData | null>(null);
-  const [tool, setTool] = useState<EditorTool>("select");
-  const [roomTypeToDraw, setRoomTypeToDraw] = useState<RoomType>("bedroom");
-  const [selectedWallId, setSelectedWallId] = useState<string | null>(null);
-  const [selectedRoomId, setSelectedRoomId] = useState<string | null>(null);
-  const [dragStart, setDragStart] = useState<[number, number] | null>(null);
-  const [dragCurrent, setDragCurrent] = useState<[number, number] | null>(null);
-  const [knownDistanceFt, setKnownDistanceFt] = useState("12");
-  const [calibrationLinePx, setCalibrationLinePx] = useState<number | null>(null);
-  const [bgOpacity, setBgOpacity] = useState(0.28);
+  const [tool, setToolState] = useState<Tool>("select");
+  const [opts, setOpts] = useState<ToolOptions>(DEFAULT_TOOL_OPTIONS);
+  const [sel, setSel] = useState<Sel>(null);
+  const [hover, setHover] = useState<Sel>(null);
+  const [view, setView] = useState<View>({ scale: 38, ox: 400, oy: 300 });
+  const [size, setSize] = useState({ w: 0, h: 0 });
+  const [theme, setTheme] = useState<Theme>("light");
+  const [unit, setUnit] = useState<DisplayUnit>("ft");
+  const [snapOn, setSnapOn] = useState(true);
+  const [showDims, setShowDims] = useState(true);
   const [bgImg, setBgImg] = useState<HTMLImageElement | null>(null);
-  const [blueprintTheme, setBlueprintTheme] = useState<"light" | "dark">("light");
+  const [bg, setBg] = useState({ visible: true, opacity: 0.35 });
+  const [cursor, setCursor] = useState<{ screen: Pt; world: Pt; snap: SnapResult } | null>(null);
+  const [chain, setChain] = useState<{ start: Pt; anchor: Pt; count: number } | null>(null);
+  const [lengthBuf, setLengthBuf] = useState("");
+  const [measure, setMeasure] = useState<{ a: Pt; b: Pt } | null>(null);
+  const [spaceDown, setSpaceDown] = useState(false);
+  const [shiftDown, setShiftDown] = useState(false);
+  const [showHelp, setShowHelp] = useState(false);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [dragTick, setDragTick] = useState(0);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+  const dragRef = useRef<Drag | null>(null);
+  const initialJson = useRef("");
+  const needsFit = useRef(false);
 
-  // Sync draft when modal opens
+  const step = snapStep(view.scale, unit);
+
+  // ---- open / close -------------------------------------------------------
   useEffect(() => {
-    if (show2DEditor && sourceFloor) {
-      setDraft(JSON.parse(JSON.stringify(sourceFloor)));
-      setSelectedWallId(null);
-      setSelectedRoomId(null);
-      setCalibrationLinePx(null);
-      const isEmptyFloor =
-        sourceFloor.walls.length === 0 && sourceFloor.rooms.length === 0;
-      setTool(isEmptyFloor ? "wall_ext" : "select");
-      if (sourceFloor.calibration?.imageDataUrl) {
-        const img = new Image();
-        img.onload = () => setBgImg(img);
-        img.src = sourceFloor.calibration.imageDataUrl;
-      } else {
-        setBgImg(null);
-      }
+    if (!show2DEditor) return;
+    const src = project.floors[activeFloorIndex] ?? project.floors[0];
+    if (!src) return;
+    const copy: FloorData = JSON.parse(JSON.stringify(src));
+    initialJson.current = JSON.stringify(copy);
+    hist.reset(copy);
+    setSel(null);
+    setHover(null);
+    setChain(null);
+    setLengthBuf("");
+    setMeasure(null);
+    setConfirmDiscard(false);
+    setToolState(copy.walls.length === 0 && copy.rooms.length === 0 ? "wall" : "select");
+    needsFit.current = true;
+    if (copy.calibration?.imageDataUrl) {
+      const img = new Image();
+      img.onload = () => setBgImg(img);
+      img.src = copy.calibration.imageDataUrl;
+    } else setBgImg(null);
+    // Only when the editor opens; edits to the project while open are not pulled in.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [show2DEditor]);
+
+  // ---- canvas sizing ------------------------------------------------------
+  useLayoutEffect(() => {
+    if (!show2DEditor) return;
+    const el = wrapRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => {
+      const r = el.getBoundingClientRect();
+      setSize({ w: Math.floor(r.width), h: Math.floor(r.height) });
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [show2DEditor, draft === null]);
+
+  const underlayExtents = useMemo(() => {
+    if (!bgImg || !draft?.calibration) return null;
+    const ppm = draft.calibration.pixelsPerMeter || 50;
+    const w = bgImg.naturalWidth / ppm;
+    const h = bgImg.naturalHeight / ppm;
+    const ox = draft.calibration.originOffsetX || 0;
+    const oz = draft.calibration.originOffsetZ || 0;
+    return { minX: ox - w / 2, maxX: ox + w / 2, minZ: oz - h / 2, maxZ: oz + h / 2 };
+  }, [bgImg, draft?.calibration]);
+
+  const fit = useCallback(() => {
+    if (!draft || size.w === 0) return;
+    const hasContent = draft.walls.length + draft.rooms.length > 0;
+    setView(fitView(draft, size.w, size.h, 80, hasContent ? null : underlayExtents));
+  }, [draft, size, underlayExtents]);
+
+  useEffect(() => {
+    if (needsFit.current && draft && size.w > 0) {
+      needsFit.current = false;
+      fit();
     }
-  }, [show2DEditor, sourceFloor]);
+  }, [draft, size, fit]);
 
-  const CANVAS_W = 860;
-  const CANVAS_H = 560;
-  const PX_PER_M = 38;
+  // ---- derived preview ----------------------------------------------------
+  const preview: Preview | null = useMemo(() => {
+    if (!draft) return null;
+    const d = dragRef.current;
+    if (d?.type === "room-draw") return { kind: "room", a: d.a, b: d.b, type: opts.roomType };
+    if (d?.type === "measure") return { kind: "measure", a: d.a, b: d.b };
+    if (tool === "measure" && measure) return { kind: "measure", a: measure.a, b: measure.b };
+    if (tool === "wall" && chain && cursor) {
+      let b = cursor.snap.p;
+      let lengthText: string | undefined;
+      if (lengthBuf) {
+        const L = parseLengthInput(lengthBuf, unit);
+        const dir = unitDir(chain.anchor, cursor.snap.p);
+        if (L) b = rp([chain.anchor[0] + dir[0] * L, chain.anchor[1] + dir[1] * L]);
+        lengthText = `${lengthBuf}${L ? "" : " ?"}`;
+      }
+      return {
+        kind: "wall",
+        a: chain.anchor,
+        b,
+        isExternal: opts.wallExternal,
+        thickness: opts.wallExternal ? draft.externalWallThickness : draft.internalWallThickness,
+        lengthText,
+      };
+    }
+    if ((tool === "door" || tool === "window") && cursor) {
+      const width = tool === "door" ? opts.doorWidth : opts.windowWidth;
+      const hit = nearestWallForOpening(draft, cursor.world, 22 / view.scale + 0.15, width);
+      if (hit) return { kind: "opening", wallId: hit.wall.id, offset: hit.offset, width, type: tool };
+    }
+    return null;
+    // dragTick re-evaluates while dragging (dragRef is a ref)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft, tool, chain, cursor, lengthBuf, unit, opts, view.scale, measure, dragTick]);
 
-  const worldToCanvas = (x: number, z: number): [number, number] => [
-    CANVAS_W / 2 + x * PX_PER_M,
-    CANVAS_H / 2 + z * PX_PER_M,
-  ];
-
-  const canvasToWorld = (px: number, py: number, snap = true): [number, number] => {
-    const rawX = (px - CANVAS_W / 2) / PX_PER_M;
-    const rawZ = (py - CANVAS_H / 2) / PX_PER_M;
-    if (!snap) return [Number(rawX.toFixed(2)), Number(rawZ.toFixed(2))];
-    return [
-      Number((Math.round(rawX * 4) / 4).toFixed(2)),
-      Number((Math.round(rawZ * 4) / 4).toFixed(2)),
-    ];
-  };
-
-  // Render 2D blueprint canvas
+  // ---- render -------------------------------------------------------------
   useEffect(() => {
-    if (!show2DEditor || !draft || !canvasRef.current) return;
-    const ctx = canvasRef.current.getContext("2d");
+    const canvas = canvasRef.current;
+    if (!show2DEditor || !draft || !canvas || size.w === 0) return;
+    const dpr = window.devicePixelRatio || 1;
+    if (canvas.width !== size.w * dpr || canvas.height !== size.h * dpr) {
+      canvas.width = size.w * dpr;
+      canvas.height = size.h * dpr;
+    }
+    const ctx = canvas.getContext("2d");
     if (!ctx) return;
+    const raf = requestAnimationFrame(() => {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const showSnap =
+        cursor &&
+        !spaceDown &&
+        (tool === "wall" || tool === "room" || tool === "measure" ||
+          (dragRef.current && ["joint", "room-corner", "room-draw"].includes(dragRef.current.type)));
+      renderPlan(ctx, {
+        width: size.w,
+        height: size.h,
+        view,
+        floor: draft,
+        theme,
+        unit,
+        showDimensions: showDims,
+        showGrid: true,
+        underlay:
+          bgImg && bg.visible && draft.calibration
+            ? {
+                img: bgImg,
+                opacity: bg.opacity,
+                ppm: draft.calibration.pixelsPerMeter || 50,
+                offsetX: draft.calibration.originOffsetX || 0,
+                offsetZ: draft.calibration.originOffsetZ || 0,
+              }
+            : null,
+        selection: sel,
+        hover: tool === "select" || tool === "eraser" ? hover : null,
+        preview,
+        snap: showSnap ? cursor!.snap : null,
+        chainStart: tool === "wall" && chain && chain.count >= 2 ? chain.start : null,
+        showNorth: true,
+      });
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [show2DEditor, draft, size, view, theme, unit, showDims, bgImg, bg, sel, hover, preview, cursor, chain, tool, spaceDown]);
 
-    const isLight = blueprintTheme === "light";
-
-    ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
-    ctx.fillStyle = isLight ? "#f8fafc" : "#10141c";
-    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
-
-    // Subtle CAD grid (1m major, 0.5m minor)
-    for (let x = -14; x <= 14; x += 0.5) {
-      const [cx] = worldToCanvas(x, 0);
-      ctx.strokeStyle = isLight
-        ? x % 1 === 0
-          ? "rgba(15,23,42,0.09)"
-          : "rgba(15,23,42,0.035)"
-        : x % 1 === 0
-        ? "rgba(148,163,184,0.14)"
-        : "rgba(148,163,184,0.05)";
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(cx, 0);
-      ctx.lineTo(cx, CANVAS_H);
-      ctx.stroke();
-    }
-    for (let z = -10; z <= 10; z += 0.5) {
-      const [, cy] = worldToCanvas(0, z);
-      ctx.strokeStyle = isLight
-        ? z % 1 === 0
-          ? "rgba(15,23,42,0.09)"
-          : "rgba(15,23,42,0.035)"
-        : z % 1 === 0
-        ? "rgba(148,163,184,0.14)"
-        : "rgba(148,163,184,0.05)";
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(0, cy);
-      ctx.lineTo(CANVAS_W, cy);
-      ctx.stroke();
-    }
-
-    // Uploaded blueprint underlay
-    if (bgImg) {
-      ctx.save();
-      ctx.globalAlpha = bgOpacity;
-      const ppm = draft.calibration?.pixelsPerMeter || 50;
-      const drawW = (bgImg.naturalWidth / ppm) * PX_PER_M;
-      const drawH = (bgImg.naturalHeight / ppm) * PX_PER_M;
-      ctx.drawImage(
-        bgImg,
-        CANVAS_W / 2 - drawW / 2,
-        CANVAS_H / 2 - drawH / 2,
-        drawW,
-        drawH
-      );
-      ctx.restore();
-    }
-
-    // Draw Rooms
-    for (const room of draft.rooms) {
-      const [x1, y1] = worldToCanvas(room.bounds.minX, room.bounds.minZ);
-      const [x2, y2] = worldToCanvas(room.bounds.maxX, room.bounds.maxZ);
-      const meta = ROOM_TYPES.find((r) => r.value === room.type);
-      ctx.fillStyle = meta?.color ?? "rgba(148,163,184,0.2)";
-      ctx.fillRect(x1, y1, x2 - x1, y2 - y1);
-      ctx.strokeStyle =
-        room.id === selectedRoomId
-          ? "#f59e0b"
-          : isLight
-          ? "rgba(15,23,42,0.22)"
-          : "rgba(226,232,240,0.35)";
-      ctx.lineWidth = room.id === selectedRoomId ? 2 : 1;
-      ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
-
-      // Room label + dimension
-      const rwFt = mToFt(room.bounds.maxX - room.bounds.minX).toFixed(1);
-      const rdFt = mToFt(room.bounds.maxZ - room.bounds.minZ).toFixed(1);
-      ctx.fillStyle = isLight ? "#0f172a" : "#f1f5f9";
-      ctx.font = "700 11px Inter, system-ui, sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText(room.name, (x1 + x2) / 2, (y1 + y2) / 2 - 4);
-      ctx.fillStyle = isLight ? "#475569" : "#94a3b8";
-      ctx.font = "10px monospace";
-      ctx.fillText(`${rwFt}' × ${rdFt}'`, (x1 + x2) / 2, (y1 + y2) / 2 + 10);
-    }
-
-    // Draw Walls
-    let envMinX = Infinity,
-      envMaxX = -Infinity,
-      envMinZ = Infinity,
-      envMaxZ = -Infinity;
-    for (const w of draft.walls) {
-      envMinX = Math.min(envMinX, w.start[0], w.end[0]);
-      envMaxX = Math.max(envMaxX, w.start[0], w.end[0]);
-      envMinZ = Math.min(envMinZ, w.start[1], w.end[1]);
-      envMaxZ = Math.max(envMaxZ, w.start[1], w.end[1]);
-
-      const [x1, y1] = worldToCanvas(w.start[0], w.start[1]);
-      const [x2, y2] = worldToCanvas(w.end[0], w.end[1]);
-      ctx.strokeStyle =
-        w.id === selectedWallId
-          ? "#f59e0b"
-          : isLight
-          ? w.isExternal
-            ? "#0f172a"
-            : "#475569"
-          : w.isExternal
-          ? "#f8fafc"
-          : "#94a3b8";
-      ctx.lineWidth = Math.max(3, w.thickness * PX_PER_M);
-      ctx.lineCap = "square";
-      ctx.beginPath();
-      ctx.moveTo(x1, y1);
-      ctx.lineTo(x2, y2);
-      ctx.stroke();
-
-      // Wall length label
-      const len = Math.hypot(w.end[0] - w.start[0], w.end[1] - w.start[1]);
-      if (len > 1.3) {
-        ctx.fillStyle = isLight ? "#334155" : "#cbd5e1";
-        ctx.font = "600 9.5px monospace";
-        ctx.textAlign = "center";
-        ctx.fillText(
-          `${mToFt(len).toFixed(1)}'`,
-          (x1 + x2) / 2,
-          (y1 + y2) / 2 - 7
-        );
-      }
-    }
-
-    // Draw Architectural Openings (Door swing arcs & Double-line Window glazing)
-    for (const op of draft.openings) {
-      const wall = draft.walls.find((w) => w.id === op.wallId);
-      if (!wall) continue;
-      const dx = wall.end[0] - wall.start[0];
-      const dz = wall.end[1] - wall.start[1];
-      const len = Math.hypot(dx, dz) || 1;
-      const ux = dx / len;
-      const uz = dz / len;
-      const sx = wall.start[0] + ux * (op.offset - op.width / 2);
-      const sz = wall.start[1] + uz * (op.offset - op.width / 2);
-      const ex = wall.start[0] + ux * (op.offset + op.width / 2);
-      const ez = wall.start[1] + uz * (op.offset + op.width / 2);
-      const [x1, y1] = worldToCanvas(sx, sz);
-      const [x2, y2] = worldToCanvas(ex, ez);
-
-      // Clear wall stroke beneath opening
-      ctx.strokeStyle = isLight ? "#f8fafc" : "#10141c";
-      ctx.lineWidth = Math.max(5, wall.thickness * PX_PER_M + 2);
-      ctx.beginPath();
-      ctx.moveTo(x1, y1);
-      ctx.lineTo(x2, y2);
-      ctx.stroke();
-
-      if (op.type === "door") {
-        ctx.strokeStyle = "#ea580c";
-        ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        ctx.moveTo(x1, y1);
-        ctx.lineTo(x2, y2);
-        ctx.stroke();
-
-        // Door leaf & quarter-circle swing arc
-        const radiusPx = Math.hypot(x2 - x1, y2 - y1);
-        const baseAngle = Math.atan2(y2 - y1, x2 - x1);
-        ctx.save();
-        ctx.strokeStyle = isLight ? "rgba(234,88,12,0.75)" : "rgba(251,146,60,0.85)";
-        ctx.lineWidth = 1.4;
-        ctx.setLineDash([4, 3]);
-        ctx.beginPath();
-        ctx.arc(x1, y1, radiusPx, baseAngle, baseAngle + Math.PI / 2);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.beginPath();
-        ctx.moveTo(x1, y1);
-        ctx.lineTo(
-          x1 + Math.cos(baseAngle + Math.PI / 2) * radiusPx,
-          y1 + Math.sin(baseAngle + Math.PI / 2) * radiusPx
-        );
-        ctx.stroke();
-        ctx.restore();
-      } else {
-        // Double-line window glazing bars
-        const nx = -uz;
-        const nz = ux;
-        const off = 2.5;
-        ctx.strokeStyle = isLight ? "#0284c7" : "#38bdf8";
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(x1 + nx * off, y1 + nz * off);
-        ctx.lineTo(x2 + nx * off, y2 + nz * off);
-        ctx.moveTo(x1 - nx * off, y1 - nz * off);
-        ctx.lineTo(x2 - nx * off, y2 - nz * off);
-        ctx.stroke();
-      }
-    }
-
-    // Overall Outer Building Dimension Lines
-    if (Number.isFinite(envMinX) && Number.isFinite(envMinZ)) {
-      const [ox1, oy1] = worldToCanvas(envMinX, envMinZ);
-      const [ox2, oy2] = worldToCanvas(envMaxX, envMaxZ);
-      const dimColor = isLight ? "#0f172a" : "#e2e8f0";
-      ctx.save();
-      ctx.strokeStyle = dimColor;
-      ctx.fillStyle = dimColor;
-      ctx.lineWidth = 1;
-      ctx.font = "700 10.5px monospace";
-      ctx.textAlign = "center";
-
-      // South width dimension line
-      const dimY = Math.min(CANVAS_H - 18, oy2 + 24);
-      ctx.beginPath();
-      ctx.moveTo(ox1, dimY);
-      ctx.lineTo(ox2, dimY);
-      ctx.moveTo(ox1, dimY - 5);
-      ctx.lineTo(ox1, dimY + 5);
-      ctx.moveTo(ox2, dimY - 5);
-      ctx.lineTo(ox2, dimY + 5);
-      ctx.stroke();
-      const totalW = envMaxX - envMinX;
-      ctx.fillText(
-        `${mToFt(totalW).toFixed(1)} ft (${totalW.toFixed(2)} m)`,
-        (ox1 + ox2) / 2,
-        dimY + 13
-      );
-
-      // West depth dimension line
-      const dimX = Math.max(24, ox1 - 24);
-      ctx.beginPath();
-      ctx.moveTo(dimX, oy1);
-      ctx.lineTo(dimX, oy2);
-      ctx.moveTo(dimX - 5, oy1);
-      ctx.lineTo(dimX + 5, oy1);
-      ctx.moveTo(dimX - 5, oy2);
-      ctx.lineTo(dimX + 5, oy2);
-      ctx.stroke();
-      const totalD = envMaxZ - envMinZ;
-      ctx.save();
-      ctx.translate(dimX - 8, (oy1 + oy2) / 2);
-      ctx.rotate(-Math.PI / 2);
-      ctx.fillText(`${mToFt(totalD).toFixed(1)} ft (${totalD.toFixed(2)} m)`, 0, 0);
-      ctx.restore();
-      ctx.restore();
-    }
-
-    // North Arrow & Title Stamp
-    ctx.save();
-    const naX = CANVAS_W - 36;
-    const naY = 38;
-    ctx.strokeStyle = isLight ? "#0f172a" : "#e2e8f0";
-    ctx.fillStyle = isLight ? "#0f172a" : "#e2e8f0";
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.arc(naX, naY, 16, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(naX, naY - 12);
-    ctx.lineTo(naX - 5, naY + 6);
-    ctx.lineTo(naX, naY + 2);
-    ctx.lineTo(naX + 5, naY + 6);
-    ctx.closePath();
-    ctx.fill();
-    ctx.font = "700 10px Inter, sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText("N", naX, naY + 28);
-    ctx.restore();
-
-    // Architectural Title Block Box (Bottom-Right Corner)
-    if (settings.showBlueprintTitleBlock) {
-      ctx.save();
-      const boxW = 248;
-      const boxH = 68;
-      const bx = CANVAS_W - boxW - 12;
-      const by = CANVAS_H - boxH - 12;
-      ctx.fillStyle = isLight ? "rgba(255,255,255,0.94)" : "rgba(15,23,42,0.92)";
-      ctx.strokeStyle = isLight ? "#0f172a" : "#64748b";
-      ctx.lineWidth = 1.5;
-      ctx.fillRect(bx, by, boxW, boxH);
-      ctx.strokeRect(bx, by, boxW, boxH);
-
-      ctx.fillStyle = isLight ? "#0f172a" : "#f8fafc";
-      ctx.font = "700 10.5px Inter, sans-serif";
-      ctx.textAlign = "left";
-      ctx.fillText(
-        `${settings.brandName || "BuildReal"} ${settings.brandAccentText || ""} — ${draft.name}`.trim(),
-        bx + 8,
-        by + 15
-      );
-
-      ctx.strokeStyle = isLight ? "#cbd5e1" : "#334155";
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(bx + 6, by + 21);
-      ctx.lineTo(bx + boxW - 6, by + 21);
-      ctx.stroke();
-
-      ctx.fillStyle = isLight ? "#334155" : "#cbd5e1";
-      ctx.font = "600 9.5px Inter, sans-serif";
-      ctx.fillText(settings.firmName || "Architectural Studio", bx + 8, by + 34);
-
-      ctx.font = "500 9px Inter, sans-serif";
-      ctx.fillText(
-        `Architect: ${settings.designerName || "Principal Architect"}${
-          settings.designerRole ? ` (${settings.designerRole})` : ""
-        }`,
-        bx + 8,
-        by + 47
-      );
-
-      const metaLine = [
-        settings.licenseNumber,
-        settings.location,
-        settings.phone || settings.email,
-      ]
-        .filter(Boolean)
-        .join(" • ");
-      if (metaLine) {
-        ctx.fillStyle = isLight ? "#64748b" : "#94a3b8";
-        ctx.font = "8.5px monospace";
-        ctx.fillText(metaLine.slice(0, 44), bx + 8, by + 60);
-      }
-      ctx.restore();
-    }
-
-    // Active drag preview
-    if (dragStart && dragCurrent) {
-      const [x1, y1] = worldToCanvas(dragStart[0], dragStart[1]);
-      const [x2, y2] = worldToCanvas(dragCurrent[0], dragCurrent[1]);
-      ctx.save();
-      if (tool === "room") {
-        ctx.fillStyle = "rgba(245, 158, 11, 0.22)";
-        ctx.strokeStyle = "#f59e0b";
-        ctx.lineWidth = 2;
-        ctx.fillRect(x1, y1, x2 - x1, y2 - y1);
-        ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
-      } else {
-        ctx.strokeStyle = tool === "calibrate" ? "#22c55e" : "#f59e0b";
-        ctx.lineWidth = tool === "calibrate" ? 2 : 5;
-        ctx.setLineDash(tool === "calibrate" ? [6, 4] : []);
-        ctx.beginPath();
-        ctx.moveTo(x1, y1);
-        ctx.lineTo(x2, y2);
-        ctx.stroke();
-        const distM = Math.hypot(
-          dragCurrent[0] - dragStart[0],
-          dragCurrent[1] - dragStart[1]
-        );
-        ctx.fillStyle = "#fef08a";
-        ctx.font = "600 11px monospace";
-        ctx.fillText(
-          `${mToFt(distM).toFixed(1)} ft (${distM.toFixed(2)} m)`,
-          (x1 + x2) / 2,
-          (y1 + y2) / 2 - 10
-        );
-      }
-      ctx.restore();
-    }
-  }, [show2DEditor, draft, bgImg, bgOpacity, selectedWallId, selectedRoomId, dragStart, dragCurrent, tool, blueprintTheme, settings]);
-
-  if (!show2DEditor || !draft) return null;
-
-  const getPointerPos = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const px = ((e.clientX - rect.left) / rect.width) * CANVAS_W;
-    const py = ((e.clientY - rect.top) / rect.height) * CANVAS_H;
-    return { px, py };
+  // ---- helpers ------------------------------------------------------------
+  const setTool = (t: Tool) => {
+    setToolState(t);
+    setChain(null);
+    setLengthBuf("");
+    setMeasure(null);
+    setHover(null);
+    if (t !== "select") setSel(null);
   };
 
-  const findNearestWall = (
-    wx: number,
-    wz: number
-  ): { wall: WallElement; offset: number; dist: number } | null => {
-    let best: { wall: WallElement; offset: number; dist: number } | null = null;
-    for (const w of draft.walls) {
-      const dx = w.end[0] - w.start[0];
-      const dz = w.end[1] - w.start[1];
-      const lenSq = dx * dx + dz * dz;
-      if (lenSq < 0.01) continue;
-      const t = Math.max(
-        0,
-        Math.min(1, ((wx - w.start[0]) * dx + (wz - w.start[1]) * dz) / lenSq)
-      );
-      const px = w.start[0] + t * dx;
-      const pz = w.start[1] + t * dz;
-      const dist = Math.hypot(wx - px, wz - pz);
-      if (dist < 0.45 && (!best || dist < best.dist)) {
-        best = { wall: w, offset: t * Math.sqrt(lenSq), dist };
-      }
-    }
-    return best;
+  const screenOf = (e: { clientX: number; clientY: number }): Pt => {
+    const r = canvasRef.current!.getBoundingClientRect();
+    return [e.clientX - r.left, e.clientY - r.top];
   };
 
-  const handleMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    const { px, py } = getPointerPos(e);
-    const [wx, wz] = canvasToWorld(px, py, tool !== "calibrate");
+  const snap = (raw: Pt, anchor?: Pt | null, exclude?: Pt[], ortho = shiftDown): SnapResult =>
+    snapPoint(raw, { floor: draft!, view, gridOn: snapOn, gridStep: step, anchor, ortho, exclude });
+
+  const commit = hist.commit;
+
+  const addWall = (a: Pt, b: Pt) => {
+    if (!draft || dist(a, b) < 0.05) return false;
+    commit((cur) => ({ ...cur, walls: [...cur.walls, makeWall(cur, a, b, opts.wallExternal)] }));
+    return true;
+  };
+
+  /** Adds a segment from the chain anchor to p and continues (or closes) the chain. */
+  const chainTo = (p: Pt) => {
+    if (!chain) return;
+    if (!addWall(chain.anchor, p)) return;
+    const closes = chain.count >= 2 && dist(p, chain.start) < 1e-3;
+    setChain(closes ? null : { start: chain.start, anchor: p, count: chain.count + 1 });
+    setLengthBuf("");
+  };
+
+  const applyLengthBuffer = () => {
+    if (!chain || !cursor) return;
+    const L = parseLengthInput(lengthBuf, unit);
+    if (!L) return;
+    const dir = unitDir(chain.anchor, cursor.snap.p);
+    chainTo(rp([chain.anchor[0] + dir[0] * L, chain.anchor[1] + dir[1] * L]));
+  };
+
+  const deleteSelection = () => {
+    if (!sel || !draft) return;
+    commit(deleteTarget(draft, sel));
+    setSel(null);
+  };
+
+  const nudge = (dx: number, dz: number) => {
+    if (!sel || !draft) return;
+    if (sel.kind === "wall") commit(moveWall(draft, sel.id, [dx, dz]));
+    else if (sel.kind === "room") {
+      const r = draft.rooms.find((x) => x.id === sel.id);
+      if (r) {
+        const b = r.bounds;
+        commit({ ...draft, rooms: draft.rooms.map((x) => (x.id === r.id ? setRoomBounds(r, b.minX + dx, b.maxX + dx, b.minZ + dz, b.maxZ + dz) : x)) });
+      }
+    } else if (sel.kind === "opening") {
+      const op = draft.openings.find((o) => o.id === sel.id);
+      const w = op && draft.walls.find((x) => x.id === op.wallId);
+      if (op && w) {
+        const len = wallLength(w);
+        const ux = (w.end[0] - w.start[0]) / len;
+        const uz = (w.end[1] - w.start[1]) / len;
+        const along = dx * ux + dz * uz;
+        const half = op.width / 2 + 0.05;
+        const offset = r2(Math.min(len - half, Math.max(half, op.offset + along)));
+        commit({ ...draft, openings: draft.openings.map((o) => (o.id === op.id ? { ...o, offset } : o)) });
+      }
+    }
+  };
+
+  const zoomBy = (factor: number) => setView((v) => zoomAt(v, [size.w / 2, size.h / 2], factor));
+
+  const isDirty = () => !!draft && JSON.stringify(draft) !== initialJson.current;
+
+  const requestClose = () => {
+    if (isDirty()) setConfirmDiscard(true);
+    else setShow2DEditor(false);
+  };
+
+  // ---- pointer input ------------------------------------------------------
+  const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!draft) return;
+    const screen = screenOf(e);
+    const world = toWorld(view, screen);
+    e.currentTarget.setPointerCapture(e.pointerId);
+    // Take focus off toolbar buttons so Enter/Space go to the editor, not a button.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    setConfirmDiscard(false);
+
+    // Pan: middle button, space held, or pan tool
+    if (e.button === 1 || spaceDown || tool === "pan") {
+      dragRef.current = { type: "pan", start: screen, view, moved: false };
+      setDragTick((t) => t + 1);
+      return;
+    }
+    if (e.button !== 0) return;
 
     if (tool === "select") {
-      const hitWall = findNearestWall(wx, wz);
-      if (hitWall) {
-        setSelectedWallId(hitWall.wall.id);
-        setSelectedRoomId(null);
-        return;
+      const t = hitTest(draft, view, world, sel);
+      if (!t) {
+        setSel(null);
+        dragRef.current = { type: "pan", start: screen, view, moved: false };
+      } else if (t.kind === "wall-end") {
+        const w = draft.walls.find((x) => x.id === t.id)!;
+        const from = t.end === "start" ? w.start : w.end;
+        const fixed = t.end === "start" ? w.end : w.start;
+        dragRef.current = { type: "joint", wallId: w.id, from, fixed, only: e.altKey ? w.id : undefined, orig: draft, downScreen: screen, moved: false };
+      } else if (t.kind === "room-corner") {
+        const r = draft.rooms.find((x) => x.id === t.id)!;
+        const c = [
+          [r.bounds.minX, r.bounds.minZ],
+          [r.bounds.maxX, r.bounds.minZ],
+          [r.bounds.maxX, r.bounds.maxZ],
+          [r.bounds.minX, r.bounds.maxZ],
+        ] as Pt[];
+        dragRef.current = { type: "room-corner", id: r.id, fixed: c[(t.corner + 2) % 4], orig: draft, moved: false };
+      } else {
+        setSel({ kind: t.kind, id: t.id });
+        const start = snap(world).p;
+        if (t.kind === "wall") dragRef.current = { type: "wall", id: t.id, start, orig: draft, downScreen: screen, moved: false };
+        else if (t.kind === "room") dragRef.current = { type: "room", id: t.id, start, orig: draft, downScreen: screen, moved: false };
+        else dragRef.current = { type: "opening", id: t.id, orig: draft, downScreen: screen, moved: false };
       }
-      const hitRoom = draft.rooms.find(
-        (r) =>
-          wx >= r.bounds.minX &&
-          wx <= r.bounds.maxX &&
-          wz >= r.bounds.minZ &&
-          wz <= r.bounds.maxZ
-      );
-      setSelectedRoomId(hitRoom?.id ?? null);
-      setSelectedWallId(null);
+      setDragTick((x) => x + 1);
+      return;
+    }
+
+    if (tool === "eraser") {
+      const t = hitTest(draft, view, world, null);
+      if (t && (t.kind === "wall" || t.kind === "opening" || t.kind === "room")) {
+        commit(deleteTarget(draft, t));
+        setHover(null);
+      }
+      return;
+    }
+
+    if (tool === "wall") {
+      const p = snap(world, chain?.anchor ?? null).p;
+      if (!chain) {
+        setChain({ start: p, anchor: p, count: 0 });
+        dragRef.current = { type: "wall-first", downScreen: screen };
+      } else if (lengthBuf && parseLengthInput(lengthBuf, unit)) {
+        applyLengthBuffer();
+      } else {
+        chainTo(p);
+      }
+      return;
+    }
+
+    if (tool === "room") {
+      const a = snap(world).p;
+      dragRef.current = { type: "room-draw", a, b: a };
+      setDragTick((x) => x + 1);
       return;
     }
 
     if (tool === "door" || tool === "window") {
-      const hit = findNearestWall(wx, wz);
-      if (!hit) return;
-      const isDoor = tool === "door";
-      setDraft({
-        ...draft,
-        openings: [
-          ...draft.openings,
-          {
-            id: generateId("op"),
-            floorId: draft.id,
-            wallId: hit.wall.id,
-            type: isDoor ? "door" : "window",
-            variant: isDoor ? "single" : "casement",
-            offset: Number(hit.offset.toFixed(2)),
-            width: isDoor ? 0.95 : 1.6,
-            height: isDoor ? 2.15 : 1.45,
-            sillHeight: isDoor ? 0 : 0.85,
-            frameColor: isDoor ? "#4f3726" : "#24272d",
-            panelColor: isDoor ? "#8a6244" : "#8ec5e8",
-          },
-        ],
-      });
+      // Use the click position itself, not the last hover preview, which can be stale.
+      const width = tool === "door" ? opts.doorWidth : opts.windowWidth;
+      const hit = nearestWallForOpening(draft, world, 22 / view.scale + 0.15, width);
+      if (hit) {
+        const isDoor = tool === "door";
+        const op: OpeningElement = {
+          id: generateId("op"),
+          floorId: draft.id,
+          wallId: hit.wall.id,
+          type: isDoor ? "door" : "window",
+          variant: isDoor ? opts.doorVariant : opts.windowVariant,
+          offset: hit.offset,
+          width,
+          height: isDoor ? (opts.doorVariant === "main_entry" ? 2.3 : 2.15) : 1.4,
+          sillHeight: isDoor ? 0 : 0.85,
+          frameColor: isDoor ? "#4f3726" : "#24272d",
+          panelColor: isDoor ? "#8a6244" : "#8ec5e8",
+        };
+        commit({ ...draft, openings: [...draft.openings, op] });
+      }
       return;
     }
 
-    setDragStart([wx, wz]);
-    setDragCurrent([wx, wz]);
+    if (tool === "measure") {
+      const a = snapPoint(world, { floor: draft, view, gridOn: false, gridStep: step }).p;
+      setMeasure(null);
+      dragRef.current = { type: "measure", a, b: a };
+      setDragTick((x) => x + 1);
+    }
   };
 
-  const handleMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    if (!dragStart) return;
-    const { px, py } = getPointerPos(e);
-    setDragCurrent(canvasToWorld(px, py, tool !== "calibrate"));
-  };
+  const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!draft) return;
+    const screen = screenOf(e);
+    const world = toWorld(view, screen);
+    const d = dragRef.current;
+    const ortho = e.shiftKey;
 
-  const handleMouseUp = () => {
-    if (!dragStart || !dragCurrent) return;
-    const dist = Math.hypot(
-      dragCurrent[0] - dragStart[0],
-      dragCurrent[1] - dragStart[1]
-    );
+    // cursor + snap for previews
+    const anchor = tool === "wall" ? chain?.anchor ?? null : d?.type === "joint" ? d.fixed : null;
+    const exclude = d?.type === "joint" ? [d.from] : undefined;
+    const sr =
+      tool === "measure"
+        ? snapPoint(world, { floor: draft, view, gridOn: false, gridStep: step })
+        : snap(world, anchor, exclude, ortho);
+    setCursor({ screen, world, snap: sr });
 
-    if (tool === "calibrate" && dist > 0.2) {
-      setCalibrationLinePx(dist * PX_PER_M);
-    } else if ((tool === "wall_ext" || tool === "wall_int") && dist >= 0.4) {
-      const isExt = tool === "wall_ext";
-      setDraft({
-        ...draft,
-        walls: [
-          ...draft.walls,
-          {
-            id: generateId("w"),
-            floorId: draft.id,
-            start: dragStart,
-            end: dragCurrent,
-            thickness: isExt ? draft.externalWallThickness : draft.internalWallThickness,
-            height: draft.wallHeight,
-            isExternal: isExt,
-          },
-        ],
-      });
-    } else if (tool === "room" && dist >= 0.6) {
-      const minX = Math.min(dragStart[0], dragCurrent[0]);
-      const maxX = Math.max(dragStart[0], dragCurrent[0]);
-      const minZ = Math.min(dragStart[1], dragCurrent[1]);
-      const maxZ = Math.max(dragStart[1], dragCurrent[1]);
-      const polygon: [number, number][] = [
-        [minX, minZ],
-        [maxX, minZ],
-        [maxX, maxZ],
-        [minX, maxZ],
-      ];
-      const meta = ROOM_TYPES.find((r) => r.value === roomTypeToDraw);
-      const id = generateId("rm");
-      setDraft({
-        ...draft,
-        rooms: [
-          ...draft.rooms,
-          {
-            id,
-            floorId: draft.id,
-            name: meta?.label ?? "Room",
-            type: roomTypeToDraw,
-            polygon,
-            bounds: computeRoomBounds(polygon),
-            floorMaterial:
-              roomTypeToDraw === "parking"
-                ? "concrete_paver"
-                : roomTypeToDraw === "bedroom"
-                ? "wood_plank"
-                : roomTypeToDraw === "bathroom"
-                ? "bathroom_tile"
-                : "marble",
-            floorColor:
-              roomTypeToDraw === "parking"
-                ? "#8f949a"
-                : roomTypeToDraw === "bedroom"
-                ? "#b0865d"
-                : "#eae5dd",
-            hasFalseCeiling: roomTypeToDraw !== "parking" && roomTypeToDraw !== "balcony",
-            hasCeilingLight: roomTypeToDraw !== "parking" && roomTypeToDraw !== "balcony",
-          },
-        ],
-      });
-      setSelectedRoomId(id);
+    if (!d) {
+      if (tool === "select" || tool === "eraser") {
+        const t = hitTest(draft, view, world, tool === "select" ? sel : null);
+        setHover(t && (t.kind === "wall" || t.kind === "opening" || t.kind === "room") ? { kind: t.kind, id: t.id } : null);
+      }
+      return;
     }
 
-    setDragStart(null);
-    setDragCurrent(null);
+    const movedEnough = (down: Pt) => dist(down, screen) > 3;
+
+    switch (d.type) {
+      case "pan":
+        d.moved = true;
+        setView({ ...d.view, ox: d.view.ox + screen[0] - d.start[0], oy: d.view.oy + screen[1] - d.start[1] });
+        return;
+      case "joint":
+        if (!d.moved && !movedEnough(d.downScreen)) return;
+        d.moved = true;
+        hist.preview(moveJoint(d.orig, d.from, sr.p, d.only));
+        return;
+      case "wall": {
+        if (!d.moved && !movedEnough(d.downScreen)) return;
+        d.moved = true;
+        const p = snap(world, null, undefined, false).p;
+        let delta: Pt = [p[0] - d.start[0], p[1] - d.start[1]];
+        if (ortho) delta = Math.abs(delta[0]) > Math.abs(delta[1]) ? [delta[0], 0] : [0, delta[1]];
+        hist.preview(moveWall(d.orig, d.id, delta));
+        return;
+      }
+      case "room": {
+        if (!d.moved && !movedEnough(d.downScreen)) return;
+        d.moved = true;
+        const p = snap(world, null, undefined, false).p;
+        const dx = p[0] - d.start[0];
+        const dz = p[1] - d.start[1];
+        hist.preview({
+          ...d.orig,
+          rooms: d.orig.rooms.map((r) =>
+            r.id === d.id ? setRoomBounds(r, r.bounds.minX + dx, r.bounds.maxX + dx, r.bounds.minZ + dz, r.bounds.maxZ + dz) : r
+          ),
+        });
+        return;
+      }
+      case "room-corner": {
+        d.moved = true;
+        const p = sr.p;
+        hist.preview({
+          ...d.orig,
+          rooms: d.orig.rooms.map((r) => (r.id === d.id ? setRoomBounds(r, d.fixed[0], p[0], d.fixed[1], p[1]) : r)),
+        });
+        return;
+      }
+      case "opening": {
+        if (!d.moved && !movedEnough(d.downScreen)) return;
+        d.moved = true;
+        const op = d.orig.openings.find((o) => o.id === d.id);
+        const w = op && d.orig.walls.find((x) => x.id === op.wallId);
+        if (!op || !w) return;
+        const len = wallLength(w);
+        const pr = projectOnSegment(world, w.start, w.end);
+        const half = op.width / 2 + 0.05;
+        let offset = pr.t * len;
+        if (snapOn) offset = Math.round(offset / step) * step;
+        offset = r2(Math.min(len - half, Math.max(half, offset)));
+        hist.preview({ ...d.orig, openings: d.orig.openings.map((o) => (o.id === d.id ? { ...o, offset } : o)) });
+        return;
+      }
+      case "room-draw":
+      case "measure":
+        d.b = d.type === "measure" ? sr.p : snap(world).p;
+        setDragTick((x) => x + 1);
+        return;
+    }
   };
 
-  const applyCalibrationScale = () => {
-    if (!calibrationLinePx) return;
-    const knownFt = parseFloat(knownDistanceFt);
-    if (!Number.isFinite(knownFt) || knownFt <= 0) return;
-    const targetMeters = ftToM(knownFt);
-    const currentMeters = calibrationLinePx / PX_PER_M;
-    const factor = targetMeters / currentMeters;
+  const onPointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const d = dragRef.current;
+    dragRef.current = null;
+    if (!d || !draft) return;
+    const screen = screenOf(e);
 
-    const scaled: FloorData = {
-      ...draft,
-      walls: draft.walls.map((w) => ({
-        ...w,
-        start: [Number((w.start[0] * factor).toFixed(2)), Number((w.start[1] * factor).toFixed(2))],
-        end: [Number((w.end[0] * factor).toFixed(2)), Number((w.end[1] * factor).toFixed(2))],
-      })),
-      openings: draft.openings.map((o) => ({
-        ...o,
-        offset: Number((o.offset * factor).toFixed(2)),
-      })),
-      rooms: draft.rooms.map((r) => {
-        const poly: [number, number][] = r.polygon.map(([x, z]) => [
-          Number((x * factor).toFixed(2)),
-          Number((z * factor).toFixed(2)),
-        ]);
-        return { ...r, polygon: poly, bounds: computeRoomBounds(poly) };
-      }),
-      calibration: draft.calibration
-        ? {
-            ...draft.calibration,
-            pixelsPerMeter: draft.calibration.pixelsPerMeter / factor,
-          }
-        : undefined,
+    switch (d.type) {
+      case "joint":
+      case "wall":
+      case "room":
+      case "room-corner":
+      case "opening":
+        if (d.moved) hist.commitFrom(d.orig);
+        break;
+      case "room-draw": {
+        const w = Math.abs(d.b[0] - d.a[0]);
+        const h = Math.abs(d.b[1] - d.a[1]);
+        if (w >= 0.3 && h >= 0.3) {
+          const label = ROOM_LABELS[opts.roomType];
+          const same = draft.rooms.filter((r) => r.type === opts.roomType).length;
+          const room = makeRoom(draft.id, opts.roomType, same ? `${label} ${same + 1}` : label, d.a, d.b);
+          commit((cur) => {
+            let next: FloorData = { ...cur, rooms: [...cur.rooms, room] };
+            if (opts.roomWalls) {
+              const before = new Set(cur.walls.map((w) => w.id));
+              next = addRectWalls(next, d.a, d.b, false);
+              // New walls on the outer boundary are external (9"), the rest internal.
+              const withNew = next;
+              next = { ...next, walls: next.walls.map((w) => (before.has(w.id) ? w : markExternal(w, withNew))) };
+            }
+            return next;
+          });
+          setSel({ kind: "room", id: room.id });
+        }
+        break;
+      }
+      case "measure":
+        if (dist(d.a, d.b) > 0.05) setMeasure({ a: d.a, b: d.b });
+        break;
+      case "wall-first":
+        // Press-drag-release draws the first segment directly.
+        if (chain && dist(d.downScreen, screen) > 6) {
+          const p = snap(toWorld(view, screen), chain.anchor).p;
+          if (addWall(chain.anchor, p)) setChain({ start: chain.start, anchor: p, count: 1 });
+        }
+        break;
+    }
+    setDragTick((x) => x + 1);
+  };
+
+  const onDoubleClick = () => {
+    if (tool === "wall") {
+      setChain(null);
+      setLengthBuf("");
+    }
+  };
+
+  // Wheel zoom (non-passive so the page does not scroll)
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const r = canvas.getBoundingClientRect();
+      const s: Pt = [e.clientX - r.left, e.clientY - r.top];
+      const factor = Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015));
+      setView((v) => zoomAt(v, s, factor));
     };
-    setDraft(scaled);
-    setCalibrationLinePx(null);
-    setTool("select");
+    canvas.addEventListener("wheel", onWheel, { passive: false });
+    return () => canvas.removeEventListener("wheel", onWheel);
+  }, [show2DEditor, draft === null]);
+
+  // ---- keyboard -----------------------------------------------------------
+  const keyRef = useRef<(e: KeyboardEvent, down: boolean) => void>(() => {});
+  keyRef.current = (e, down) => {
+    if (e.key === "Shift") setShiftDown(down);
+    if (isTyping(e.target)) return;
+    if (!down) {
+      if (e.key === " ") {
+        e.preventDefault();
+        setSpaceDown(false);
+      }
+      return;
+    }
+    // A focused toolbar button must not swallow Enter/Space meant for the canvas.
+    if ((e.key === "Enter" || e.key === " ") && e.target instanceof HTMLButtonElement) e.preventDefault();
+    const mod = e.ctrlKey || e.metaKey;
+    const k = e.key;
+
+    if (mod && (k === "z" || k === "Z")) {
+      e.preventDefault();
+      setChain(null);
+      setLengthBuf("");
+      if (e.shiftKey) hist.redo();
+      else hist.undo();
+      return;
+    }
+    if (mod && (k === "y" || k === "Y")) {
+      e.preventDefault();
+      hist.redo();
+      return;
+    }
+    if (mod) return;
+
+    // Typing a length while drawing walls
+    if (tool === "wall" && chain && /^[0-9.'"\- ]$|^[mMcC]$|^[fFtTiInN]$/.test(k) && (lengthBuf || /^[0-9.]$/.test(k))) {
+      e.preventDefault();
+      setLengthBuf((b) => (b + k).slice(0, 14));
+      return;
+    }
+    if (k === "Backspace" && lengthBuf) {
+      e.preventDefault();
+      setLengthBuf((b) => b.slice(0, -1));
+      return;
+    }
+
+    switch (k) {
+      case " ":
+        e.preventDefault();
+        setSpaceDown(true);
+        return;
+      case "Escape":
+        e.preventDefault();
+        if (lengthBuf) setLengthBuf("");
+        else if (dragRef.current && "orig" in dragRef.current) {
+          hist.revert(dragRef.current.orig);
+          dragRef.current = null;
+        } else if (chain) setChain(null);
+        else if (measure) setMeasure(null);
+        else if (showHelp) setShowHelp(false);
+        else if (sel) setSel(null);
+        else if (tool !== "select") setTool("select");
+        return;
+      case "Enter":
+        e.preventDefault();
+        if (lengthBuf) applyLengthBuffer();
+        else if (chain) setChain(null);
+        return;
+      case "Delete":
+      case "Backspace":
+        e.preventDefault();
+        deleteSelection();
+        return;
+      case "ArrowLeft":
+      case "ArrowRight":
+      case "ArrowUp":
+      case "ArrowDown": {
+        if (!sel) return;
+        e.preventDefault();
+        const s = step * (e.shiftKey ? 4 : 1);
+        nudge(k === "ArrowLeft" ? -s : k === "ArrowRight" ? s : 0, k === "ArrowUp" ? -s : k === "ArrowDown" ? s : 0);
+        return;
+      }
+      case "f":
+      case "F":
+        fit();
+        return;
+      case "+":
+      case "=":
+        zoomBy(1.25);
+        return;
+      case "-":
+      case "_":
+        zoomBy(0.8);
+        return;
+      case "g":
+      case "G":
+        setSnapOn((v) => !v);
+        return;
+      case "?":
+        setShowHelp((v) => !v);
+        return;
+    }
+    const t = TOOLS.find((x) => x.key.toLowerCase() === k.toLowerCase());
+    if (t) setTool(t.id);
   };
 
-  const selectedRoom = draft.rooms.find((r) => r.id === selectedRoomId);
+  useEffect(() => {
+    if (!show2DEditor) return;
+    const kd = (e: KeyboardEvent) => keyRef.current(e, true);
+    const ku = (e: KeyboardEvent) => keyRef.current(e, false);
+    const blur = () => {
+      setSpaceDown(false);
+      setShiftDown(false);
+    };
+    window.addEventListener("keydown", kd);
+    window.addEventListener("keyup", ku);
+    window.addEventListener("blur", blur);
+    return () => {
+      window.removeEventListener("keydown", kd);
+      window.removeEventListener("keyup", ku);
+      window.removeEventListener("blur", blur);
+    };
+  }, [show2DEditor]);
 
-  const handleClearCanvas = () => {
-    setDraft({
+  if (!show2DEditor || !draft) return null;
+
+  // ---- actions ------------------------------------------------------------
+  const quickShell = () => {
+    const w = (unit === "ft" ? 40 * 0.3048 : 12) / 2;
+    const d = (unit === "ft" ? 30 * 0.3048 : 9) / 2;
+    const next = addRectWalls(draft, [-r2(w), -r2(d)], [r2(w), r2(d)], true);
+    commit(next);
+    setView(fitView(next, size.w, size.h, 80));
+    setTool("wall");
+  };
+
+  const clearDrawing = () => {
+    commit({
       ...draft,
       walls: [],
       openings: [],
@@ -693,385 +797,432 @@ export const FloorPlanEditorModal: React.FC = () => {
       balconies: [],
       furniture: [],
       vehicles: [],
-      calibration: undefined,
     });
-    setBgImg(null);
-    setSelectedWallId(null);
-    setSelectedRoomId(null);
-    setCalibrationLinePx(null);
-    setTool("wall_ext");
+    setSel(null);
+    setChain(null);
+    setTool("wall");
   };
 
-  const handleApplyTo3D = () => {
-    let nextDraft = draft;
+  const applyScale = (real: number) => {
+    if (!measure) return;
+    const factor = real / dist(measure.a, measure.b);
+    if (!Number.isFinite(factor) || factor <= 0) return;
+    commit(scaleFloor(draft, factor));
+    setView((v) => ({ ...v, scale: v.scale / factor }));
+    setMeasure(null);
+    setTool("select");
+  };
+
+  const applyTo3D = () => {
+    let next = draft;
     if (draft.rooms.length > 0 && draft.walls.length === 0) {
-      let minX = Infinity,
-        maxX = -Infinity,
-        minZ = Infinity,
-        maxZ = -Infinity;
-      for (const r of draft.rooms) {
-        minX = Math.min(minX, r.bounds.minX);
-        maxX = Math.max(maxX, r.bounds.maxX);
-        minZ = Math.min(minZ, r.bounds.minZ);
-        maxZ = Math.max(maxZ, r.bounds.maxZ);
-      }
-      const generatedWalls: WallElement[] = [];
-      const addWallUnique = (s: [number, number], e: [number, number]) => {
-        const exists = generatedWalls.some(
-          (w) =>
-            (Math.hypot(w.start[0] - s[0], w.start[1] - s[1]) < 0.15 &&
-              Math.hypot(w.end[0] - e[0], w.end[1] - e[1]) < 0.15) ||
-            (Math.hypot(w.start[0] - e[0], w.start[1] - e[1]) < 0.15 &&
-              Math.hypot(w.end[0] - s[0], w.end[1] - s[1]) < 0.15)
-        );
-        if (exists) return;
-        const isExt =
-          (Math.abs(s[0] - minX) < 0.25 && Math.abs(e[0] - minX) < 0.25) ||
-          (Math.abs(s[0] - maxX) < 0.25 && Math.abs(e[0] - maxX) < 0.25) ||
-          (Math.abs(s[1] - minZ) < 0.25 && Math.abs(e[1] - minZ) < 0.25) ||
-          (Math.abs(s[1] - maxZ) < 0.25 && Math.abs(e[1] - maxZ) < 0.25);
-        generatedWalls.push({
-          id: generateId("w"),
-          floorId: draft.id,
-          start: s,
-          end: e,
-          thickness: isExt
-            ? draft.externalWallThickness
-            : draft.internalWallThickness,
-          height: draft.wallHeight,
-          isExternal: isExt,
-        });
-      };
-      for (const r of draft.rooms) {
-        const { minX: x1, maxX: x2, minZ: z1, maxZ: z2 } = r.bounds;
-        addWallUnique([x1, z1], [x2, z1]);
-        addWallUnique([x2, z1], [x2, z2]);
-        addWallUnique([x2, z2], [x1, z2]);
-        addWallUnique([x1, z2], [x1, z1]);
-      }
-      nextDraft = { ...draft, walls: generatedWalls };
+      next = draft.rooms.reduce((f, r) => addRectWalls(f, [r.bounds.minX, r.bounds.minZ], [r.bounds.maxX, r.bounds.maxZ], false), draft);
+      // outer boundary walls become external
+      next = { ...next, walls: next.walls.map((w) => markExternal(w, next)) };
     }
-    const furnished = autoFurnishFloor(nextDraft);
-    integrateFloorPlan(furnished, nextDraft.level);
+    integrateFloorPlan(autoFurnishFloor(next), next.level);
     setShow2DEditor(false);
   };
 
-  const handleDownload2DPng = () => {
-    if (!canvasRef.current) return;
-    const url = canvasRef.current.toDataURL("image/png", 1.0);
+  const exportCanvas = (): HTMLCanvasElement => {
+    const W = 1754;
+    const H = 1240;
+    const c = document.createElement("canvas");
+    c.width = W;
+    c.height = H;
+    const ctx = c.getContext("2d")!;
+    renderPlan(ctx, {
+      width: W,
+      height: H,
+      view: fitView(draft, W, H, 150),
+      floor: draft,
+      theme,
+      unit,
+      showDimensions: true,
+      showGrid: false,
+      showNorth: true,
+      titleBlock: settings.showBlueprintTitleBlock
+        ? {
+            title: `${settings.brandName || "BuildReal"} ${settings.brandAccentText || ""} — ${draft.name}`.replace(/\s+/g, " ").trim(),
+            lines: [
+              settings.firmName || "Architectural Studio",
+              `Architect: ${settings.designerName || "Principal Architect"}${settings.designerRole ? ` (${settings.designerRole})` : ""}`,
+              [settings.licenseNumber, settings.location, settings.phone || settings.email].filter(Boolean).join(" • "),
+            ].filter(Boolean),
+          }
+        : null,
+    });
+    return c;
+  };
+  const fileBase = `${draft.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-plan`;
+  const downloadPng = () => {
     const a = document.createElement("a");
-    a.href = url;
-    a.download = `${draft.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-blueprint.png`;
+    a.href = exportCanvas().toDataURL("image/png");
+    a.download = `${fileBase}.png`;
     a.click();
   };
+  const downloadPdf = () => exportCanvasAsPDF(exportCanvas(), fileBase);
 
-  const handleDownload2DPdf = () => {
-    if (!canvasRef.current) return;
-    exportCanvasAsPDF(
-      canvasRef.current,
-      `${draft.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-blueprint`
-    );
-  };
+  const isEmpty = draft.walls.length === 0 && draft.rooms.length === 0;
+  const zoomPct = Math.round((view.scale / 38) * 100);
 
+  const cursorCss =
+    spaceDown || tool === "pan"
+      ? dragRef.current?.type === "pan"
+        ? "grabbing"
+        : "grab"
+      : tool === "select"
+      ? hover
+        ? "move"
+        : "default"
+      : tool === "eraser"
+      ? hover
+        ? "pointer"
+        : "default"
+      : (tool === "door" || tool === "window") && !preview
+      ? "not-allowed"
+      : "crosshair";
+
+  // ---- UI -----------------------------------------------------------------
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
-      <div className="flex w-full max-w-[1160px] flex-col overflow-hidden rounded-xl border border-zinc-700/80 bg-zinc-950 shadow-2xl">
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-zinc-800 px-4 py-3">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-7 w-7 items-center justify-center rounded-md bg-amber-500/15 text-amber-400">
-              <Grid3X3 className="h-4 w-4" />
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-3 backdrop-blur-sm">
+      <div className="flex h-full max-h-[940px] w-full max-w-[1640px] flex-col overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950 shadow-2xl">
+        {/* Top bar */}
+        <header className="flex h-14 shrink-0 items-center gap-3 border-b border-zinc-800 px-3">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-500/15 text-amber-400">
+              <LayoutGrid className="h-4 w-4" />
             </div>
-            <div>
-              <h2 className="text-sm font-semibold text-zinc-100">
-                2D Floor Plan Calibration &amp; Manual Correction — {draft.name}
-              </h2>
-              <p className="text-[11px] text-zinc-400">
-                Calibrate drawing scale using a known wall dimension, refine walls, place openings, or label rooms before generating the 3D house.
-              </p>
+            <div className="min-w-0">
+              <input
+                value={draft.name}
+                onChange={(e) => hist.preview({ ...draft, name: e.target.value.slice(0, 60) })}
+                className="w-56 truncate rounded bg-transparent px-1 text-[14px] font-semibold text-zinc-100 outline-none hover:bg-zinc-900 focus:bg-zinc-900"
+                aria-label="Floor name"
+              />
+              <div className="px-1 text-[11px] text-zinc-500">Floor plan editor · Level {draft.level}</div>
             </div>
           </div>
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleClearCanvas}
-              title="Clear 2D canvas and draw from scratch"
+
+          <div className="mx-auto flex items-center gap-1 rounded-xl border border-zinc-800 bg-zinc-900/60 p-1">
+            <IconBtn label="Undo (Ctrl+Z)" onClick={hist.undo} disabled={!hist.canUndo}>
+              <Undo2 className="h-4 w-4" />
+            </IconBtn>
+            <IconBtn label="Redo (Ctrl+Shift+Z)" onClick={hist.redo} disabled={!hist.canRedo}>
+              <Redo2 className="h-4 w-4" />
+            </IconBtn>
+            <div className="mx-1 h-5 w-px bg-zinc-800" />
+            <IconBtn label="Zoom out (−)" onClick={() => zoomBy(0.8)}>
+              <Minus className="h-4 w-4" />
+            </IconBtn>
+            <button
+              type="button"
+              onClick={fit}
+              title="Fit to screen (F)"
+              className="w-14 rounded-md py-1 text-center font-mono text-[11.5px] text-zinc-300 hover:bg-zinc-800"
             >
-              <Eraser className="h-3.5 w-3.5 text-amber-400" />
-              Clear Canvas
+              {zoomPct}%
+            </button>
+            <IconBtn label="Zoom in (+)" onClick={() => zoomBy(1.25)}>
+              <Plus className="h-4 w-4" />
+            </IconBtn>
+            <IconBtn label="Fit to screen (F)" onClick={fit}>
+              <Maximize className="h-4 w-4" />
+            </IconBtn>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <IconBtn label={theme === "light" ? "Dark sheet" : "Light sheet"} onClick={() => setTheme((t) => (t === "light" ? "dark" : "light"))}>
+              {theme === "light" ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
+            </IconBtn>
+            <IconBtn label="Export PNG" onClick={downloadPng}>
+              <Download className="h-4 w-4" />
+            </IconBtn>
+            <IconBtn label="Export PDF" onClick={downloadPdf}>
+              <FileDown className="h-4 w-4" />
+            </IconBtn>
+            <IconBtn label="Clear drawing (undoable)" onClick={clearDrawing} disabled={isEmpty}>
+              <Trash2 className="h-4 w-4" />
+            </IconBtn>
+            <IconBtn label="Keyboard shortcuts (?)" onClick={() => setShowHelp((v) => !v)}>
+              <Keyboard className="h-4 w-4" />
+            </IconBtn>
+            <div className="mx-1 h-5 w-px bg-zinc-800" />
+            {confirmDiscard ? (
+              <div className="flex items-center gap-1.5 rounded-lg border border-red-500/30 bg-red-500/10 py-1 pl-2.5 pr-1">
+                <span className="text-[12px] text-red-200">Discard changes?</span>
+                <Button size="sm" variant="ghost" onClick={() => setConfirmDiscard(false)}>
+                  Keep editing
+                </Button>
+                <Button size="sm" variant="destructive" onClick={() => setShow2DEditor(false)}>
+                  Discard
+                </Button>
+              </div>
+            ) : (
+              <Button variant="ghost" size="sm" className="h-8" onClick={requestClose}>
+                Cancel
+              </Button>
+            )}
+            <Button className="h-8" onClick={applyTo3D} disabled={isEmpty}>
+              <Check className="h-4 w-4" />
+              Apply to 3D
             </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() =>
-                setBlueprintTheme((t) => (t === "light" ? "dark" : "light"))
-              }
-            >
-              {blueprintTheme === "light" ? (
-                <>
-                  <Moon className="h-3.5 w-3.5" /> Dark Sheet
-                </>
-              ) : (
-                <>
-                  <Sun className="h-3.5 w-3.5" /> Crisp White Sheet
-                </>
-              )}
-            </Button>
-            <Button variant="ghost" size="icon-sm" onClick={() => setShow2DEditor(false)}>
+            <IconBtn label="Close" onClick={requestClose}>
               <X className="h-4 w-4" />
-            </Button>
+            </IconBtn>
           </div>
-        </div>
+        </header>
 
-        {/* Body */}
-        <div className="flex flex-1 min-h-0">
-          {/* Tool Palette */}
-          <div className="w-60 border-r border-zinc-800 bg-zinc-900/60 p-3 flex flex-col gap-3 overflow-y-auto">
-            <div className="space-y-1">
-              <Label className="uppercase tracking-wider text-[10px]">Drawing Tools</Label>
-              <div className="grid grid-cols-1 gap-1 pt-1">
-                {[
-                  { id: "select", label: "Select & Inspect", icon: MousePointer2 },
-                  { id: "calibrate", label: "Calibrate Scale (Known Dim)", icon: Ruler },
-                  { id: "wall_ext", label: "Draw External Wall (9\")", icon: Pencil },
-                  { id: "wall_int", label: "Draw Internal Wall (4.5\")", icon: Layers },
-                  { id: "door", label: "Place Door on Wall", icon: DoorOpen },
-                  { id: "window", label: "Place Window on Wall", icon: AppWindow },
-                  { id: "room", label: "Define Room Boundary", icon: Square },
-                ].map((t) => {
-                  const Icon = t.icon;
-                  return (
-                    <button
-                      key={t.id}
-                      onClick={() => setTool(t.id as EditorTool)}
-                      className={`flex items-center gap-2 rounded-md px-2.5 py-1.5 text-xs text-left transition-colors cursor-pointer ${
-                        tool === t.id
-                          ? "bg-amber-500 text-zinc-950 font-medium"
-                          : "bg-zinc-900/70 text-zinc-300 hover:bg-zinc-800"
-                      }`}
-                    >
-                      <Icon className="h-3.5 w-3.5 shrink-0" />
-                      <span>{t.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
+        <div className="flex min-h-0 flex-1">
+          {/* Tool rail */}
+          <nav className="flex w-14 shrink-0 flex-col items-center gap-1 border-r border-zinc-800 bg-zinc-950 py-2">
+            {TOOLS.map((t, i) => {
+              const Icon = t.icon;
+              const active = tool === t.id;
+              return (
+                <React.Fragment key={t.id}>
+                  {(i === 2 || i === 6) && <div className="my-1 h-px w-7 bg-zinc-800" />}
+                  <button
+                    type="button"
+                    onClick={() => setTool(t.id)}
+                    title={`${t.label} (${t.key})`}
+                    aria-label={t.label}
+                    aria-pressed={active}
+                    className={cn(
+                      "group relative flex h-10 w-10 items-center justify-center rounded-xl transition",
+                      active ? "bg-amber-500 text-zinc-950 shadow-[0_0_0_1px_rgba(245,158,11,0.4)]" : "text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+                    )}
+                  >
+                    <Icon className="h-[18px] w-[18px]" />
+                    <span className={cn("absolute bottom-0.5 right-1 text-[8.5px] font-semibold", active ? "text-zinc-900/70" : "text-zinc-600")}>
+                      {t.key}
+                    </span>
+                    <span className="pointer-events-none absolute left-12 z-10 hidden whitespace-nowrap rounded-md border border-zinc-700 bg-zinc-900 px-2 py-1 text-[11px] text-zinc-100 shadow-lg group-hover:block">
+                      {t.label} <span className="ml-1 text-zinc-500">{t.key}</span>
+                    </span>
+                  </button>
+                </React.Fragment>
+              );
+            })}
+          </nav>
+
+          {/* Canvas */}
+          <div className="relative min-w-0 flex-1 bg-zinc-900">
+            <div ref={wrapRef} className="absolute inset-0">
+              <canvas
+                ref={canvasRef}
+                style={{ width: size.w, height: size.h, cursor: cursorCss, touchAction: "none" }}
+                onPointerDown={onPointerDown}
+                onPointerMove={onPointerMove}
+                onPointerUp={onPointerUp}
+                onPointerCancel={onPointerUp}
+                onPointerLeave={() => {
+                  if (!dragRef.current) {
+                    setCursor(null);
+                    setHover(null);
+                  }
+                }}
+                onDoubleClick={onDoubleClick}
+                onContextMenu={(e) => e.preventDefault()}
+              />
             </div>
 
-            {tool === "calibrate" && (
-              <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-2.5 space-y-2">
-                <p className="text-[11px] text-emerald-300 font-medium">
-                  Scale Calibration
-                </p>
-                <p className="text-[10px] text-zinc-300">
-                  Drag across a wall of known length on the canvas, then enter its real length in feet.
-                </p>
-                <div className="flex items-center gap-1.5">
-                  <Input
-                    type="number"
-                    step="0.5"
-                    value={knownDistanceFt}
-                    onChange={(e) => setKnownDistanceFt(e.target.value)}
-                    className="h-7 text-xs"
-                  />
-                  <span className="text-xs text-zinc-400">ft</span>
+            {/* Typed length chip */}
+            {lengthBuf && cursor && (
+              <div
+                className="pointer-events-none absolute z-10 rounded-lg border border-amber-500/60 bg-zinc-950/95 px-2.5 py-1.5 font-mono text-[12px] text-amber-100 shadow-xl"
+                style={{ left: cursor.screen[0] + 16, top: cursor.screen[1] + 16 }}
+              >
+                Length: {lengthBuf}
+                <span className="ml-2 text-zinc-500">{parseLengthInput(lengthBuf, unit) ? "↵ to place" : "…"}</span>
+              </div>
+            )}
+
+            {/* Empty state */}
+            {isEmpty && !chain && !dragRef.current && (
+              <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                <div className="pointer-events-auto w-[360px] rounded-2xl border border-zinc-700/70 bg-zinc-950/90 p-5 text-center shadow-2xl backdrop-blur">
+                  <div className="text-[15px] font-semibold text-zinc-100">Start your floor plan</div>
+                  <p className="mt-1 text-[12px] text-zinc-400">
+                    {bgImg ? "Trace over the reference image, or start from a shape." : "Draw walls corner by corner, or drop in a room."}
+                  </p>
+                  <div className="mt-4 grid grid-cols-3 gap-2">
+                    <StartCard icon={PenLine} label="Draw walls" k="W" onClick={() => setTool("wall")} />
+                    <StartCard icon={Square} label="Draw a room" k="R" onClick={() => setTool("room")} />
+                    <StartCard icon={LayoutGrid} label={unit === "ft" ? "40' × 30' shell" : "12 × 9 m shell"} onClick={quickShell} />
+                  </div>
+                  <p className="mt-3 text-[11px] text-zinc-500">Scroll to zoom · Space + drag to pan · Ctrl+Z to undo</p>
                 </div>
-                <Button
-                  size="sm"
-                  className="w-full"
-                  disabled={!calibrationLinePx}
-                  onClick={applyCalibrationScale}
-                >
-                  Apply Calibrated Scale
-                </Button>
               </div>
             )}
 
-            {tool === "room" && (
-              <div className="space-y-1.5 rounded-lg border border-zinc-800 bg-zinc-900/80 p-2.5">
-                <Label>Room Type to Draw</Label>
-                <select
-                  value={roomTypeToDraw}
-                  onChange={(e) => setRoomTypeToDraw(e.target.value as RoomType)}
-                  className="w-full h-7 rounded border border-zinc-700 bg-zinc-950 px-2 text-xs text-zinc-100"
-                >
-                  {ROOM_TYPES.map((rt) => (
-                    <option key={rt.value} value={rt.value}>
-                      {rt.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-
-            {selectedWallId && (
-              <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-2.5 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-medium text-amber-300">Selected Wall</span>
-                  <Button
-                    variant="destructive"
-                    size="icon-sm"
-                    onClick={() => {
-                      setDraft({
-                        ...draft,
-                        walls: draft.walls.filter((w) => w.id !== selectedWallId),
-                        openings: draft.openings.filter((o) => o.wallId !== selectedWallId),
-                      });
-                      setSelectedWallId(null);
-                    }}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </Button>
-                </div>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="w-full"
-                  onClick={() => {
-                    setDraft({
-                      ...draft,
-                      walls: draft.walls.map((w) =>
-                        w.id === selectedWallId
-                          ? {
-                              ...w,
-                              isExternal: !w.isExternal,
-                              thickness: !w.isExternal
-                                ? draft.externalWallThickness
-                                : draft.internalWallThickness,
-                            }
-                          : w
-                      ),
-                    });
-                  }}
-                >
-                  Toggle External / Internal
-                </Button>
-              </div>
-            )}
-
-            {selectedRoom && (
-              <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-2.5 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-medium text-amber-300">Selected Room</span>
-                  <Button
-                    variant="destructive"
-                    size="icon-sm"
-                    onClick={() => {
-                      setDraft({
-                        ...draft,
-                        rooms: draft.rooms.filter((r) => r.id !== selectedRoom.id),
-                      });
-                      setSelectedRoomId(null);
-                    }}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </Button>
-                </div>
-                <Input
-                  value={selectedRoom.name}
-                  onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      rooms: draft.rooms.map((r) =>
-                        r.id === selectedRoom.id ? { ...r, name: e.target.value } : r
-                      ),
-                    })
-                  }
-                />
-                <select
-                  value={selectedRoom.type}
-                  onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      rooms: draft.rooms.map((r) =>
-                        r.id === selectedRoom.id
-                          ? { ...r, type: e.target.value as RoomType }
-                          : r
-                      ),
-                    })
-                  }
-                  className="w-full h-7 rounded border border-zinc-700 bg-zinc-950 px-2 text-xs text-zinc-100"
-                >
-                  {ROOM_TYPES.map((rt) => (
-                    <option key={rt.value} value={rt.value}>
-                      {rt.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-
-            {bgImg && (
-              <div className="space-y-1 pt-1">
-                <Label>Blueprint Underlay Opacity ({Math.round(bgOpacity * 100)}%)</Label>
-                <input
-                  type="range"
-                  min={0}
-                  max={1}
-                  step={0.05}
-                  value={bgOpacity}
-                  onChange={(e) => setBgOpacity(parseFloat(e.target.value))}
-                  className="w-full accent-amber-500"
-                />
-              </div>
-            )}
-
-            <div className="mt-auto text-[10px] text-zinc-500 space-y-1 border-t border-zinc-800 pt-2">
-              <div>Walls: {draft.walls.length} • Openings: {draft.openings.length}</div>
-              <div>Rooms: {draft.rooms.length} • Grid: 0.5 m snap</div>
-            </div>
+            {/* Shortcuts */}
+            {showHelp && <ShortcutSheet onClose={() => setShowHelp(false)} />}
           </div>
 
-          {/* 2D Canvas Viewport */}
-          <div className="flex-1 flex items-center justify-center bg-[#0c0f15] p-3">
-            <canvas
-              ref={canvasRef}
-              width={CANVAS_W}
-              height={CANVAS_H}
-              onMouseDown={handleMouseDown}
-              onMouseMove={handleMouseMove}
-              onMouseUp={handleMouseUp}
-              className="max-h-full max-w-full rounded-lg border border-zinc-800 cursor-crosshair shadow-inner"
-            />
-          </div>
+          <Inspector
+            floor={draft}
+            selection={sel}
+            tool={tool}
+            unit={unit}
+            options={opts}
+            onOptions={(o) => setOpts((cur) => ({ ...cur, ...o }))}
+            onCommit={(next) => commit(next)}
+            onDelete={deleteSelection}
+            onClearSelection={() => setSel(null)}
+            measure={measure ? { length: dist(measure.a, measure.b) } : null}
+            onApplyScale={applyScale}
+            underlay={bgImg ? bg : null}
+            onUnderlay={(u) => setBg((cur) => ({ ...cur, ...u }))}
+          />
         </div>
 
-        {/* Footer */}
-        <div className="flex items-center justify-between border-t border-zinc-800 bg-zinc-900/70 px-4 py-2.5">
-          <div className="flex items-center gap-3 text-[11px] text-zinc-400">
-            <span className="inline-flex items-center gap-1.5">
-              <span className={`h-2.5 w-2.5 rounded-sm ${blueprintTheme === "light" ? "bg-slate-900 border border-slate-500" : "bg-white"}`} /> External Wall
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className={`h-2.5 w-2.5 rounded-sm ${blueprintTheme === "light" ? "bg-slate-600" : "bg-zinc-400"}`} /> Internal Wall
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-sm bg-orange-500" /> Door &amp; Swing
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-sm bg-sky-500" /> Window
-            </span>
+        {/* Status bar */}
+        <footer className="flex h-8 shrink-0 items-center gap-3 border-t border-zinc-800 bg-zinc-950 px-3 text-[11px] text-zinc-400">
+          <span className="flex-1 truncate pl-10 text-zinc-500">
+            {chain && tool === "wall" && cursor
+              ? `${fmtLen(dist(chain.anchor, cursor.snap.p), unit)} · ${cursor.snap.angleDeg ?? 0}°${cursor.snap.kind === "endpoint" ? " · on corner" : ""}`
+              : STATUS_HINT[tool]}
+          </span>
+          <span className="w-40 text-right font-mono text-zinc-500">
+            {cursor ? `X ${fmtLen(cursor.snap.p[0], unit)}  Y ${fmtLen(cursor.snap.p[1], unit)}` : ""}
+          </span>
+          <Toggle on={snapOn} onClick={() => setSnapOn((v) => !v)} title="Snap (G)">
+            <Magnet className="h-3.5 w-3.5" /> Snap {snapOn ? fmtLen(step, unit) : "off"}
+          </Toggle>
+          <Toggle on={showDims} onClick={() => setShowDims((v) => !v)} title="Show dimensions">
+            <RulerIcon className="h-3.5 w-3.5" /> Dimensions
+          </Toggle>
+          <div className="flex rounded-md border border-zinc-800 p-0.5">
+            {(["ft", "m"] as DisplayUnit[]).map((u) => (
+              <button
+                key={u}
+                type="button"
+                onClick={() => setUnit(u)}
+                className={cn("rounded px-2 py-0.5 text-[11px]", unit === u ? "bg-zinc-700 text-white" : "text-zinc-400 hover:text-zinc-200")}
+              >
+                {u === "ft" ? "ft-in" : "m"}
+              </button>
+            ))}
           </div>
-          <div className="flex items-center gap-2">
-            <Button variant="outline" size="sm" onClick={handleDownload2DPng}>
-              <Download className="h-3.5 w-3.5" />
-              Download 2D Plan (PNG)
-            </Button>
-            <Button variant="outline" size="sm" onClick={handleDownload2DPdf}>
-              <Download className="h-3.5 w-3.5 text-emerald-400" />
-              Download 2D Plan (PDF)
-            </Button>
-            <Button variant="outline" onClick={() => setShow2DEditor(false)}>
-              Cancel
-            </Button>
-            <Button onClick={handleApplyTo3D}>
-              <Check className="h-3.5 w-3.5" />
-              Generate &amp; Sync 3D Model
-            </Button>
-          </div>
-        </div>
+        </footer>
       </div>
     </div>
   );
 };
+
+// ---------------------------------------------------------------------------
+
+function unitDir(a: Pt, b: Pt): Pt {
+  const L = dist(a, b);
+  return L < 1e-6 ? [1, 0] : [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
+}
+
+function markExternal(w: WallElement, f: FloorData): WallElement {
+  const xs = f.walls.flatMap((x) => [x.start[0], x.end[0]]);
+  const zs = f.walls.flatMap((x) => [x.start[1], x.end[1]]);
+  const [minX, maxX, minZ, maxZ] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
+  const on = (a: number, b: number, e: number) => Math.abs(a - e) < 0.05 && Math.abs(b - e) < 0.05;
+  const ext =
+    on(w.start[0], w.end[0], minX) || on(w.start[0], w.end[0], maxX) || on(w.start[1], w.end[1], minZ) || on(w.start[1], w.end[1], maxZ);
+  return { ...w, isExternal: ext, thickness: ext ? f.externalWallThickness : f.internalWallThickness };
+}
+
+function IconBtn({
+  label,
+  onClick,
+  disabled,
+  children,
+}: {
+  label: string;
+  onClick: () => void;
+  disabled?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      title={label}
+      aria-label={label}
+      onClick={onClick}
+      disabled={disabled}
+      className="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-300 transition hover:bg-zinc-800 hover:text-white disabled:pointer-events-none disabled:opacity-35"
+    >
+      {children}
+    </button>
+  );
+}
+
+function Toggle({ on, onClick, title, children }: { on: boolean; onClick: () => void; title: string; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      title={title}
+      onClick={onClick}
+      className={cn(
+        "inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 transition",
+        on ? "text-amber-300 hover:bg-zinc-800" : "text-zinc-500 hover:bg-zinc-800 hover:text-zinc-300"
+      )}
+    >
+      {children}
+    </button>
+  );
+}
+
+function StartCard({
+  icon: Icon,
+  label,
+  k,
+  onClick,
+}: {
+  icon: React.ComponentType<{ className?: string }>;
+  label: string;
+  k?: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex flex-col items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-900 px-2 py-3 text-[11.5px] text-zinc-200 transition hover:border-amber-500/60 hover:bg-zinc-800"
+    >
+      <Icon className="h-5 w-5 text-amber-400" />
+      {label}
+      {k && <kbd className="rounded border border-zinc-700 px-1 text-[10px] text-zinc-500">{k}</kbd>}
+    </button>
+  );
+}
+
+function ShortcutSheet({ onClose }: { onClose: () => void }) {
+  const rows: [string, string][] = [
+    ["V H W R D N M E", "Select · Pan · Wall · Room · Door · Window · Measure · Eraser"],
+    ["Ctrl+Z / Ctrl+Shift+Z", "Undo / redo"],
+    ["Del", "Delete selection"],
+    ["Arrows (+Shift)", "Nudge selection"],
+    ["Esc", "Finish / cancel / deselect"],
+    ["Enter", "Place typed length / finish walls"],
+    ["Shift", "Straight lines while drawing"],
+    ["Alt + drag corner", "Move one wall end only"],
+    ["Space + drag", "Pan"],
+    ["Wheel  ·  F  ·  + −", "Zoom · fit · zoom"],
+    ["G", "Snap on / off"],
+  ];
+  return (
+    <div className="absolute right-4 top-4 z-20 w-[380px] rounded-2xl border border-zinc-700 bg-zinc-950/95 p-4 shadow-2xl backdrop-blur">
+      <div className="mb-2 flex items-center justify-between">
+        <span className="text-[13px] font-semibold text-zinc-100">Keyboard shortcuts</span>
+        <button type="button" onClick={onClose} className="text-zinc-500 hover:text-zinc-200" aria-label="Close shortcuts">
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+      <ul className="space-y-1.5">
+        {rows.map(([k, v]) => (
+          <li key={k} className="grid grid-cols-[150px_1fr] gap-2 text-[11.5px]">
+            <span className="font-mono text-zinc-300">{k}</span>
+            <span className="text-zinc-400">{v}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}

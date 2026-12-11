@@ -9,6 +9,7 @@ import {
   FileText,
   FolderOpen,
   Layers,
+  LayoutGrid,
   Plus,
   Trash2,
   X,
@@ -16,6 +17,7 @@ import {
 import { useBuildingStore } from "@/store/useBuildingStore";
 import { BuildingProject } from "@/types/building";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import {
   exportBrandedPresentationPDF,
   exportBuildingGLTF,
@@ -31,6 +33,7 @@ export const ExportModal: React.FC<{ open: boolean; onClose: () => void }> = ({
   const activeFloorIndex = useBuildingStore((s) => s.view.activeFloorIndex);
   const setStatusMessage = useBuildingStore((s) => s.setStatusMessage);
   const [busy, setBusy] = useState(false);
+  const [includePlan, setIncludePlan] = useState(true);
 
   if (!open) return null;
 
@@ -136,12 +139,20 @@ export const ExportModal: React.FC<{ open: boolean; onClose: () => void }> = ({
             Export Active Floor Only ({activeFloor.name} .GLB)
           </Button>
 
+          <label className="flex items-center justify-between rounded-md border border-zinc-800 bg-zinc-900/60 px-3 py-2 text-xs text-zinc-300">
+            <span className="flex items-center gap-2">
+              <LayoutGrid className="h-4 w-4 text-amber-400" />
+              Include floor plan with PNG &amp; PDF renders
+            </span>
+            <Switch checked={includePlan} onCheckedChange={setIncludePlan} />
+          </label>
+
           <Button
             variant="secondary"
             className="w-full justify-start"
             disabled={busy}
             onClick={() =>
-              run("High-Resolution PNG", () => exportHighResPNG(`${slug}-render`))
+              run("High-Resolution PNG", () => exportHighResPNG(`${slug}-render`, { includePlan }))
             }
           >
             <Camera className="h-4 w-4 text-amber-400" />
@@ -154,7 +165,7 @@ export const ExportModal: React.FC<{ open: boolean; onClose: () => void }> = ({
             disabled={busy}
             onClick={() =>
               run("Architectural Presentation (.pdf)", () =>
-                exportBrandedPresentationPDF(`${slug}-presentation`)
+                exportBrandedPresentationPDF(`${slug}-presentation`, { includePlan })
               )
             }
           >

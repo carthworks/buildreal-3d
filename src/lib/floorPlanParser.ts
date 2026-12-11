@@ -18,6 +18,18 @@ export interface ParsedFloorPlanResult {
   imageHeight: number;
   pixelsPerMeter: number;
   summary: string;
+  /**
+   * Raster imports only: maps an ORIGINAL-image pixel to plan metres:
+   * x_m = (px - originPxX) / pixelsPerMeter, z_m = (py - originPxY) / pixelsPerMeter.
+   * Used to place AI-read labels and symbols onto the detected geometry.
+   */
+  imageToMeters?: {
+    originPxX: number;
+    originPxY: number;
+    pixelsPerMeter: number;
+    /** Size of one analysis-grid cell in original pixels (room regions are quantized to it). */
+    gridCellPx: number;
+  };
 }
 
 const DEFAULT_WALL_H = ftToM(10);
@@ -25,7 +37,7 @@ const EXT_WALL_T = inToM(9);
 const INT_WALL_T = inToM(4.5);
 const SLAB_T = inToM(6);
 
-function inferRoomTypeFromLabel(label: string): RoomType {
+export function inferRoomTypeFromLabel(label: string): RoomType {
   const s = label.toLowerCase();
   if (s.includes("park") || s.includes("garage") || s.includes("car")) return "parking";
   if (s.includes("living") || s.includes("lounge") || s.includes("drawing") || s.includes("hall")) return "living";
@@ -40,7 +52,7 @@ function inferRoomTypeFromLabel(label: string): RoomType {
   return "living";
 }
 
-function defaultMaterialForRoom(type: RoomType): {
+export function defaultMaterialForRoom(type: RoomType): {
   mat: RoomElement["floorMaterial"];
   color: string;
 } {
@@ -1080,8 +1092,11 @@ export async function parseRasterFloorPlan(
       imageWidth: origW,
       imageHeight: origH,
       pixelsPerMeter: ppm,
-      originOffsetX: 0,
-      originOffsetZ: 0,
+      // Where the image centre sits in plan metres (walls are centred on the
+      // drawing's bounding box, not on the image), so the editor can align
+      // the underlay with the detected walls.
+      originOffsetX: Number(((origW / 2 - centerGX * scaleToOrig) / ppm).toFixed(3)),
+      originOffsetZ: Number(((origH / 2 - centerGY * scaleToOrig) / ppm).toFixed(3)),
     },
   });
 
@@ -1092,6 +1107,12 @@ export async function parseRasterFloorPlan(
     imageHeight: origH,
     pixelsPerMeter: ppm,
     summary: `Analyzed "${fileName}" (${origW}×${origH}px): detected ${walls.length} walls, ${openings.length} openings, ${rooms.length} rooms.`,
+    imageToMeters: {
+      originPxX: centerGX * scaleToOrig,
+      originPxY: centerGY * scaleToOrig,
+      pixelsPerMeter: ppm,
+      gridCellPx: scaleToOrig,
+    },
   };
 }
 
@@ -1116,69 +1137,14 @@ export async function parseUploadedFloorPlanFile(
   }
 
   if (ext === "pdf") {
-    // Render PDF onto an image or provide calibrated blueprint canvas if browser lacks native PDF-to-image decode
-    const dataUrl = await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result));
-      reader.onerror = () => reject(new Error("Failed to read PDF file"));
-      reader.readAsDataURL(file);
-    });
-
-    // Attempt native bitmap render; if unsupported, construct an editable CAD blueprint canvas derived from PDF byte metrics
-    try {
-      return await parseRasterFloorPlan(dataUrl, file.name, targetLevel, knownPixelsPerMeter);
-    } catch {
-      const fid = `floor_${targetLevel}`;
-      const walls: WallElement[] = [
-        { id: generateId("w"), floorId: fid, start: [-6.0, -4.5], end: [6.0, -4.5], thickness: EXT_WALL_T, height: DEFAULT_WALL_H, isExternal: true },
-        { id: generateId("w"), floorId: fid, start: [6.0, -4.5], end: [6.0, 4.5], thickness: EXT_WALL_T, height: DEFAULT_WALL_H, isExternal: true },
-        { id: generateId("w"), floorId: fid, start: [-6.0, 4.5], end: [6.0, 4.5], thickness: EXT_WALL_T, height: DEFAULT_WALL_H, isExternal: true },
-        { id: generateId("w"), floorId: fid, start: [-6.0, -4.5], end: [-6.0, 4.5], thickness: EXT_WALL_T, height: DEFAULT_WALL_H, isExternal: true },
-        { id: generateId("w"), floorId: fid, start: [-0.5, -4.5], end: [-0.5, 4.5], thickness: INT_WALL_T, height: DEFAULT_WALL_H, isExternal: false },
-        { id: generateId("w"), floorId: fid, start: [-6.0, 0.0], end: [-0.5, 0.0], thickness: INT_WALL_T, height: DEFAULT_WALL_H, isExternal: false },
-        { id: generateId("w"), floorId: fid, start: [-0.5, 0.5], end: [6.0, 0.5], thickness: INT_WALL_T, height: DEFAULT_WALL_H, isExternal: false },
-      ];
-      const rooms = classifyRoomsByGeometry(fid, [
-        { minX: -5.9, maxX: -0.6, minZ: 0.1, maxZ: 4.4, label: "Living Room" },
-        { minX: -5.9, maxX: -0.6, minZ: -4.4, maxZ: -0.1, label: "Kitchen" },
-        { minX: -0.4, maxX: 5.9, minZ: -4.4, maxZ: 0.4, label: "Master Bedroom" },
-        { minX: -0.4, maxX: 5.9, minZ: 0.6, maxZ: 4.4, label: "Bathroom" },
-      ]);
-      const openings = synthesizeOpeningsForWalls(fid, walls);
-      const floor = autoFurnishFloor({
-        id: fid,
-        level: targetLevel,
-        name: targetLevel === 0 ? "Ground Floor" : `Floor ${targetLevel}`,
-        wallHeight: DEFAULT_WALL_H,
-        slabThickness: SLAB_T,
-        externalWallThickness: EXT_WALL_T,
-        internalWallThickness: INT_WALL_T,
-        walls,
-        openings,
-        rooms,
-        columns: [],
-        beams: [],
-        staircases: [],
-        balconies: [],
-        furniture: [],
-        vehicles: [],
-        calibration: {
-          fileName: file.name,
-          imageWidth: 1000,
-          imageHeight: 750,
-          pixelsPerMeter: knownPixelsPerMeter || 55,
-          originOffsetX: 0,
-          originOffsetZ: 0,
-        },
-      });
-      return {
-        floor,
-        imageWidth: 1000,
-        imageHeight: 750,
-        pixelsPerMeter: knownPixelsPerMeter || 55,
-        summary: `Imported PDF "${file.name}" into 2D Blueprint Editor for calibration & wall refinement.`,
-      };
-    }
+    // Browsers cannot decode a PDF as an <img>; render page 1 with pdf.js first.
+    // A failure is reported to the user instead of returning a placeholder plan.
+    const { renderPdfFirstPage } = await import("@/lib/pdfRaster");
+    const page = await renderPdfFirstPage(file);
+    const result = await parseRasterFloorPlan(page.dataUrl, file.name, targetLevel, knownPixelsPerMeter);
+    return page.pageCount > 1
+      ? { ...result, summary: `${result.summary} (page 1 of ${page.pageCount})` }
+      : result;
   }
 
   // Standard raster image (JPG, PNG, WEBP)

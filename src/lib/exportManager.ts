@@ -3,6 +3,12 @@
 import * as THREE from "three";
 import { useSettingsStore } from "@/store/useSettingsStore";
 import { useBuildingStore } from "@/store/useBuildingStore";
+import { drawPlanMiniature, hasPlan, miniatureHeightFor, planFloors } from "@/lib/planMiniature";
+
+export interface RenderExportOptions {
+  /** Add a 2D floor plan miniature to the image/sheet (default true). */
+  includePlan?: boolean;
+}
 
 export interface SceneExportHandles {
   getBuildingGroup: () => THREE.Object3D | null;
@@ -118,7 +124,10 @@ function drawRoundedRect(
   ctx.closePath();
 }
 
-export async function exportHighResPNG(fileName: string): Promise<boolean> {
+export async function exportHighResPNG(
+  fileName: string,
+  options: RenderExportOptions = {}
+): Promise<boolean> {
   if (!activeHandles) return false;
   const rawDataUrl = activeHandles.captureScreenshot();
   if (!rawDataUrl) return false;
@@ -309,6 +318,28 @@ export async function exportHighResPNG(fileName: string): Promise<boolean> {
     ctx.restore();
   }
 
+  // Floor plan miniature: bottom-right, above the footer bar when there is one.
+  if (options.includePlan !== false) {
+    const floor =
+      project.floors[view.activeFloorIndex] && hasPlan(project.floors[view.activeFloorIndex])
+        ? project.floors[view.activeFloorIndex]
+        : planFloors(project, 1)[0];
+    if (floor) {
+      const s = Math.max(0.85, Math.min(2.0, w / 1100));
+      const margin = Math.round(18 * s);
+      const footerH = settings.showViewportWatermark ? Math.round(78 * s) : 0;
+      const boxW = Math.round(Math.min(Math.max(w * 0.24, 240), 620));
+      const maxH = Math.round((h - footerH) * 0.5);
+      const boxH = Math.min(maxH, miniatureHeightFor(floor, boxW));
+      drawPlanMiniature(
+        ctx,
+        { x: w - margin - boxW, y: h - footerH - margin - boxH, w: boxW, h: boxH },
+        floor,
+        { accent: settings.brandColor || "#f59e0b", shadow: true, labelMode: "names" }
+      );
+    }
+  }
+
   let outUrl: string;
   try {
     outUrl = canvas.toDataURL("image/png", 1.0);
@@ -442,7 +473,8 @@ export function exportCanvasAsPDF(
  * featuring the branded header, framed 3D render, building specifications, and designer title block.
  */
 export async function exportBrandedPresentationPDF(
-  fileName: string
+  fileName: string,
+  options: RenderExportOptions = {}
 ): Promise<boolean> {
   if (!activeHandles) return false;
   const rawDataUrl = activeHandles.captureScreenshot();
@@ -558,8 +590,12 @@ export async function exportBrandedPresentationPDF(
   const footerH = 196;
   const imgAreaX = margin + 20;
   const imgAreaY = margin + headerH + 18;
-  const imgAreaW = W - margin * 2 - 40;
   const imgAreaH = H - margin * 2 - headerH - footerH - 36;
+  // Plan column to the right of the render: one card per floor (up to 3).
+  const plans = options.includePlan === false ? [] : planFloors(project, 3);
+  const planColW = plans.length ? Math.round((W - margin * 2 - 40) * 0.27) : 0;
+  const planGap = plans.length ? 16 : 0;
+  const imgAreaW = W - margin * 2 - 40 - planColW - planGap;
 
   ctx.fillStyle = "#0f172a";
   ctx.fillRect(imgAreaX, imgAreaY, imgAreaW, imgAreaH);
@@ -581,6 +617,20 @@ export async function exportBrandedPresentationPDF(
   ctx.strokeStyle = "#334155";
   ctx.lineWidth = 2;
   ctx.strokeRect(imgAreaX, imgAreaY, imgAreaW, imgAreaH);
+
+  if (plans.length) {
+    const colX = imgAreaX + imgAreaW + planGap;
+    const gap = 12;
+    const cardH = Math.floor((imgAreaH - gap * (plans.length - 1)) / plans.length);
+    plans.forEach((f, i) => {
+      drawPlanMiniature(
+        ctx,
+        { x: colX, y: imgAreaY + i * (cardH + gap), w: planColW, h: cardH },
+        f,
+        { title: `${f.name} plan`, accent }
+      );
+    });
+  }
 
   // Bottom Specification & Formal Title Block Strip
   const footY = H - margin - footerH;
@@ -700,7 +750,7 @@ export async function exportBrandedPresentationPDF(
   ctx.fillStyle = "#64748b";
   ctx.font = "600 11.5px monospace";
   ctx.fillText(
-    `DRAWING NO: A-101   •   SHEET: 3D PERSPECTIVE   •   DATE: ${new Date().toLocaleDateString()}`,
+    `DRAWING NO: A-101   •   SHEET: ${plans.length ? "3D PERSPECTIVE + PLANS" : "3D PERSPECTIVE"}   •   DATE: ${new Date().toLocaleDateString()}`,
     tx,
     footY + 158
   );
