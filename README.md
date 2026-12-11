@@ -113,6 +113,7 @@ On a laptop without a graphics card, raise the timeout: a vision model can take 
 | Left-drag / right-drag / scroll | Orbit / pan / zoom |
 | `W` `A` `S` `D` or arrows (+`Shift`) | Walk (faster) in Walk mode |
 | `Ctrl+Z` / `Ctrl+Y` | Undo / redo |
+| `Ctrl+S` | Save the project |
 
 **2D editor**
 

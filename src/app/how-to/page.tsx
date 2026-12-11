@@ -71,7 +71,7 @@ const CHAPTERS: Chapter[] = [
         summary: "The fastest path from a floor plan to a 3D house, a cost estimate and files to share.",
         steps: [
           "Bring in a plan: drop a JPG, PDF, SVG or DXF on the Upload tab in the left sidebar, or load one of the Quick-Test plans there. To start from nothing, click Start From Scratch (Blank 2D Plan).",
-          "Look at the 3D house. Drag to orbit, right-drag to pan, scroll to zoom. Use the floor switcher in the top toolbar to see one floor at a time.",
+          "Look at the 3D house. Drag to orbit, right-drag to pan, scroll to zoom. Use the floors menu (All floors) in the top toolbar to see one floor at a time.",
           "Fix anything that's off in the 2D editor (2D Plan in the top toolbar), then click Apply to 3D.",
           "Click Estimate & Vastu for the cost in rupees and the Vastu check.",
           "Click Render for a picture, Export for the drawing set, DXF and PDFs, or Video for a drone reel.",
@@ -86,13 +86,15 @@ const CHAPTERS: Chapter[] = [
         icon: LayoutDashboard,
         summary: "What each part of the studio screen does.",
         steps: [
-          "Top toolbar, left to right: project name (click to rename), undo and redo, the floor switcher (Ground Floor, First Floor, All Floors, Exploded), Clear, 2D Plan, Persp (perspective or flat view), Cut (section cut), Walk, Projects, Save, Estimate & Vastu, Export, Render, Video, the welcome slides, How To and Settings.",
+          "Top toolbar, left side: the project menu (click the project name to rename, open projects, save or clear to an empty plot), then save, undo and redo.",
+          "Top toolbar, centre: the floors menu (one floor, All floors or Exploded) and the view tools: 2D Plan, Walk, Cut (section cut) and Persp/Ortho. On narrow screens the tools show icons only; hover for the name.",
+          "Top toolbar, right side: Estimate & Vastu, then Export, Video and Render, then Help (?) for this guide and the welcome tour, and Settings (gear).",
           "Left sidebar tabs: Upload (import plans and samples), Structure (wall height, wall thickness, slab, roof, railings, stairs), Floors (add and stack floors), Rooms and Furniture (auto-furnish or place items), Materials (facade and colours), Landscape (plot margin and site details) and Vehicles.",
           "Centre: the 3D view. Click any wall, door, window, room, piece of furniture, staircase or car to select it.",
           "Right panel: the Object Inspector for whatever is selected, then Lighting & Atmosphere (Day, Evening, Dusk, Night, sun position, lights) and Section Cut & Quality.",
           "Bottom toolbar: camera presets (Exterior, Interior, Top, Front, Side, Iso), zoom, Measure, Labels and Grid, with status messages on the right.",
         ],
-        tips: ["Lost? Replay the welcome slides from the presentation icon in the top toolbar."],
+        tips: ["Lost? Open Help (?) in the top toolbar → Welcome tour."],
       },
       {
         id: "brand-settings",
@@ -130,11 +132,11 @@ const CHAPTERS: Chapter[] = [
         icon: FolderOpen,
         summary: "Keep several houses and switch between them.",
         steps: [
-          "Click Save in the top toolbar. The project is stored on this computer (in the browser if the local server can't be reached).",
-          "Click Projects to see saved projects, open one, save the current house or delete an old one.",
+          "Press Ctrl+S, or click the save icon next to the project name. The project is stored on this computer (in the browser if the local server can't be reached).",
+          "Click the project name → Open projects… to see saved projects, open one, save the current house or delete an old one.",
           "For a backup or to move a project to another computer, use Export → Export Full Project Data (.JSON).",
         ],
-        tips: ["Ctrl+Z undoes almost any change, including Clear."],
+        tips: ["Click the project name → Clear to empty plot to start over. Ctrl+Z undoes almost any change, including that."],
       },
     ],
   },
@@ -204,7 +206,7 @@ const CHAPTERS: Chapter[] = [
           "Structure tab: set wall height (10 ft by default), external wall (9\"), internal wall (4.5\") and slab thickness (6\"), then click Update Floor Proportions.",
           "Choose the roof style and balcony railing, and use Add Connecting Staircase to link floors.",
         ],
-        tips: ["Use All Floors or Exploded in the top toolbar to see how floors stack; set the separation on the Floors tab."],
+        tips: ["Pick All floors or Exploded in the floors menu in the top toolbar to see how floors stack; set the separation on the Floors tab."],
       },
       {
         id: "materials-furniture",
@@ -248,9 +250,9 @@ const CHAPTERS: Chapter[] = [
         summary: "Walk room to room in first person, cut through the building, or jump to a preset view.",
         steps: [
           "Click Walk in the top toolbar. Use W A S D or the arrow keys to move (Shift to go faster) and drag the mouse to look around. Doorways let you pass between rooms.",
-          "To walk an upper floor, pick that floor in the floor switcher first, then click Walk.",
+          "To walk an upper floor, pick that floor in the floors menu first, then click Walk.",
           "Click Cut for a live horizontal section, and set its height in the right panel.",
-          "Use the camera presets in the bottom toolbar (Exterior, Interior, Top, Front, Side, Iso), and Persp in the top toolbar to switch to a flat, measured-looking view.",
+          "Use the camera presets in the bottom toolbar (Exterior, Interior, Top, Front, Side, Iso), and Persp/Ortho in the top toolbar to switch to a flat, measured-looking view.",
           "Click Measure in the bottom toolbar, then click any two points to read the distance in feet and metres.",
         ],
       },
@@ -361,6 +363,7 @@ const VIEW_SHORTCUTS = [
   { keys: "Shift + walk", action: "Walk faster" },
   { keys: "Mouse drag (Walk)", action: "Look around" },
   { keys: "Ctrl+Z / Ctrl+Y", action: "Undo / redo" },
+  { keys: "Ctrl+S", action: "Save the project" },
   { keys: "← → / Esc", action: "Move through or close the welcome slides" },
 ];
 
@@ -410,7 +413,7 @@ const FAQS = [
   },
   {
     q: "How do I walk through the first floor?",
-    a: "Pick First Floor in the floor switcher in the top toolbar first, then click Walk. You start at eye height on that floor.",
+    a: "Pick First Floor in the floors menu in the top toolbar first, then click Walk. You start at eye height on that floor.",
   },
   {
     q: "The 3D view is slow.",

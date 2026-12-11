@@ -511,10 +511,10 @@ export default function SettingsPage() {
               </p>
             </div>
 
-            {/* 1. Top Toolbar Brand Lockup Preview */}
+            {/* 1. Brand Lockup Preview */}
             <div className="space-y-1.5">
               <Label className="uppercase tracking-wider text-[10px]">
-                Top Toolbar Brand Header
+                Brand Lockup
               </Label>
               <div className="flex items-center justify-between rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2.5">
                 <div className="flex items-center gap-2.5">

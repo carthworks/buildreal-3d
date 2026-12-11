@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { TopToolbar } from "@/components/dashboard/TopToolbar";
 import { AnalysisModal } from "@/components/analysis/AnalysisModal";
@@ -78,7 +78,10 @@ export const BuildRealStudio: React.FC = () => {
     }
   };
 
-  // Global keyboard shortcuts (Ctrl+Z, Ctrl+Y)
+  // Ctrl+S calls the latest save handler (defined below).
+  const saveRef = useRef<() => void>(() => {});
+
+  // Global keyboard shortcuts (Ctrl+Z, Ctrl+Y, Ctrl+S)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !e.shiftKey) {
@@ -90,6 +93,9 @@ export const BuildRealStudio: React.FC = () => {
       ) {
         e.preventDefault();
         redo();
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        saveRef.current();
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -123,6 +129,10 @@ export const BuildRealStudio: React.FC = () => {
       setStatusMessage(`Saved "${project.name}" locally`);
     }
   };
+
+  useEffect(() => {
+    saveRef.current = () => void handleQuickSave();
+  });
 
   return (
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-zinc-950 text-zinc-100">
