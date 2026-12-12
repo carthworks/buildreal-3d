@@ -10,6 +10,8 @@
 
 # Testing
 /coverage
+.agents/
+
 
 # Next.js
 /.next/

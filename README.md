@@ -7,6 +7,7 @@ It runs locally on the desktop. AI features use a local model through Ollama, or
 ![Horizon Contemporary Villa 3D Render](./outcoimg-plans/horizon-contemporary-villa-render.png)
 
 ## Contents
+- [What's new](#whats-new)
 - [Features](#features)
 - [Quick start](#quick-start)
 - [Using the app](#using-the-app)
@@ -19,7 +20,19 @@ It runs locally on the desktop. AI features use a local model through Ollama, or
 - [Troubleshooting](#troubleshooting)
 - [Tech stack](#tech-stack)
 
+## What's new
+**December 2026**
+
+- **Video & Reels:** export drone-orbit and day-to-night MP4s for Instagram Reels, YouTube Shorts, WhatsApp Status or client meetings, with your title, brand label and contact end card. See [Video](#video).
+- **A simpler top toolbar:** about 20 buttons are now four groups: project (rename, open, save, clear), view (a floors menu plus 2D Plan, Walk, Cut, Persp), share (Export, Video, Render) and help/settings. `Ctrl+S` saves.
+- **A new in-app guide:** five chapters in project order, with search, a contents panel and a full shortcut list.
+- **App icon:** favicon and home-screen icon in the BuildReal colours.
+
+![Video frames from a 15-second Reel: drone orbit with title, day, dusk, night and the end card](./docs/images/video-reel-frames.jpg)
+
 ## Features
+
+![The 3D studio with the new top toolbar](./docs/images/studio-overview.jpg)
 
 ### Plans in
 - **Import** `.jpg`, `.png`, `.webp`, `.pdf` (page 1, rendered with pdf.js), `.svg` and `.dxf`, or load the built-in sample plans.
@@ -66,7 +79,23 @@ Open http://127.0.0.1:3000. The dev and production servers listen on 127.0.0.1 o
 Set your logo and contact details in **Settings** first so they appear on every output.
 
 ## Using the app
-The full user guide is built into the app at **How To** (`/how-to`), with search and a keyboard reference. It follows the order of a project:
+
+### The top toolbar
+![Top toolbar: project, save, undo and redo on the left; floors menu and view tools in the centre; Estimate & Vastu, Export, Video and Render on the right](./docs/images/top-toolbar.png)
+
+| Group | What's in it |
+| --- | --- |
+| Project (left) | Click the project name to rename, open projects, save or clear to an empty plot; then save, undo and redo icons |
+| View (centre) | The floors menu (one floor, All floors, Exploded) and the view tools: 2D Plan, Walk, Cut, Persp/Ortho |
+| Share (right) | Estimate & Vastu, then Export, Video and Render |
+| Help and settings | Help (?) opens this guide or the welcome tour; the gear opens Settings |
+
+The floors menu keeps the bar the same width however many floors a project has:
+
+![Floors menu open, with Ground Floor, First Floor, All floors and Exploded](./docs/images/floors-menu.png)
+
+### The in-app guide
+The full user guide is built into the app at **Help (?) → How-to guide** (`/how-to`), with search and a keyboard reference. It follows the order of a project:
 
 | Chapter | Covers |
 | --- | --- |
@@ -76,6 +105,8 @@ The full user guide is built into the app at **How To** (`/how-to`), with search
 | 4. Check cost and Vastu | Cost estimate (BOQ), Vastu check |
 | 5. Share with clients | Renders, drawing set and DXF, video and Reels, 3D models |
 | Reference | Keyboard shortcuts, troubleshooting and FAQ |
+
+![The in-app How-to guide with chapters, contents panel and search](./docs/images/how-to-guide.jpg)
 
 ## AI engine setup
 Open **Settings → AI engine**:
@@ -99,10 +130,18 @@ On a laptop without a graphics card, raise the timeout: a vision model can take 
 - Guidelines differ between practitioners. The rule table is `RULES` in `src/lib/analysis/vastu.ts`. Results are advisory.
 
 ### Video
+Open **Video** in the top toolbar (or **Export → Video & Reels**), pick the format, length, shots and quality, and click **Render**.
+
+![Video & Reels window: format, shots, length, quality, titles and branding](./docs/images/video-export-window.jpg)
+
 - **Shots:** the drone orbit makes one full turn from above, starting from the current 3D view; day to night pushes in slowly while the lighting blends from day to night and the lights come on. Camera distance and lens are worked out from the building's size and the video's shape, so the house fills a tall Reel as well as a wide frame.
 - **Rendering:** every frame is rendered off screen at the full video size and encoded with the browser's built-in H.264 encoder (WebCodecs) into an MP4 (`mp4-muxer`). Because frames don't depend on real time, videos are smooth on any PC; slower machines just take longer (about 1–3 minutes for a 15 s 1080p reel on a normal laptop).
 - **Overlays:** the title, brand label and end card are drawn on each frame from the Settings details.
 - The project and its undo history are not changed by rendering. Code: `src/lib/video/` and `src/components/dashboard/VideoExportModal.tsx`.
+
+The day-to-night shot blends the sky, sun and lights smoothly over the clip:
+
+![Day, evening, dusk and night frames from a 16:9 day-to-night clip](./docs/images/video-day-to-night.jpg)
 
 ## Keyboard shortcuts
 
@@ -156,6 +195,7 @@ Everything stays on the computer running the app.
 
 ## Project structure
 ```text
+├── docs/images/               # README screenshots
 ├── public/sample-plans/       # Built-in SVG sample plans
 ├── scripts/                   # copy-pdf-worker.mjs (postinstall)
 ├── tests/                     # fusion, editor, estimate, DXF and video tests (run with tsx)
