@@ -43,6 +43,10 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
       const res = await fetch("/api/settings");
       if (res.ok) {
         const data = await res.json();
+        if (data?.storage === "client-only") {
+          set({ hydrated: true });
+          return;
+        }
         if (data?.settings) {
           const merged = { ...DEFAULT_BRAND_SETTINGS, ...data.settings };
           set({ settings: merged, hydrated: true });

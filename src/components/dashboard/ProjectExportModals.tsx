@@ -259,7 +259,15 @@ export const ProjectsModal: React.FC<{
       const res = await fetch("/api/projects");
       if (res.ok) {
         const data = await res.json();
-        setSavedProjects(data.projects ?? []);
+        if (data?.storage === "client-only") {
+          const local = localStorage.getItem("buildreal_projects");
+          setSavedProjects(local ? JSON.parse(local) : []);
+        } else {
+          setSavedProjects(data.projects ?? []);
+        }
+      } else {
+        const local = localStorage.getItem("buildreal_projects");
+        setSavedProjects(local ? JSON.parse(local) : []);
       }
     } catch {
       const local = localStorage.getItem("buildreal_projects");
@@ -280,6 +288,18 @@ export const ProjectsModal: React.FC<{
       await fetch(`/api/projects?id=${encodeURIComponent(id)}`, {
         method: "DELETE",
       });
+    } catch {
+      // ignore
+    }
+    try {
+      const local = localStorage.getItem("buildreal_projects");
+      if (local) {
+        const parsed = JSON.parse(local) as BuildingProject[];
+        localStorage.setItem(
+          "buildreal_projects",
+          JSON.stringify(parsed.filter((p) => p.id !== id))
+        );
+      }
     } catch {
       // ignore
     }
@@ -351,13 +371,42 @@ export const ProjectsModal: React.FC<{
             </div>
 
             {loading ? (
-              <p className="text-xs text-zinc-500 py-4 text-center">
-                Loading saved projects...
-              </p>
+              <div className="space-y-2">
+                {[0, 1].map((idx) => (
+                  <div
+                    key={idx}
+                    className="animate-shimmer flex items-center justify-between rounded-lg border border-zinc-800/80 bg-zinc-900/50 px-3 py-3"
+                  >
+                    <div className="space-y-1.5">
+                      <div className="h-3.5 w-36 rounded bg-zinc-800" />
+                      <div className="h-2.5 w-48 rounded bg-zinc-800/60" />
+                    </div>
+                    <div className="h-7 w-14 rounded bg-zinc-800/80" />
+                  </div>
+                ))}
+              </div>
             ) : savedProjects.length === 0 ? (
-              <p className="text-xs text-zinc-500 py-4 text-center rounded-lg border border-zinc-800">
-                No saved projects yet. Click &ldquo;Save Current Project&rdquo; to persist your building model, materials, and furniture layout.
-              </p>
+              <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-zinc-800 bg-zinc-900/30 px-6 py-8 text-center">
+                <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl border border-zinc-700/60 bg-zinc-800/70 text-amber-400">
+                  <FolderOpen className="h-5 w-5" />
+                </div>
+                <h3 className="text-xs font-semibold text-zinc-200">
+                  No saved projects yet
+                </h3>
+                <p className="mt-1 max-w-xs text-[11px] leading-relaxed text-zinc-400">
+                  Save your current building model, materials, and furniture layout so you can reopen or export it anytime.
+                </p>
+                <Button
+                  size="sm"
+                  className="mt-4"
+                  onClick={async () => {
+                    await onSaveCurrent();
+                    await fetchSaved();
+                  }}
+                >
+                  <Plus className="h-3.5 w-3.5" /> Save Current Project
+                </Button>
+              </div>
             ) : (
               savedProjects.map((p) => (
                 <div

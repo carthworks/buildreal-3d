@@ -9,8 +9,10 @@ import {
 } from "@/lib/ai/planSemantics";
 
 export const runtime = "nodejs";
+export const maxDuration = 60;
 
-const MAX_IMAGE_CHARS = 12 * 1024 * 1024; // ~9 MB of image after base64
+// Stay safely under Vercel's 4.5 MB serverless request body limit.
+const MAX_IMAGE_CHARS = 4 * 1024 * 1024;
 
 /**
  * Reads room labels, printed dimensions and symbols from a floor plan image.

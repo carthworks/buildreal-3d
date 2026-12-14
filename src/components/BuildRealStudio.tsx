@@ -3,17 +3,11 @@
 import React, { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { TopToolbar } from "@/components/dashboard/TopToolbar";
-import { AnalysisModal } from "@/components/analysis/AnalysisModal";
 import { LeftSidebar } from "@/components/dashboard/LeftSidebar";
 import { RightSidebar } from "@/components/dashboard/RightSidebar";
 import { BottomToolbar } from "@/components/dashboard/BottomToolbar";
-import { VideoExportModal } from "@/components/dashboard/VideoExportModal";
-import {
-  ExportModal,
-  ProjectsModal,
-} from "@/components/dashboard/ProjectExportModals";
-import { WelcomeSlideModal } from "@/components/dashboard/WelcomeSlideModal";
-import { FloorPlanEditorModal } from "@/components/editor/FloorPlanEditorModal";
+import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
+import { ToastContainer, useToastStore } from "@/components/ui/ToastProvider";
 import { useBuildingStore } from "@/store/useBuildingStore";
 import { useSettingsStore } from "@/store/useSettingsStore";
 
@@ -23,20 +17,79 @@ const HouseViewport = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="flex h-full w-full items-center justify-center bg-[#0f131a]">
-        <div className="flex flex-col items-center gap-3 text-center">
-          <div className="h-9 w-9 animate-spin rounded-full border-2 border-zinc-700 border-t-amber-500" />
-          <div className="text-xs font-medium text-zinc-300">
-            Initializing BuildReal 3D WebGL Engine...
+      <div className="relative flex h-full w-full flex-col items-center justify-center overflow-hidden bg-[#0f131a] p-8">
+        <div className="animate-shimmer h-64 w-full max-w-2xl rounded-2xl border border-zinc-800/80 bg-zinc-900/50 p-6">
+          <div className="flex items-center justify-between">
+            <div className="h-3.5 w-36 rounded bg-zinc-800" />
+            <div className="h-3 w-20 rounded bg-zinc-800/70" />
           </div>
+          <div className="mt-6 grid grid-cols-3 gap-3">
+            <div className="h-28 rounded-xl bg-zinc-800/60" />
+            <div className="h-28 rounded-xl bg-zinc-800/45" />
+            <div className="h-28 rounded-xl bg-zinc-800/60" />
+          </div>
+          <div className="mt-5 h-3 w-48 rounded bg-zinc-800/70" />
+        </div>
+        <div className="mt-4 flex items-center gap-2 rounded-full border border-zinc-800 bg-zinc-900/90 px-3.5 py-1.5 text-xs font-medium text-zinc-300 shadow-lg">
+          <span className="h-2 w-2 animate-pulse rounded-full bg-amber-400" />
+          Initializing BuildReal 3D WebGL Engine...
         </div>
       </div>
     ),
   }
 );
 
+const FloorPlanEditorModal = dynamic(
+  () =>
+    import("@/components/editor/FloorPlanEditorModal").then(
+      (mod) => mod.FloorPlanEditorModal
+    ),
+  { ssr: false }
+);
+
+const ExportModal = dynamic(
+  () =>
+    import("@/components/dashboard/ProjectExportModals").then(
+      (mod) => mod.ExportModal
+    ),
+  { ssr: false }
+);
+
+const ProjectsModal = dynamic(
+  () =>
+    import("@/components/dashboard/ProjectExportModals").then(
+      (mod) => mod.ProjectsModal
+    ),
+  { ssr: false }
+);
+
+const VideoExportModal = dynamic(
+  () =>
+    import("@/components/dashboard/VideoExportModal").then(
+      (mod) => mod.VideoExportModal
+    ),
+  { ssr: false }
+);
+
+const AnalysisModal = dynamic(
+  () =>
+    import("@/components/analysis/AnalysisModal").then(
+      (mod) => mod.AnalysisModal
+    ),
+  { ssr: false }
+);
+
+const WelcomeSlideModal = dynamic(
+  () =>
+    import("@/components/dashboard/WelcomeSlideModal").then(
+      (mod) => mod.WelcomeSlideModal
+    ),
+  { ssr: false }
+);
+
 export const BuildRealStudio: React.FC = () => {
   const project = useBuildingStore((s) => s.project);
+  const show2DEditor = useBuildingStore((s) => s.show2DEditor);
   const undo = useBuildingStore((s) => s.undo);
   const redo = useBuildingStore((s) => s.redo);
   const setStatusMessage = useBuildingStore((s) => s.setStatusMessage);
@@ -44,6 +97,7 @@ export const BuildRealStudio: React.FC = () => {
   const loadSampleProject = useBuildingStore((s) => s.loadSampleProject);
   const hydrateSettings = useSettingsStore((s) => s.hydrateSettings);
   const pageTitle = useSettingsStore((s) => s.settings.pageTitle);
+  const pushToast = useToastStore((s) => s.push);
 
   useEffect(() => {
     hydrateSettings();
@@ -73,7 +127,10 @@ export const BuildRealStudio: React.FC = () => {
 
   const handleCloseWelcome = () => {
     setShowWelcome(false);
-    if (typeof window !== "undefined" && window.location.search.includes("welcome=1")) {
+    if (
+      typeof window !== "undefined" &&
+      window.location.search.includes("welcome=1")
+    ) {
       window.history.replaceState({}, "", window.location.pathname);
     }
   };
@@ -89,7 +146,8 @@ export const BuildRealStudio: React.FC = () => {
         undo();
       } else if (
         (e.ctrlKey || e.metaKey) &&
-        (e.key.toLowerCase() === "y" || (e.shiftKey && e.key.toLowerCase() === "z"))
+        (e.key.toLowerCase() === "y" ||
+          (e.shiftKey && e.key.toLowerCase() === "z"))
       ) {
         e.preventDefault();
         redo();
@@ -102,6 +160,20 @@ export const BuildRealStudio: React.FC = () => {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [undo, redo]);
 
+  const saveToLocalStorage = () => {
+    const existing = JSON.parse(
+      localStorage.getItem("buildreal_projects") || "[]"
+    );
+    const updated = { ...project, updatedAt: new Date().toISOString() };
+    const filtered = existing.filter(
+      (p: { id: string }) => p.id !== project.id
+    );
+    localStorage.setItem(
+      "buildreal_projects",
+      JSON.stringify([updated, ...filtered])
+    );
+  };
+
   const handleQuickSave = async () => {
     setStatusMessage("Saving project...");
     try {
@@ -111,22 +183,20 @@ export const BuildRealStudio: React.FC = () => {
         body: JSON.stringify(project),
       });
       if (res.ok) {
-        setStatusMessage(`Saved "${project.name}" to project storage`);
-      } else {
-        throw new Error("Server save unavailable");
+        const data = (await res.json()) as { saved?: boolean; storage?: string };
+        if (data.saved && data.storage !== "client-only") {
+          setStatusMessage(`Saved "${project.name}" to project storage`);
+          pushToast("success", `Saved "${project.name}"`);
+          return;
+        }
       }
+      saveToLocalStorage();
+      setStatusMessage(`Saved "${project.name}" in browser storage`);
+      pushToast("success", `Saved "${project.name}" locally`);
     } catch {
-      const existing = JSON.parse(
-        localStorage.getItem("buildreal_projects") || "[]"
-      );
-      const filtered = existing.filter(
-        (p: { id: string }) => p.id !== project.id
-      );
-      localStorage.setItem(
-        "buildreal_projects",
-        JSON.stringify([project, ...filtered])
-      );
+      saveToLocalStorage();
       setStatusMessage(`Saved "${project.name}" locally`);
+      pushToast("success", `Saved "${project.name}" locally`);
     }
   };
 
@@ -148,36 +218,60 @@ export const BuildRealStudio: React.FC = () => {
       <div className="flex flex-1 min-h-0 overflow-hidden">
         <LeftSidebar />
         <main className="relative flex-1 min-w-0 h-full">
-          <HouseViewport />
+          <ErrorBoundary label="3D WebGL Viewport">
+            <HouseViewport />
+          </ErrorBoundary>
         </main>
         <RightSidebar />
       </div>
 
       <BottomToolbar />
 
-      {/* Modals */}
-      <FloorPlanEditorModal />
-      <ExportModal
-        open={showExport}
-        onClose={() => setShowExport(false)}
-        onOpenVideo={() => {
-          setShowExport(false);
-          setShowVideo(true);
-        }}
-      />
-      <VideoExportModal open={showVideo} onClose={() => setShowVideo(false)} />
-      <AnalysisModal open={showAnalysis} onClose={() => setShowAnalysis(false)} />
-      <ProjectsModal
-        open={showProjects}
-        onClose={() => setShowProjects(false)}
-        onSaveCurrent={handleQuickSave}
-      />
-      <WelcomeSlideModal
-        open={showWelcome}
-        onClose={handleCloseWelcome}
-        onStartFromScratch={() => startFromScratch(true)}
-        onLoadSampleVilla={() => loadSampleProject("villa")}
-      />
+      {/* Code-split Modals (loaded on demand) */}
+      {show2DEditor && (
+        <ErrorBoundary label="2D Floor Plan Editor">
+          <FloorPlanEditorModal />
+        </ErrorBoundary>
+      )}
+      {showExport && (
+        <ExportModal
+          open={showExport}
+          onClose={() => setShowExport(false)}
+          onOpenVideo={() => {
+            setShowExport(false);
+            setShowVideo(true);
+          }}
+        />
+      )}
+      {showVideo && (
+        <VideoExportModal
+          open={showVideo}
+          onClose={() => setShowVideo(false)}
+        />
+      )}
+      {showAnalysis && (
+        <AnalysisModal
+          open={showAnalysis}
+          onClose={() => setShowAnalysis(false)}
+        />
+      )}
+      {showProjects && (
+        <ProjectsModal
+          open={showProjects}
+          onClose={() => setShowProjects(false)}
+          onSaveCurrent={handleQuickSave}
+        />
+      )}
+      {showWelcome && (
+        <WelcomeSlideModal
+          open={showWelcome}
+          onClose={handleCloseWelcome}
+          onStartFromScratch={() => startFromScratch(true)}
+          onLoadSampleVilla={() => loadSampleProject("villa")}
+        />
+      )}
+
+      <ToastContainer />
     </div>
   );
 };

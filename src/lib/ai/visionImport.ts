@@ -168,5 +168,13 @@ async function downscaleForModel(dataUrl: string, maxEdge: number): Promise<stri
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-  return canvas.toDataURL("image/jpeg", 0.9);
+
+  // Stay safely under Vercel's 4.5 MB serverless body limit.
+  const MAX_PAYLOAD_CHARS = 3_200_000;
+  let result = canvas.toDataURL("image/jpeg", 0.9);
+  for (const quality of [0.8, 0.7, 0.55]) {
+    if (result.length <= MAX_PAYLOAD_CHARS) break;
+    result = canvas.toDataURL("image/jpeg", quality);
+  }
+  return result;
 }
