@@ -36,9 +36,9 @@ const SLIDES = [
     subtitle:
       "Transform civil drawings or blank blueprints into multi-floor, furnished 3D residences with real PBR materials, landscaping, and walkthroughs.",
     highlights: [
-      "Upload JPG, PNG, PDF, SVG, or CAD DXF plans—or draw from scratch",
+      "Upload JPG, PNG, PDF, SVG, or CAD DXF plans—or generate from text briefs via Studio Agents",
       "Real 3D wall openings, staircases, balconies, furniture & car parking",
-      "Branded PNG renders & Landscape A4 Presentation PDFs",
+      "₹ BOQ cost estimates, Vastu check, A3 drawings, DXF & MP4 Reels",
     ],
   },
   {
@@ -60,8 +60,8 @@ const SLIDES = [
     subtitle:
       "Add Ground, First, Second, and Penthouse floors aligned to the building footprint. Rooms auto-furnish cleanly while respecting doorways and paths.",
     highlights: [
-      "Exterior stucco, brick, stone cladding, cedar wood & roof styles",
-      "Auto-detected Car Parking bays place 3D vehicles cleanly",
+      "Exterior stucco, brick, stone cladding, cedar wood & 5 instant Styler themes",
+      "Studio Agents (AI or offline) for Prompt-to-House, Vastu & BOQ advice",
       "Click any wall, door, furniture item, or car in 3D to edit",
     ],
   },
@@ -84,8 +84,8 @@ const SLIDES = [
     subtitle:
       "Customize your studio brand, architect name, logo, and license in Settings—every PNG render, PDF sheet, and 2D blueprint carries your signature.",
     highlights: [
-      "Export Landscape A4 Architectural Presentation Sheets (.PDF)",
-      "Capture Branded High-Res Renders (.PNG) & 2D Blueprints (.PDF/.PNG)",
+      "Export A3 Drawing Sets (.PDF), AutoCAD DXF, & Presentation Sheets (.PDF)",
+      "Render Drone Orbit & Day-to-Night MP4 Reels (9:16, 16:9, up to 4K)",
       "Export full or floor-wise 3D geometry (.GLB, .GLTF, .OBJ)",
     ],
   },

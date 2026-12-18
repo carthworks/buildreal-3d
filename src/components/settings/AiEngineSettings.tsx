@@ -159,7 +159,7 @@ export function AiEngineSettings() {
           placeholder="qwen2.5vl:7b"
         />
         <ModelField
-          label="Text model (copilot, reviews: later phases)"
+          label="Text model (Studio Agents: Design, Styler, Vastu, BOQ)"
           value={form.ollamaTextModel}
           onChange={(v) => set("ollamaTextModel", v)}
           options={form.provider === "ollama" ? modelOptions.map((m) => m.name) : []}
@@ -215,7 +215,7 @@ export function AiEngineSettings() {
             placeholder="e.g. gpt-4o-mini, or your server's model id"
           />
           <ModelField
-            label="Text model (later phases)"
+            label="Text model (Studio Agents: Design, Styler, Vastu, BOQ)"
             value={form.externalTextModel}
             onChange={(v) => set("externalTextModel", v)}
             options={modelOptions.map((m) => m.name)}

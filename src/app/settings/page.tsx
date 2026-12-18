@@ -11,6 +11,7 @@ import {
   Cpu,
   CheckCircle2,
   FileText,
+  Home,
   ImagePlus,
   Palette,
   RotateCcw,
@@ -156,6 +157,12 @@ export default function SettingsPage() {
       <header className="flex items-center justify-between border-b border-zinc-800 px-6 py-3">
         <div className="flex items-center gap-3">
           <Link href="/">
+            <Button variant="ghost" size="sm">
+              <Home className="h-3.5 w-3.5" />
+              Home
+            </Button>
+          </Link>
+          <Link href="/studio">
             <Button variant="outline" size="sm">
               <ArrowLeft className="h-3.5 w-3.5" />
               Back to 3D Studio

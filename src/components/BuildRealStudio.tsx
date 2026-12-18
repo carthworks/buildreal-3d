@@ -79,6 +79,14 @@ const AnalysisModal = dynamic(
   { ssr: false }
 );
 
+const StudioAgentsModal = dynamic(
+  () =>
+    import("@/components/dashboard/StudioAgentsModal").then(
+      (mod) => mod.StudioAgentsModal
+    ),
+  { ssr: false }
+);
+
 const WelcomeSlideModal = dynamic(
   () =>
     import("@/components/dashboard/WelcomeSlideModal").then(
@@ -112,17 +120,37 @@ export const BuildRealStudio: React.FC = () => {
   const [showProjects, setShowProjects] = useState(false);
   const [showExport, setShowExport] = useState(false);
   const [showAnalysis, setShowAnalysis] = useState(false);
+  const [showAgents, setShowAgents] = useState(false);
   const [showVideo, setShowVideo] = useState(false);
   const [showWelcome, setShowWelcome] = useState(false);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
+    const panel = params.get("panel");
+    const mode = params.get("mode");
     const forceWelcome = params.get("welcome") === "1";
+
+    if (panel === "agents") {
+      setShowAgents(true);
+    } else if (panel === "analysis") {
+      setShowAnalysis(true);
+    }
+
+    if (mode === "scratch") {
+      startFromScratch(true);
+    }
+
+    const hasDeepLink = panel === "agents" || panel === "analysis" || mode === "scratch";
     const seen = localStorage.getItem("buildreal_welcome_seen") === "true";
-    if (forceWelcome || !seen) {
+    if (forceWelcome || (!seen && !hasDeepLink)) {
       setShowWelcome(true);
     }
+
+    if (hasDeepLink) {
+      window.history.replaceState({}, "", window.location.pathname);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const handleCloseWelcome = () => {
@@ -210,6 +238,7 @@ export const BuildRealStudio: React.FC = () => {
         onOpenProjects={() => setShowProjects(true)}
         onOpenExport={() => setShowExport(true)}
         onOpenAnalysis={() => setShowAnalysis(true)}
+        onOpenAgents={() => setShowAgents(true)}
         onOpenVideo={() => setShowVideo(true)}
         onOpenWelcome={() => setShowWelcome(true)}
         onQuickSave={handleQuickSave}
@@ -253,6 +282,12 @@ export const BuildRealStudio: React.FC = () => {
         <AnalysisModal
           open={showAnalysis}
           onClose={() => setShowAnalysis(false)}
+        />
+      )}
+      {showAgents && (
+        <StudioAgentsModal
+          open={showAgents}
+          onClose={() => setShowAgents(false)}
         />
       )}
       {showProjects && (

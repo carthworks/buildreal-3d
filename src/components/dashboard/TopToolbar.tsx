@@ -14,6 +14,7 @@ import {
   FolderOpen,
   Footprints,
   HelpCircle,
+  Home,
   Layers,
   PencilLine,
   PenSquare,
@@ -22,6 +23,7 @@ import {
   Save,
   Scissors,
   Settings,
+  Sparkles,
   Undo2,
 } from "lucide-react";
 import { useBuildingStore } from "@/store/useBuildingStore";
@@ -35,6 +37,7 @@ interface TopToolbarProps {
   onOpenProjects: () => void;
   onOpenExport: () => void;
   onOpenAnalysis?: () => void;
+  onOpenAgents?: () => void;
   onOpenVideo?: () => void;
   onOpenWelcome?: () => void;
   onQuickSave: () => Promise<void>;
@@ -71,6 +74,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
   onOpenExport,
   onOpenVideo,
   onOpenAnalysis,
+  onOpenAgents,
   onOpenWelcome,
   onQuickSave,
 }) => {
@@ -149,6 +153,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
   ];
 
   const helpItems: MenuItem[] = [
+    { label: "Home & updates", icon: Home, onSelect: () => (window.location.href = "/") },
     { label: "How-to guide", icon: BookOpen, onSelect: () => (window.location.href = "/how-to") },
     ...(onOpenWelcome ? [{ label: "Welcome tour", icon: Presentation, onSelect: onOpenWelcome } as MenuItem] : []),
   ];
@@ -157,7 +162,11 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
     <header className="flex h-12 shrink-0 items-center gap-2 border-b border-zinc-800/90 bg-zinc-950/95 px-3 select-none">
       {/* 1 · Brand, project, history */}
       <div className="flex min-w-0 items-center gap-1">
-        <div className="flex shrink-0 items-center gap-2 pr-1" title={`${settings.brandName} ${settings.brandAccentText}`}>
+        <Link
+          href="/"
+          className="flex shrink-0 items-center gap-2 rounded-md pr-1.5 py-0.5 transition-opacity hover:opacity-85"
+          title="BuildReal 3D Home & Latest Updates"
+        >
           {settings.logoDataUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={settings.logoDataUrl} alt={settings.brandName} className="h-7 w-7 rounded-md border border-zinc-700 object-cover" />
@@ -169,7 +178,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
           <span className="hidden whitespace-nowrap text-xs font-bold tracking-tight text-zinc-100 2xl:inline">
             {settings.brandName || "BuildReal"} <span style={{ color: accent }}>{settings.brandAccentText}</span>
           </span>
-        </div>
+        </Link>
 
         <Divider />
 
@@ -246,6 +255,12 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
 
       {/* 3 · Analyse and share */}
       <div className="flex shrink-0 items-center gap-1.5">
+        {onOpenAgents && (
+          <Button variant="outline" size="sm" onClick={onOpenAgents} title="Studio Agents (Design Copilot, Styler, Vastu & BOQ — AI or offline)">
+            <Sparkles className="h-3.5 w-3.5 text-amber-400" />
+            <span className="hidden xl:inline">Agents</span>
+          </Button>
+        )}
         {onOpenAnalysis && (
           <Button variant="outline" size="sm" onClick={onOpenAnalysis} title="Cost estimate (BOQ) and Vastu check">
             <Calculator className="h-3.5 w-3.5 text-amber-400" />

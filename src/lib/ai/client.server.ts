@@ -17,6 +17,15 @@ export interface VisionJsonRequest {
   schemaName: string;
 }
 
+export interface TextJsonRequest {
+  system: string;
+  prompt: string;
+  /** JSON Schema describing the expected output. */
+  jsonSchema: Record<string, unknown>;
+  schemaName: string;
+  temperature?: number;
+}
+
 export interface ProviderAttempt {
   provider: AiProvider;
   model: string;
@@ -66,19 +75,50 @@ export function visionTargets(s: AiSettings): Target[] {
   return ollama ? [ollama] : [];
 }
 
-/**
- * Ask a vision model for JSON, validate it, and retry once with the
- * validation errors before moving to the next provider.
- */
-export async function visionJson<T>(
+export function textTargets(s: AiSettings): Target[] {
+  const ollamaModel = s.ollamaTextModel || s.ollamaVisionModel;
+  const ollama: Target | null =
+    s.ollamaBaseUrl && ollamaModel
+      ? { provider: "ollama", baseUrl: s.ollamaBaseUrl, model: ollamaModel }
+      : null;
+
+  const externalModel = s.externalTextModel || s.externalVisionModel;
+  const external: Target | null =
+    s.externalBaseUrl && externalModel
+      ? {
+          provider: "openai_compatible",
+          baseUrl: s.externalBaseUrl,
+          model: externalModel,
+          apiKey: s.externalApiKey || undefined,
+        }
+      : null;
+
+  if (s.provider === "openai_compatible") {
+    return [external, s.useOllamaAsBackup ? ollama : null].filter(Boolean) as Target[];
+  }
+  return ollama ? [ollama] : [];
+}
+
+type ChainPayload = {
+  system: string;
+  prompt: string;
+  jsonSchema: Record<string, unknown>;
+  schemaName: string;
+  imageBase64?: string;
+  mimeType?: string;
+  temperature?: number;
+};
+
+async function runJsonChain<T>(
+  targets: Target[],
+  noTargetMessage: string,
   settings: AiSettings,
-  req: VisionJsonRequest,
+  req: ChainPayload,
   validate: (raw: unknown) => { ok: true; data: T } | { ok: false; error: string }
 ): Promise<VisionJsonResult<T>> {
-  const targets = visionTargets(settings);
   const attempts: ProviderAttempt[] = [];
   if (targets.length === 0) {
-    throw new AiChainError("No AI provider is configured for vision.", attempts);
+    throw new AiChainError(noTargetMessage, attempts);
   }
 
   const timeoutMs = settings.requestTimeoutSec * 1000;
@@ -123,7 +163,47 @@ export async function visionJson<T>(
   throw new AiChainError("All AI providers failed.", attempts);
 }
 
-async function callOllama(t: Target, req: VisionJsonRequest, timeoutMs: number): Promise<string> {
+/**
+ * Ask a vision model for JSON, validate it, and retry once with the
+ * validation errors before moving to the next provider.
+ */
+export async function visionJson<T>(
+  settings: AiSettings,
+  req: VisionJsonRequest,
+  validate: (raw: unknown) => { ok: true; data: T } | { ok: false; error: string }
+): Promise<VisionJsonResult<T>> {
+  return runJsonChain(
+    visionTargets(settings),
+    "No AI provider is configured for vision.",
+    settings,
+    req,
+    validate
+  );
+}
+
+/**
+ * Ask a text model for structured JSON, validate it, and retry once with the
+ * validation errors before moving to the next provider.
+ */
+export async function textJson<T>(
+  settings: AiSettings,
+  req: TextJsonRequest,
+  validate: (raw: unknown) => { ok: true; data: T } | { ok: false; error: string }
+): Promise<VisionJsonResult<T>> {
+  return runJsonChain(
+    textTargets(settings),
+    "No AI provider is configured for text agents.",
+    settings,
+    req,
+    validate
+  );
+}
+
+async function callOllama(t: Target, req: ChainPayload, timeoutMs: number): Promise<string> {
+  const userMessage = req.imageBase64
+    ? { role: "user", content: req.prompt, images: [req.imageBase64] }
+    : { role: "user", content: req.prompt };
+
   const send = (format: unknown) =>
     fetch(`${t.baseUrl}/api/chat`, {
       method: "POST",
@@ -135,10 +215,10 @@ async function callOllama(t: Target, req: VisionJsonRequest, timeoutMs: number):
         stream: false,
         keep_alive: "10m",
         format,
-        options: { temperature: 0.1, num_ctx: 8192 },
+        options: { temperature: req.temperature ?? 0.1, num_ctx: 8192 },
         messages: [
           { role: "system", content: req.system },
-          { role: "user", content: req.prompt, images: [req.imageBase64] },
+          userMessage,
         ],
       }),
     });
@@ -156,22 +236,23 @@ async function callOllama(t: Target, req: VisionJsonRequest, timeoutMs: number):
   return content;
 }
 
-async function callOpenAiCompatible(t: Target, req: VisionJsonRequest, timeoutMs: number): Promise<string> {
+async function callOpenAiCompatible(t: Target, req: ChainPayload, timeoutMs: number): Promise<string> {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (t.apiKey) headers.Authorization = `Bearer ${t.apiKey}`;
 
+  const userContent = req.imageBase64 && req.mimeType
+    ? [
+        { type: "text", text: req.prompt },
+        { type: "image_url", image_url: { url: `data:${req.mimeType};base64,${req.imageBase64}` } },
+      ]
+    : req.prompt;
+
   const base = {
     model: t.model,
-    temperature: 0.1,
+    temperature: req.temperature ?? 0.1,
     messages: [
       { role: "system", content: req.system },
-      {
-        role: "user",
-        content: [
-          { type: "text", text: req.prompt },
-          { type: "image_url", image_url: { url: `data:${req.mimeType};base64,${req.imageBase64}` } },
-        ],
-      },
+      { role: "user", content: userContent },
     ],
   };
 
@@ -216,6 +297,10 @@ export async function checkStatus(s: AiSettings): Promise<AiStatus> {
     provider: s.provider,
     connected: false,
     visionModel: s.provider === "ollama" ? s.ollamaVisionModel : s.externalVisionModel,
+    textModel:
+      s.provider === "ollama"
+        ? s.ollamaTextModel || s.ollamaVisionModel
+        : s.externalTextModel || s.externalVisionModel,
     models: [],
   };
 

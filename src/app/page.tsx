@@ -1,5 +1,5 @@
-import { BuildRealStudio } from "@/components/BuildRealStudio";
+import { HomeLanding } from "@/components/home/HomeLanding";
 
 export default function HomePage() {
-  return <BuildRealStudio />;
+  return <HomeLanding />;
 }

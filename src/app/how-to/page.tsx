@@ -18,6 +18,7 @@ import {
   FilePlus2,
   Film,
   FolderOpen,
+  Home,
   Keyboard,
   Layers,
   LayoutDashboard,
@@ -28,6 +29,7 @@ import {
   Rocket,
   Search,
   Settings,
+  Sparkles,
   Sun,
   Trees,
   Upload,
@@ -70,10 +72,10 @@ const CHAPTERS: Chapter[] = [
         icon: Rocket,
         summary: "The fastest path from a floor plan to a 3D house, a cost estimate and files to share.",
         steps: [
-          "Bring in a plan: drop a JPG, PDF, SVG or DXF on the Upload tab in the left sidebar, or load one of the Quick-Test plans there. To start from nothing, click Start From Scratch (Blank 2D Plan).",
+          "Bring in a plan: drop a JPG, PDF, SVG or DXF on the Upload tab in the left sidebar, or load one of the Quick-Test plans there. To generate a plan from a text brief (e.g. \"30x40 East-facing 3BHK\"), click Agents in the top toolbar → Design Copilot.",
           "Look at the 3D house. Drag to orbit, right-drag to pan, scroll to zoom. Use the floors menu (All floors) in the top toolbar to see one floor at a time.",
           "Fix anything that's off in the 2D editor (2D Plan in the top toolbar), then click Apply to 3D.",
-          "Click Estimate & Vastu for the cost in rupees and the Vastu check.",
+          "Click Agents to restyle finishes or optimize Vastu & BOQ, or click Estimate & Vastu for the full cost table in rupees and Vastu check.",
           "Click Render for a picture, Export for the drawing set, DXF and PDFs, or Video for a drone reel.",
         ],
         tips: [
@@ -86,9 +88,9 @@ const CHAPTERS: Chapter[] = [
         icon: LayoutDashboard,
         summary: "What each part of the studio screen does.",
         steps: [
-          "Top toolbar, left side: the project menu (click the project name to rename, open projects, save or clear to an empty plot), then save, undo and redo.",
+          "Top toolbar, left side: click the BuildReal brand logo to return to the Home page (/) with latest updates, then the project menu (click the project name to rename, open projects, save or clear to an empty plot), save, undo and redo.",
           "Top toolbar, centre: the floors menu (one floor, All floors or Exploded) and the view tools: 2D Plan, Walk, Cut (section cut) and Persp/Ortho. On narrow screens the tools show icons only; hover for the name.",
-          "Top toolbar, right side: Estimate & Vastu, then Export, Video and Render, then Help (?) for this guide and the welcome tour, and Settings (gear).",
+          "Top toolbar, right side: Agents (Studio Agents), Estimate & Vastu, then Export, Video and Render, then Help (?) for Home, this guide and the welcome tour, and Settings (gear).",
           "Left sidebar tabs: Upload (import plans and samples), Structure (wall height, wall thickness, slab, roof, railings, stairs), Floors (add and stack floors), Rooms and Furniture (auto-furnish or place items), Materials (facade and colours), Landscape (plot margin and site details) and Vehicles.",
           "Centre: the 3D view. Click any wall, door, window, room, piece of furniture, staircase or car to select it.",
           "Right panel: the Object Inspector for whatever is selected, then Lighting & Atmosphere (Day, Evening, Dusk, Night, sun position, lights) and Section Cut & Quality.",
@@ -115,16 +117,16 @@ const CHAPTERS: Chapter[] = [
         title: "Setting up the AI engine (optional)",
         icon: Cpu,
         summary:
-          "AI reads room names, printed sizes and the north arrow when you import a plan. Use a model on this computer through Ollama, or any OpenAI-compatible service.",
+          "AI uses a vision model to read room names, printed sizes and north arrows when importing plans, and a text model to power Studio Agents (Design Copilot, Styler, Vastu & BOQ).",
         steps: [
-          "Local: install Ollama, run ollama pull qwen2.5vl:7b, then open Settings → AI engine, choose Local Ollama (http://127.0.0.1:11434) and pick the vision model.",
-          "External: choose External API and enter the base URL (for example https://api.openai.com/v1, or http://HOST:11434/v1 for Ollama on another computer), the API key and the model name. You can keep local Ollama as a backup.",
+          "Local: install Ollama, run ollama pull qwen2.5vl:7b (vision) and ollama pull qwen2.5:14b (text), then open Settings → AI engine, choose Local Ollama (http://127.0.0.1:11434) and pick both models.",
+          "External: choose External API and enter the base URL (for example https://api.openai.com/v1, or http://HOST:11434/v1 for Ollama on another computer), the API key and your vision/text model names. You can keep local Ollama as a backup.",
           "Click Save AI settings, then Test saved connection.",
         ],
         tips: [
           "On a laptop without a graphics card, raise the timeout: a vision model can take 1–3 minutes per plan.",
         ],
-        note: "The API key is kept on this computer only and never shown in the browser again. Everything in BuildReal works without AI; it only improves plan import.",
+        note: "The API key is kept on this computer only and never shown in the browser again. Both plan import and Studio Agents also work 100% offline in deterministic mode when AI is disabled or unreachable.",
       },
       {
         id: "projects",
@@ -163,6 +165,23 @@ const CHAPTERS: Chapter[] = [
           "On an empty floor, the 40' × 30' shell card gives you a rectangle to start from.",
           "Press ? in the editor for every shortcut. The full list is also in the Keyboard shortcuts section below.",
         ],
+      },
+      {
+        id: "studio-agents",
+        title: "Using Studio Agents (AI & Offline)",
+        icon: Sparkles,
+        summary:
+          "Generate houses from text briefs, apply curated facade & room themes, audit Vastu/daylight, and review ₹ BOQ savings — with AI or 100% offline.",
+        steps: [
+          "Click Agents in the top toolbar (or launch from the Home page) to open Studio Agents.",
+          "Use the Use AI toggle in the header anytime: when AI is connected it routes through your Ollama or OpenAI-compatible text model; when off or unreachable it runs the deterministic offline engine automatically.",
+          "Design Copilot: type a brief like \"Create a 30x40 East-facing 3BHK with car parking and utility\" or an edit like \"Switch exterior to brick with pitched tile roof and sunset lighting\".",
+          "Styler: click one of the 5 instant theme chips (Warm Modern Indian, Minimalist Contemporary, Japandi Calm, Chettinad Heritage, Coastal Mediterranean) or describe a style.",
+          "Vastu & Audit: inspect your Vastu score, avoid-zone fixes, windowless habitable room alerts, and optional North-angle optimization.",
+          "BOQ Advisor: view ₹ total, ₹/sq ft, cement/steel/brick totals, and one-click value-engineering savings (such as swapping marble/wood floors to ceramic tile).",
+          "Review the Proposed 3D Changes list on any response and click Apply to 3D Studio. Every applied change can be undone with Ctrl+Z.",
+        ],
+        note: "AI responses are validated against strict schemas and never alter your model until you click Apply to 3D Studio.",
       },
       {
         id: "import-plan",
@@ -385,7 +404,11 @@ const EDITOR_SHORTCUTS = [
 const FAQS = [
   {
     q: "Do I need AI or the internet to use BuildReal?",
-    a: "No. Drawing, 3D, estimates, Vastu and every export work offline. AI only improves plan import (reading labels, sizes and scale); with AI off or unreachable, the built-in reader is used.",
+    a: "No. Drawing, 3D, estimates, Vastu, Studio Agents and every export work offline. AI enhances plan import (reading labels, sizes and scale) and free-form Studio Agent prompts; with AI off or unreachable, the built-in deterministic engines run instead.",
+  },
+  {
+    q: "Do Studio Agents work without Ollama or an API key?",
+    a: "Yes. Studio Agents include a deterministic offline engine with a plot/BHK floor synthesizer, 5 one-click architectural themes, Vastu & windowless-room auditing, and exact ₹ BOQ flooring savings simulation.",
   },
   {
     q: "The imported plan is the wrong size.",
@@ -520,6 +543,12 @@ export default function HowToPage() {
       <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 bg-zinc-950/95 px-6 py-3 backdrop-blur-md">
         <div className="flex items-center gap-3">
           <Link href="/">
+            <Button variant="ghost" size="sm">
+              <Home className="h-3.5 w-3.5" />
+              Home
+            </Button>
+          </Link>
+          <Link href="/studio">
             <Button variant="outline" size="sm">
               <ArrowLeft className="h-3.5 w-3.5" />
               Back to 3D Studio
@@ -544,7 +573,7 @@ export default function HowToPage() {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <Link href="/?welcome=1">
+          <Link href="/studio?welcome=1">
             <Button variant="outline" size="sm">
               <Presentation className="h-3.5 w-3.5" />
               Welcome Slides
@@ -764,13 +793,13 @@ export default function HowToPage() {
               {settings.designerName || "Principal Architect"}
             </div>
             <div className="flex items-center gap-2">
-              <Link href="/?welcome=1">
+              <Link href="/studio?welcome=1">
                 <Button variant="outline" size="sm">
                   <Presentation className="h-3.5 w-3.5" />
                   Replay Welcome Slides
                 </Button>
               </Link>
-              <Link href="/">
+              <Link href="/studio">
                 <Button size="sm">
                   <Sun className="h-3.5 w-3.5" />
                   Open 3D Studio

@@ -23,8 +23,10 @@ It runs locally on the desktop. AI features use a local model through Ollama, or
 ## What's new
 **December 2026**
 
+- **Home page & latest updates (`/`):** Dedicated landing hub with release highlights, live AI/offline engine status, and direct launches into `/studio`, Studio Agents (`/studio?panel=agents`), 2D Scratch Editor (`/studio?mode=scratch`), `/how-to`, and `/settings`.
+- **Studio Agents (AI + Offline Deterministic):** Four built-in architectural specialists (**Design Copilot**, **Interior & Facade Styler** with 5 instant themes, **Vastu & Audit**, and **BOQ Advisor**) powered by local Ollama or any OpenAI-compatible text model, with complete non-AI deterministic fallbacks and `Ctrl+Z` undo.
 - **Video & Reels:** export drone-orbit and day-to-night MP4s for Instagram Reels, YouTube Shorts, WhatsApp Status or client meetings, with your title, brand label and contact end card. See [Video](#video).
-- **A simpler top toolbar:** about 20 buttons are now four groups: project (rename, open, save, clear), view (a floors menu plus 2D Plan, Walk, Cut, Persp), share (Export, Video, Render) and help/settings. `Ctrl+S` saves.
+- **A simpler top toolbar:** about 20 buttons are now four groups: project (brand logo → Home, rename, open, save, clear), view (a floors menu plus 2D Plan, Walk, Cut, Persp), share (Agents, Estimate & Vastu, Export, Video, Render) and help/settings. `Ctrl+S` saves.
 - **A new in-app guide:** five chapters in project order, with search, a contents panel and a full shortcut list.
 - **App icon:** favicon and home-screen icon in the BuildReal colours.
 
@@ -33,6 +35,12 @@ It runs locally on the desktop. AI features use a local model through Ollama, or
 ## Features
 
 ![The 3D studio with the new top toolbar](./docs/images/studio-overview.jpg)
+
+### Studio Agents (AI or 100% Offline)
+- **Design Copilot:** generate 1BHK–4BHK ground floor layouts from text briefs (`"Create a 30x40 East-facing 3BHK with car parking and utility"`) or edit materials, roofs, lighting, floors, and upper levels in natural language.
+- **Interior & Facade Styler:** apply cohesive palettes across exterior walls, accent cladding, roof styles, room flooring, and lighting—including 5 instant deterministic themes (*Warm Modern Indian*, *Minimalist Contemporary*, *Japandi Calm*, *Chettinad Heritage*, *Coastal Mediterranean*).
+- **Vastu & Architecture Audit:** surfaces Vastu score, avoid-zone fixes, windowless habitable room alerts, and North-angle optimization.
+- **BOQ Advisor:** summarizes ₹ total, ₹/sq ft, key material quantities, and simulates exact flooring cost savings.
 
 ### Plans in
 - **Import** `.jpg`, `.png`, `.webp`, `.pdf` (page 1, rendered with pdf.js), `.svg` and `.dxf`, or load the built-in sample plans.
@@ -61,19 +69,19 @@ It runs locally on the desktop. AI features use a local model through Ollama, or
 ### Prerequisites
 - Node.js 22.13+ recommended (pdf.js asks for it; Node 20 works with an install warning) and npm.
 - For video export: the desktop app, Chrome or Edge (they include an H.264 video encoder).
-- Optional, for AI plan reading: [Ollama](https://ollama.com) with a vision model, for example `ollama pull qwen2.5vl:7b`.
+- Optional, for AI plan reading & Studio Agents: [Ollama](https://ollama.com) with a vision model (`ollama pull qwen2.5vl:7b`) and text model (`ollama pull qwen2.5:14b`).
 
 ### Install and run
 ```bash
 npm install          # also copies the pdf.js worker into public/
 npm run dev
 ```
-Open http://127.0.0.1:3000. The dev and production servers listen on 127.0.0.1 only, so other machines on the network can't reach the app.
+Open http://127.0.0.1:3000 for the **Home** page (latest updates & quick launches) or http://127.0.0.1:3000/studio for the **3D Studio** directly. The dev and production servers listen on 127.0.0.1 only, so other machines on the network can't reach the app.
 
 ### Your first house
-1. Load a sample from the **Upload** tab, or drop in your own JPG, PDF, SVG or DXF.
+1. Click **Open 3D Studio** from Home (`/`), load a sample from the **Upload** tab, drop in your own JPG, PDF, SVG or DXF, or generate a layout from text in **Agents → Design Copilot**.
 2. Fix anything in the **2D Plan** editor and click **Apply to 3D**.
-3. Open **Estimate & Vastu** for the cost and Vastu check.
+3. Open **Agents** to style themes/audit or **Estimate & Vastu** for the full BOQ and Vastu check.
 4. Use **Render**, **Export** (drawing set, DXF, PDFs, 3D models) or **Video**.
 
 Set your logo and contact details in **Settings** first so they appear on every output.
@@ -85,10 +93,10 @@ Set your logo and contact details in **Settings** first so they appear on every 
 
 | Group | What's in it |
 | --- | --- |
-| Project (left) | Click the project name to rename, open projects, save or clear to an empty plot; then save, undo and redo icons |
+| Project (left) | Click the brand logo to return Home (`/`), click the project name to rename, open projects, save or clear to an empty plot; then save, undo and redo icons |
 | View (centre) | The floors menu (one floor, All floors, Exploded) and the view tools: 2D Plan, Walk, Cut, Persp/Ortho |
-| Share (right) | Estimate & Vastu, then Export, Video and Render |
-| Help and settings | Help (?) opens this guide or the welcome tour; the gear opens Settings |
+| Share (right) | Agents, Estimate & Vastu, then Export, Video and Render |
+| Help and settings | Help (?) opens Home, this guide or the welcome tour; the gear opens Settings |
 
 The floors menu keeps the bar the same width however many floors a project has:
 
@@ -110,9 +118,9 @@ The full user guide is built into the app at **Help (?) → How-to guide** (`/ho
 
 ## AI engine setup
 Open **Settings → AI engine**:
-- **Local Ollama:** URL `http://127.0.0.1:11434` (this computer only) and a vision model such as `qwen2.5vl:7b`.
-- **External API:** any OpenAI-compatible endpoint (a cloud provider, a client's on-prem server, LM Studio, vLLM, or Ollama on another machine via `http://HOST:11434/v1`), its API key and model name. Optionally fall back to local Ollama when it fails.
-- Click **Test saved connection**. The API key is stored only on the server (see [Where data is stored](#where-data-is-stored)) and is never sent back to the browser.
+- **Local Ollama:** URL `http://127.0.0.1:11434` (this computer only), a vision model for plan reading (`qwen2.5vl:7b`), and a text model for Studio Agents (`qwen2.5:14b`).
+- **External API:** any OpenAI-compatible endpoint (a cloud provider, a client's on-prem server, LM Studio, vLLM, or Ollama on another machine via `http://HOST:11434/v1`), its API key and vision/text model names. Optionally fall back to local Ollama when it fails.
+- Click **Test saved connection**. The API key is stored only on the server (see [Where data is stored](#where-data-is-stored)) and is never sent back to the browser. Both plan import and Studio Agents fall back cleanly to deterministic non-AI engines whenever AI is off or unreachable.
 
 On a laptop without a graphics card, raise the timeout: a vision model can take 1–3 minutes per plan. Check each model's licence before commercial use.
 
@@ -179,6 +187,7 @@ The day-to-night shot blends the sky, sun and lights smoothly over the clip:
 | `npm run typecheck` | TypeScript check |
 | `npm run lint` | ESLint |
 | `npm run test:fusion` | AI-plan fusion and scale tests on the sample plans |
+| `npm run test:agents` | Studio Agents schema, deterministic floor synthesis, offline agents and routing tests |
 | `npm run test:editor` | 2D editor geometry, snapping and render tests |
 | `npm run test:estimate` | Cost estimate and Vastu tests |
 | `npm run test:video` | Video timeline, sizes, camera framing and day-to-night lighting tests |
@@ -195,26 +204,31 @@ Everything stays on the computer running the app.
 
 ## Project structure
 ```text
+├── AGENTS.md                  # Workspace architectural rules & verification index
 ├── docs/images/               # README screenshots
+├── public/images/             # Home page showcase assets
 ├── public/sample-plans/       # Built-in SVG sample plans
 ├── scripts/                   # copy-pdf-worker.mjs (postinstall)
-├── tests/                     # fusion, editor, estimate, DXF and video tests (run with tsx)
+├── tests/                     # fusion, agents, editor, estimate, DXF and video tests (run with tsx)
 └── src/
     ├── app/
-    │   ├── api/ai/            # parse-plan, settings, status (AI engine)
+    │   ├── api/ai/            # agent, parse-plan, settings, status (AI engine)
     │   ├── api/projects/      # project persistence (.data/projects)
     │   ├── api/settings/      # brand and studio settings (.data/settings.json)
     │   ├── how-to/            # in-app user guide
     │   ├── settings/          # brand, designer, page and AI engine settings
+    │   ├── studio/            # interactive 3D studio workspace route
+    │   ├── page.tsx           # branded Home page & latest updates
     │   └── favicon.ico, icon.svg, apple-icon.png
     ├── components/
     │   ├── analysis/          # Estimate & Vastu window
-    │   ├── dashboard/         # toolbars, sidebars, export, video and import panels
+    │   ├── dashboard/         # toolbars, sidebars, StudioAgentsModal, export, video and import panels
     │   ├── editor/            # 2D plan editor; plan/ = geometry, snapping, renderer, undo
+    │   ├── home/              # HomeLanding component
     │   ├── settings/          # AI engine card
     │   └── three/             # 3D viewport, walls, openings, furniture, lighting, camera
     ├── lib/
-    │   ├── ai/                # providers, plan semantics, fusion, dimension parsing
+    │   ├── ai/                # providers, agentContract, agentFallback, applyAgentActions, planSemantics, fusePlan, dimensions
     │   ├── analysis/          # take-off, estimate (BOQ), Vastu, PDF report
     │   ├── drawings/          # elevations, schedule, DXF, drawing set, PDF writer
     │   ├── video/             # shot camera paths, day-to-night lighting, title/end cards, MP4 renderer

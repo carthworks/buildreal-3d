@@ -66,6 +66,8 @@ export interface AiStatus {
   connected: boolean;
   /** Model the vision features will use, if known. */
   visionModel: string;
+  /** Model the text/agent features will use, if known. */
+  textModel?: string;
   models: { name: string; parameterSize?: string }[];
   error?: string;
   /** Backup (local Ollama) reachability when provider is external. */
