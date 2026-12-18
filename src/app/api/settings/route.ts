@@ -27,6 +27,14 @@ const brandSettingsSchema = z
     designerWebsite: z.string().max(200).optional(),
     designerAddress: z.string().max(300).optional(),
     footerNote: z.string().max(300).optional(),
+    agentsDefaultMode: z.enum(["auto", "offline"]).optional(),
+    agentsDefaultTab: z.enum(["design", "styler", "vastu", "boq"]).optional(),
+    agentsDefaultThemeId: z.string().max(64).optional(),
+    agentsAutoApplyEdits: z.boolean().optional(),
+    agentsShowToolbarButton: z.boolean().optional(),
+    showHomeUpdatesSection: z.boolean().optional(),
+    showWelcomeOnFirstVisit: z.boolean().optional(),
+    enableSmoothScroll: z.boolean().optional(),
   })
   .passthrough();
 

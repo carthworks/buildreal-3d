@@ -168,6 +168,12 @@ export const WallMesh: React.FC<WallMeshProps> = ({
     [length]
   );
 
+  const concreteTex = useMemo(
+    () =>
+      getArchitecturalTexture("concrete", Math.max(1, Math.round(length / 2)), 1),
+    [length]
+  );
+
   if (length < 0.05) return null;
 
   return (
@@ -200,28 +206,45 @@ export const WallMesh: React.FC<WallMeshProps> = ({
         </mesh>
       ))}
 
-      {/* Architectural Stone Plinth Base + Upper Stringcourse Molding on External Walls */}
+      {/* Subtle Concrete Mortar Coping Cap on Internal Partition Walls (Crisp Cutaway Detail) */}
+      {!wall.isExternal && (
+        <mesh position={[0, wall.height - 0.018, 0]} receiveShadow>
+          <boxGeometry args={[length + 0.01, 0.036, wall.thickness + 0.012]} />
+          <meshStandardMaterial
+            color="#d2cdc4"
+            map={concreteTex.map}
+            roughnessMap={concreteTex.roughnessMap}
+            roughness={0.86}
+            clippingPlanes={clippingPlanes}
+          />
+        </mesh>
+      )}
+
+      {/* Architectural Concrete/Stone Plinth Base + Upper Concrete Tie-Beam Coping on External Walls */}
       {wall.isExternal && (
         <>
-          <mesh position={[0, 0.11, 0]} receiveShadow>
-            <boxGeometry args={[length + 0.03, 0.22, wall.thickness + 0.032]} />
+          <mesh position={[0, 0.13, 0]} receiveShadow>
+            <boxGeometry args={[length + 0.04, 0.26, wall.thickness + 0.042]} />
             <meshStandardMaterial
               color={exterior.accentColor}
               map={stoneTex.map}
               bumpMap={stoneTex.bumpMap}
-              bumpScale={0.04}
+              bumpScale={0.045}
               roughnessMap={stoneTex.roughnessMap}
-              roughness={0.86}
+              roughness={0.88}
               clippingPlanes={clippingPlanes}
             />
           </mesh>
-          {/* Upper floor slab stringcourse molding band */}
-          <mesh position={[0, wall.height - 0.045, 0]} castShadow receiveShadow>
-            <boxGeometry args={[length + 0.03, 0.09, wall.thickness + 0.04]} />
+          {/* Upper RCC Concrete Tie-Beam / Coping Band */}
+          <mesh position={[0, wall.height - 0.055, 0]} castShadow receiveShadow>
+            <boxGeometry args={[length + 0.04, 0.11, wall.thickness + 0.048]} />
             <meshStandardMaterial
-              color={exterior.trimColor}
-              roughness={0.55}
-              metalness={0.18}
+              color="#cfc9be"
+              map={concreteTex.map}
+              bumpMap={concreteTex.bumpMap}
+              bumpScale={0.025}
+              roughnessMap={concreteTex.roughnessMap}
+              roughness={0.82}
               clippingPlanes={clippingPlanes}
             />
           </mesh>

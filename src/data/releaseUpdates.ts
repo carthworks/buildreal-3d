@@ -1,0 +1,97 @@
+export const APP_VERSION = "2.4.0";
+export const RELEASE_DATE = "December 2026";
+
+export interface ReleaseUpdate {
+  id: string;
+  version: string;
+  date: string;
+  badge: string;
+  title: string;
+  summary: string;
+  highlights: string[];
+  ctaLabel: string;
+  ctaHref: string;
+}
+
+export const RELEASE_UPDATES: ReleaseUpdate[] = [
+  {
+    id: "studio-agents",
+    version: "2.4.0",
+    date: "December 2026",
+    badge: "New · Studio Agents",
+    title: "Studio Agents (AI + 100% Offline Deterministic)",
+    summary:
+      "Four built-in architectural specialists — Design Copilot, Interior & Facade Styler, Vastu & Audit, and BOQ Advisor — that work seamlessly with local Ollama / OpenAI-compatible models or completely offline.",
+    highlights: [
+      "Prompt-to-House generator turns plot briefs (e.g. 30x40 East-facing 3BHK) into furnished 3D rooms",
+      "5 curated Styler themes with one-click facade, flooring, lighting, and furnishing updates",
+      "Deterministic daylight audit flags windowless habitable rooms and simulates ₹ BOQ flooring savings",
+      "Every proposed 3D edit is previewed first and fully undoable with Ctrl+Z",
+    ],
+    ctaLabel: "Launch Studio Agents",
+    ctaHref: "/studio?panel=agents",
+  },
+  {
+    id: "home-hub",
+    version: "2.4.0",
+    date: "December 2026",
+    badge: "Navigation",
+    title: "Branded Home Page (/) & Smooth Scroll Experience",
+    summary:
+      "A fast, non-WebGL landing hub at / showcases latest releases, live AI/offline engine status, and deep links into the 3D Studio (/studio), Studio Agents, 2D Scratch Editor, and How-To Guide.",
+    highlights: [
+      "Dedicated Home hub at / keeps Three.js/WebGL code-split inside /studio",
+      "Smooth anchor scrolling and clickable brand lockup in the studio top toolbar",
+      "Configurable in Settings → Updates & What's New and Page & Display",
+    ],
+    ctaLabel: "View Home Page",
+    ctaHref: "/",
+  },
+  {
+    id: "video-reels",
+    version: "2.3.0",
+    date: "December 2026",
+    badge: "Video & Reels",
+    title: "Video & Reels Exporter (H.264 MP4 up to 4K)",
+    summary:
+      "Export drone-orbit and day-to-night MP4 clips for Instagram Reels, YouTube Shorts, WhatsApp Status, and client walkthroughs directly in the browser via WebCodecs.",
+    highlights: [
+      "Supports 9:16, 16:9, 1:1, and 4:5 aspect ratios at Draft, 1080p, or 4K",
+      "Automated off-screen rendering with title overlay, brand badge, and contact end card",
+    ],
+    ctaLabel: "Open 3D Studio",
+    ctaHref: "/studio",
+  },
+  {
+    id: "boq-vastu",
+    version: "2.2.0",
+    date: "December 2026",
+    badge: "Analysis",
+    title: "BOQ Cost Estimate (₹) & 3×3 Vastu Shastra Check",
+    summary:
+      "Real-time quantity takeoff from your walls, openings, and finishes paired with editable Chennai 2026 rate cards and compass-zone Vastu scoring.",
+    highlights: [
+      "Measures brickwork net of openings, plaster, flooring by finish, slabs, doors, and windows",
+      "Outputs cement bags, TMT steel kg, sand, aggregate, bricks, CSV, and branded PDF reports",
+      "Evaluates all 8 compass directions + Brahmasthan using your site's North orientation",
+    ],
+    ctaLabel: "Open Estimate & Vastu",
+    ctaHref: "/studio?panel=analysis",
+  },
+  {
+    id: "ai-isolation",
+    version: "2.1.0",
+    date: "December 2026",
+    badge: "Privacy & AI",
+    title: "Dual Vision + Text AI & Server-Only Key Isolation",
+    summary:
+      "Run local Ollama vision/text models or connect any OpenAI-compatible API with automatic Ollama backup and strict server-side secret storage.",
+    highlights: [
+      "Vision model reads room labels, printed dimensions, openings, and north arrows on plan import",
+      "Text model powers Studio Agents with Zod-validated JSON schemas and repair retries",
+      "API keys stay in .data/ai-settings.json (mode 0600) and are never sent to the browser",
+    ],
+    ctaLabel: "Configure AI Engine",
+    ctaHref: "/settings#ai-engine",
+  },
+];

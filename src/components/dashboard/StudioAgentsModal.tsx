@@ -14,6 +14,7 @@ import {
   RefreshCw,
   Send,
   Sparkles,
+  Star,
   Trash2,
   Wand2,
   X,
@@ -37,6 +38,7 @@ import { inr, inrShort } from "@/lib/analysis/estimate";
 import { cn } from "@/lib/utils";
 import { useBuildingStore } from "@/store/useBuildingStore";
 import { useEstimateRatesStore } from "@/store/useEstimateRatesStore";
+import { useSettingsStore } from "@/store/useSettingsStore";
 
 interface AgentMeta {
   id: AgentId;
@@ -117,33 +119,44 @@ export const StudioAgentsModal: React.FC<{
   onClose: () => void;
 }> = ({ open, onClose }) => {
   const project = useBuildingStore((s) => s.project);
+  const settings = useSettingsStore((s) => s.settings);
+  const hydrateSettings = useSettingsStore((s) => s.hydrateSettings);
   const { rates, hydrated, hydrate } = useEstimateRatesStore();
   const { status, checking, refresh } = useAiStatus();
   const pushToast = useToastStore((s) => s.push);
 
-  const [activeAgent, setActiveAgent] = useState<AgentId>("design");
+  const [activeAgent, setActiveAgent] = useState<AgentId>(settings.agentsDefaultTab);
   const [useAi, setUseAi] = useState(false);
   const [userToggledAi, setUserToggledAi] = useState(false);
   const [input, setInput] = useState("");
   const [running, setRunning] = useState(false);
   const [entries, setEntries] = useState<AgentChatEntry[]>([]);
   const feedEndRef = useRef<HTMLDivElement | null>(null);
+  const prevOpenRef = useRef(false);
 
   useEffect(() => {
     if (open && !hydrated) hydrate();
-  }, [open, hydrated, hydrate]);
-
-  useEffect(() => {
-    if (open) void refresh();
-  }, [open, refresh]);
+    if (open) {
+      void hydrateSettings();
+      void refresh();
+    }
+    if (open && !prevOpenRef.current) {
+      setActiveAgent(settings.agentsDefaultTab);
+      setUserToggledAi(false);
+    }
+    prevOpenRef.current = open;
+  }, [open, hydrated, hydrate, hydrateSettings, refresh, settings.agentsDefaultTab]);
 
   const aiConnected = Boolean(status?.enabled && status?.connected);
 
   useEffect(() => {
-    if (!userToggledAi && status) {
+    if (userToggledAi) return;
+    if (settings.agentsDefaultMode === "offline") {
+      setUseAi(false);
+    } else if (status) {
       setUseAi(Boolean(status.enabled && status.connected));
     }
-  }, [status, userToggledAi]);
+  }, [status, userToggledAi, settings.agentsDefaultMode]);
 
   const digest = useMemo(
     () => (open ? buildProjectDigest(project, rates) : null),
@@ -170,19 +183,40 @@ export const StudioAgentsModal: React.FC<{
 
     const id = `agent_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 
-    if (!useAi || forceDeterministic) {
-      const response = runDeterministicAgent(activeAgent, promptText, project, rates);
+    const recordResult = (
+      mode: "ai" | "deterministic",
+      response: AgentResponse,
+      extra?: { modelLabel?: string; fallbackNote?: string }
+    ) => {
+      let applied = false;
+      if (settings.agentsAutoApplyEdits && response.actions.length > 0) {
+        const resApply = applyAgentActions(response.actions);
+        if (resApply.applied.length > 0) {
+          applied = true;
+          pushToast(
+            "success",
+            `Auto-applied ${resApply.applied.length} change(s) — press Ctrl+Z to undo`
+          );
+        }
+      }
       setEntries((prev) => [
         ...prev,
         {
           id,
           agent: activeAgent,
           prompt: promptText,
-          mode: "deterministic",
+          mode,
+          modelLabel: extra?.modelLabel,
+          fallbackNote: extra?.fallbackNote,
           response,
-          applied: false,
+          applied,
         },
       ]);
+    };
+
+    if (!useAi || forceDeterministic) {
+      const response = runDeterministicAgent(activeAgent, promptText, project, rates);
+      recordResult("deterministic", response);
       return;
     }
 
@@ -208,53 +242,26 @@ export const StudioAgentsModal: React.FC<{
 
       if (res.ok && data.ok && data.response) {
         const aiResponse = data.response;
-        setEntries((prev) => [
-          ...prev,
-          {
-            id,
-            agent: activeAgent,
-            prompt: promptText,
-            mode: "ai",
-            modelLabel: data.model
-              ? `${data.provider === "ollama" ? "Ollama" : "API"} · ${data.model}`
-              : "AI",
-            response: aiResponse,
-            applied: false,
-          },
-        ]);
+        recordResult("ai", aiResponse, {
+          modelLabel: data.model
+            ? `${data.provider === "ollama" ? "Ollama" : "API"} · ${data.model}`
+            : "AI",
+        });
       } else {
         const fallback = runDeterministicAgent(activeAgent, promptText, project, rates);
-        setEntries((prev) => [
-          ...prev,
-          {
-            id,
-            agent: activeAgent,
-            prompt: promptText,
-            mode: "deterministic",
-            fallbackNote:
-              data.error ||
-              (data.reason === "disabled"
-                ? "AI engine disabled in settings — ran offline engine."
-                : "AI engine unreachable — ran offline deterministic engine."),
-            response: fallback,
-            applied: false,
-          },
-        ]);
+        recordResult("deterministic", fallback, {
+          fallbackNote:
+            data.error ||
+            (data.reason === "disabled"
+              ? "AI engine disabled in settings — ran offline engine."
+              : "AI engine unreachable — ran offline deterministic engine."),
+        });
       }
     } catch {
       const fallback = runDeterministicAgent(activeAgent, promptText, project, rates);
-      setEntries((prev) => [
-        ...prev,
-        {
-          id,
-          agent: activeAgent,
-          prompt: promptText,
-          mode: "deterministic",
-          fallbackNote: "Network/server error — ran offline deterministic engine.",
-          response: fallback,
-          applied: false,
-        },
-      ]);
+      recordResult("deterministic", fallback, {
+        fallbackNote: "Network/server error — ran offline deterministic engine.",
+      });
     } finally {
       setRunning(false);
     }
@@ -424,21 +431,30 @@ export const StudioAgentsModal: React.FC<{
                   Instant Deterministic Themes (No AI Required)
                 </div>
                 <div className="flex flex-wrap gap-1.5">
-                  {STYLE_THEMES.map((theme) => (
-                    <button
-                      key={theme.id}
-                      type="button"
-                      disabled={running}
-                      onClick={() => void runPrompt(`Apply ${theme.name}`, true)}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700/80 bg-zinc-900 px-2.5 py-1 text-[11px] font-medium text-zinc-200 hover:border-amber-500/60 hover:text-white cursor-pointer"
-                    >
-                      <span
-                        className="h-2.5 w-2.5 rounded-full border border-white/20"
-                        style={{ backgroundColor: theme.exterior.wallColor }}
-                      />
-                      {theme.name}
-                    </button>
-                  ))}
+                  {STYLE_THEMES.map((theme) => {
+                    const isDefault = theme.id === settings.agentsDefaultThemeId;
+                    return (
+                      <button
+                        key={theme.id}
+                        type="button"
+                        disabled={running}
+                        onClick={() => void runPrompt(`Apply ${theme.name}`, true)}
+                        className={cn(
+                          "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-medium hover:border-amber-500/60 hover:text-white cursor-pointer",
+                          isDefault
+                            ? "border-amber-500/60 bg-amber-500/10 text-amber-100"
+                            : "border-zinc-700/80 bg-zinc-900 text-zinc-200"
+                        )}
+                      >
+                        <span
+                          className="h-2.5 w-2.5 rounded-full border border-white/20"
+                          style={{ backgroundColor: theme.exterior.wallColor }}
+                        />
+                        {theme.name}
+                        {isDefault && <Star className="h-2.5 w-2.5 fill-amber-400 text-amber-400" />}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             )}

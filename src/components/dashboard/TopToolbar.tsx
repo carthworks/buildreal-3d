@@ -255,7 +255,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
 
       {/* 3 · Analyse and share */}
       <div className="flex shrink-0 items-center gap-1.5">
-        {onOpenAgents && (
+        {onOpenAgents && settings.agentsShowToolbarButton !== false && (
           <Button variant="outline" size="sm" onClick={onOpenAgents} title="Studio Agents (Design Copilot, Styler, Vastu & BOQ — AI or offline)">
             <Sparkles className="h-3.5 w-3.5 text-amber-400" />
             <span className="hidden xl:inline">Agents</span>

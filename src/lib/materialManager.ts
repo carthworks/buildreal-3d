@@ -65,6 +65,7 @@ export function getArchitecturalTexture(
     | "carpet"
     | "roof_tiles"
     | "grass"
+    | "natural_ground"
     | "asphalt",
   repeatX = 2,
   repeatY = 2
@@ -129,19 +130,19 @@ export function getArchitecturalTexture(
     roughness = kind === "plaster" ? 0.9 : 0.72;
     bumpScale = kind === "plaster" ? 0.028 : 0.008;
   } else if (kind === "brick") {
-    // Realistic running-bond brick courses with rough recessed mortar
-    ctx.fillStyle = "#cfc8bc";
+    // Realistic running-bond terracotta brick courses with crisp pale recessed mortar
+    ctx.fillStyle = "#dbd5c9";
     ctx.fillRect(0, 0, size, size);
-    bctx.fillStyle = "#222222";
+    bctx.fillStyle = "#1c1c1c";
     bctx.fillRect(0, 0, size, size);
-    rctx.fillStyle = "#f2f2f2"; // matte rough mortar
+    rctx.fillStyle = "#f4f4f4"; // matte rough mortar
     rctx.fillRect(0, 0, size, size);
 
-    const rows = 12;
-    const cols = 5;
+    const rows = 14;
+    const cols = 6;
     const rh = size / rows;
     const cw = size / cols;
-    const mortar = 5;
+    const mortar = 4.5;
 
     for (let r = 0; r < rows; r++) {
       const offset = (r % 2) * (cw / 2);
@@ -150,27 +151,32 @@ export function getArchitecturalTexture(
         const by = r * rh + mortar / 2;
         const bw = cw - mortar;
         const bh = rh - mortar;
-        const shade = Math.floor(204 + (rand() - 0.5) * 48);
-        ctx.fillStyle = `rgb(${shade},${Math.floor(shade * 0.85)},${Math.floor(shade * 0.79)})`;
+        const shade = Math.floor(214 + (rand() - 0.5) * 46);
+        const warmShift = Math.floor((rand() - 0.45) * 18);
+        ctx.fillStyle = `rgb(${Math.min(255, shade + warmShift)},${Math.floor(shade * 0.78)},${Math.floor(shade * 0.68)})`;
         ctx.fillRect(bx, by, bw, bh);
 
-        // Kiln surface speckles on each brick
-        for (let s = 0; s < 16; s++) {
-          ctx.fillStyle = rand() > 0.5 ? "rgba(55,35,28,0.16)" : "rgba(255,245,235,0.12)";
-          ctx.fillRect(bx + rand() * bw, by + rand() * bh, 3, 2);
+        // Kiln surface speckles & subtle clay streaks on each brick
+        for (let s = 0; s < 18; s++) {
+          ctx.fillStyle = rand() > 0.48 ? "rgba(62,32,20,0.18)" : "rgba(255,244,230,0.14)";
+          ctx.fillRect(bx + rand() * bw, by + rand() * bh, 3.5, 2);
         }
 
-        const bShade = Math.floor(195 + (rand() - 0.5) * 42);
+        // Subtle recessed mortar shadow line at top/left of each brick
+        ctx.fillStyle = "rgba(38,24,18,0.16)";
+        ctx.fillRect(bx, by + bh - 1.5, bw, 1.5);
+
+        const bShade = Math.floor(205 + (rand() - 0.5) * 40);
         bctx.fillStyle = `rgb(${bShade},${bShade},${bShade})`;
         bctx.fillRect(bx, by, bw, bh);
 
-        const rShade = Math.floor(165 + (rand() - 0.5) * 35);
+        const rShade = Math.floor(170 + (rand() - 0.5) * 34);
         rctx.fillStyle = `rgb(${rShade},${rShade},${rShade})`;
         rctx.fillRect(bx, by, bw, bh);
       }
     }
     roughness = 0.88;
-    bumpScale = 0.068;
+    bumpScale = 0.078;
   } else if (kind === "stone") {
     // Natural stacked slate / ashlar stone cladding
     ctx.fillStyle = "#484540";
@@ -397,21 +403,87 @@ export function getArchitecturalTexture(
     }
     roughness = 0.72;
     bumpScale = 0.075;
+  } else if (kind === "natural_ground") {
+    // Sunlit natural sandy earth mottled with irregular organic grass patches (plan_natural aesthetic)
+    ctx.fillStyle = "#b59570";
+    ctx.fillRect(0, 0, size, size);
+    bctx.fillStyle = "#7c7c7c";
+    bctx.fillRect(0, 0, size, size);
+    rctx.fillStyle = "#f0f0f0";
+    rctx.fillRect(0, 0, size, size);
+
+    // Broad warm clay/sand soil variation
+    for (let p = 0; p < 65; p++) {
+      const px = rand() * size;
+      const py = rand() * size;
+      const rad = 28 + rand() * 72;
+      ctx.fillStyle =
+        rand() > 0.5
+          ? "rgba(206, 178, 140, 0.34)"
+          : "rgba(138, 108, 76, 0.3)";
+      ctx.beginPath();
+      ctx.arc(px, py, rad, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Irregular patchy meadow grass clusters over earth
+    for (let g = 0; g < 75; g++) {
+      const gx = rand() * size;
+      const gy = rand() * size;
+      const rad = 18 + rand() * 54;
+      ctx.fillStyle =
+        rand() > 0.45
+          ? "rgba(98, 122, 58, 0.44)"
+          : "rgba(74, 98, 44, 0.38)";
+      ctx.beginPath();
+      ctx.arc(gx, gy, rad, 0, Math.PI * 2);
+      ctx.fill();
+
+      bctx.fillStyle = "rgba(175, 175, 175, 0.3)";
+      bctx.beginPath();
+      bctx.arc(gx, gy, rad * 0.85, 0, Math.PI * 2);
+      bctx.fill();
+    }
+
+    // Fine soil pebbles, dry thatch, and scattered grass blades
+    for (let i = 0; i < 24000; i++) {
+      const x = rand() * size;
+      const y = rand() * size;
+      if (rand() < 0.42) {
+        const g = Math.floor(96 + rand() * 52);
+        ctx.fillStyle = `rgb(${Math.floor(g * 0.78)},${g},${Math.floor(g * 0.48)})`;
+        ctx.fillRect(x, y, 1.5, 3.2);
+      } else {
+        const v = Math.floor(156 + (rand() - 0.5) * 64);
+        ctx.fillStyle = `rgb(${v},${Math.floor(v * 0.84)},${Math.floor(v * 0.65)})`;
+        ctx.fillRect(x, y, 2, 2);
+      }
+      const bv = Math.floor(88 + rand() * 124);
+      bctx.fillStyle = `rgb(${bv},${bv},${bv})`;
+      bctx.fillRect(x, y, 1.8, 2.2);
+    }
+    roughness = 0.96;
+    bumpScale = 0.065;
   } else if (kind === "grass") {
-    // Muted natural residential olive/meadow lawn (avoids neon CG green)
-    ctx.fillStyle = "#566e43";
+    // Muted natural residential olive/meadow lawn with subtle sunlit earth variation
+    ctx.fillStyle = "#627945";
     ctx.fillRect(0, 0, size, size);
     bctx.fillStyle = "#808080";
     bctx.fillRect(0, 0, size, size);
     rctx.fillStyle = "#ececec";
     rctx.fillRect(0, 0, size, size);
 
-    for (let p = 0; p < 55; p++) {
+    for (let p = 0; p < 65; p++) {
       const px = rand() * size;
       const py = rand() * size;
-      const rad = 24 + rand() * 58;
+      const rad = 22 + rand() * 58;
+      const roll = rand();
       ctx.fillStyle =
-        rand() > 0.48 ? "rgba(104, 126, 72, 0.24)" : "rgba(62, 84, 46, 0.26)";
+        roll > 0.62
+          ? "rgba(124, 146, 76, 0.28)"
+          : roll > 0.24
+          ? "rgba(66, 90, 44, 0.28)"
+          : "rgba(168, 140, 102, 0.22)";
       ctx.beginPath();
       ctx.arc(px, py, rad, 0, Math.PI * 2);
       ctx.fill();
@@ -419,9 +491,9 @@ export function getArchitecturalTexture(
     for (let i = 0; i < 22000; i++) {
       const x = rand() * size;
       const y = rand() * size;
-      const g = Math.floor(104 + rand() * 44);
-      const r = Math.floor(g * 0.76);
-      const b = Math.floor(g * 0.56);
+      const g = Math.floor(106 + rand() * 48);
+      const r = Math.floor(g * 0.78);
+      const b = Math.floor(g * 0.52);
       ctx.fillStyle = `rgb(${r},${g},${b})`;
       ctx.fillRect(x, y, 1.5, 3.5);
       const bv = Math.floor(92 + rand() * 124);
@@ -429,7 +501,7 @@ export function getArchitecturalTexture(
       bctx.fillRect(x, y, 1.5, 3.5);
     }
     roughness = 0.94;
-    bumpScale = 0.055;
+    bumpScale = 0.058;
   } else if (kind === "asphalt") {
     // Weathered residential street asphalt
     ctx.fillStyle = "#363a40";

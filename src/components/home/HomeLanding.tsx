@@ -118,9 +118,16 @@ export const HomeLanding: React.FC = () => {
   const brandName = settings.brandName || "BuildReal";
   const brandAccent = settings.brandAccentText || "3D";
   const aiConnected = Boolean(status?.enabled && status?.connected);
+  const showUpdates = settings.showHomeUpdatesSection !== false;
+  const smoothScroll = settings.enableSmoothScroll !== false;
 
   return (
-    <div className="h-screen w-screen overflow-y-auto overflow-x-hidden scroll-smooth bg-zinc-950 text-zinc-100">
+    <div
+      className={cn(
+        "h-screen w-screen overflow-y-auto overflow-x-hidden bg-zinc-950 text-zinc-100",
+        smoothScroll && "scroll-smooth"
+      )}
+    >
       {/* Sticky Navigation */}
       <header className="sticky top-0 z-30 border-b border-zinc-800/80 bg-zinc-950/90 backdrop-blur-md">
         <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-4 px-5">
@@ -151,9 +158,11 @@ export const HomeLanding: React.FC = () => {
           </Link>
 
           <nav className="hidden items-center gap-6 text-xs font-medium text-zinc-300 md:flex">
-            <a href="#updates" className="hover:text-white transition-colors">
-              Latest Updates
-            </a>
+            {showUpdates && (
+              <a href="#updates" className="hover:text-white transition-colors">
+                Latest Updates
+              </a>
+            )}
             <a href="#agents" className="hover:text-white transition-colors">
               Studio Agents
             </a>
@@ -199,10 +208,12 @@ export const HomeLanding: React.FC = () => {
         <section className="relative border-b border-zinc-800/80 bg-[radial-gradient(ellipse_at_top,_rgba(245,158,11,0.12),_transparent_58%)]">
           <div className="mx-auto grid max-w-7xl gap-10 px-5 py-12 lg:grid-cols-12 lg:items-center lg:py-16">
             <div className="space-y-6 lg:col-span-6">
-              <div className="inline-flex flex-wrap items-center gap-2 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 text-[11px] font-medium text-amber-300">
-                <Sparkles className="h-3.5 w-3.5" />
-                December 2026 Release · Studio Agents (AI + Offline Mode)
-              </div>
+              {showUpdates && (
+                <div className="inline-flex flex-wrap items-center gap-2 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 text-[11px] font-medium text-amber-300">
+                  <Sparkles className="h-3.5 w-3.5" />
+                  December 2026 Release · Studio Agents (AI + Offline Mode)
+                </div>
+              )}
 
               <h1 className="text-3xl font-bold tracking-tight text-white sm:text-4xl lg:text-[42px] lg:leading-[1.12]">
                 2D Floor Plans &amp; Text Briefs to Realistic 3D Houses
@@ -294,6 +305,7 @@ export const HomeLanding: React.FC = () => {
         </section>
 
         {/* Latest Updates */}
+        {showUpdates && (
         <section id="updates" className="mx-auto max-w-7xl scroll-mt-16 px-5 py-14">
           <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
             <div>
@@ -304,13 +316,21 @@ export const HomeLanding: React.FC = () => {
                 Latest Platform Improvements
               </h2>
             </div>
-            <Link
-              href="/how-to"
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-400 hover:text-amber-300"
-            >
-              Read the full How-To Guide
-              <ArrowRight className="h-3.5 w-3.5" />
-            </Link>
+            <div className="flex flex-wrap items-center gap-4">
+              <Link
+                href="/settings#updates"
+                className="inline-flex items-center gap-1 text-xs font-medium text-zinc-400 hover:text-zinc-200"
+              >
+                Release settings
+              </Link>
+              <Link
+                href="/how-to"
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-400 hover:text-amber-300"
+              >
+                Read the full How-To Guide
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            </div>
           </div>
 
           <div className="grid gap-5 lg:grid-cols-2">
@@ -425,6 +445,7 @@ export const HomeLanding: React.FC = () => {
             </div>
           </div>
         </section>
+        )}
 
         {/* Studio Agents Showcase */}
         <section id="agents" className="scroll-mt-16 border-y border-zinc-800/80 bg-zinc-900/25">

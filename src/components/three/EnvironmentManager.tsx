@@ -12,11 +12,11 @@ interface EnvironmentManagerProps {
 }
 
 const CANOPY_PALETTE = [
-  "#3b5e34",
-  "#4a6e3e",
-  "#2e4d29",
-  "#557845",
-  "#426338",
+  "#5a7a30",
+  "#6e8c3b",
+  "#426124",
+  "#7b9645",
+  "#34501d",
 ];
 
 const TREE_CLUSTERS: [number, number, number, number, number][] = [
@@ -194,9 +194,14 @@ export const EnvironmentManager: React.FC<EnvironmentManagerProps> = ({
   landscaping,
   exteriorLightsOn,
 }) => {
+  const naturalGroundTex = useMemo(
+    () => getArchitecturalTexture("natural_ground", 26, 26),
+    []
+  );
   const grassTex = useMemo(() => getArchitecturalTexture("grass", 18, 18), []);
   const paverTex = useMemo(() => getArchitecturalTexture("concrete_paver", 4, 8), []);
   const wallTex = useMemo(() => getArchitecturalTexture("plaster", 8, 2), []);
+  const concreteTex = useMemo(() => getArchitecturalTexture("concrete", 4, 2), []);
   const asphaltTex = useMemo(() => getArchitecturalTexture("asphalt", 18, 3), []);
 
   const margin = landscaping.plotMargin;
@@ -230,10 +235,17 @@ export const EnvironmentManager: React.FC<EnvironmentManagerProps> = ({
 
   return (
     <group name="environment_landscape">
-      {/* Extended Neighborhood Terrain (Natural Muted Olive-Green) */}
+      {/* Extended Neighborhood Terrain (Sunlit Natural Earth + Patchy Organic Grass) */}
       <mesh position={[plotCx, -0.18, plotCz]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[180, 180]} />
-        <meshStandardMaterial color="#4b5d3f" roughness={0.96} />
+        <meshStandardMaterial
+          color="#d8ccb8"
+          map={naturalGroundTex.map}
+          bumpMap={naturalGroundTex.bumpMap}
+          bumpScale={naturalGroundTex.bumpScale}
+          roughnessMap={naturalGroundTex.roughnessMap}
+          roughness={0.96}
+        />
       </mesh>
 
       {/* Residential Grass Lawn Plot */}
@@ -241,10 +253,10 @@ export const EnvironmentManager: React.FC<EnvironmentManagerProps> = ({
         <mesh position={[plotCx, -0.09, plotCz]} receiveShadow>
           <boxGeometry args={[plotW, 0.16, plotD]} />
           <meshStandardMaterial
-            color="#7d9664"
+            color="#98ab78"
             map={grassTex.map}
             bumpMap={grassTex.bumpMap}
-            bumpScale={0.04}
+            bumpScale={0.045}
             roughnessMap={grassTex.roughnessMap}
             roughness={0.95}
           />
@@ -536,24 +548,54 @@ export const EnvironmentManager: React.FC<EnvironmentManagerProps> = ({
       {landscaping.showNeighbors && (
         <group>
           <group position={[plotMinX - 10.5, 0, plotCz - 1]}>
-            <mesh position={[0, 3.1, 0]} castShadow receiveShadow>
-              <boxGeometry args={[9.5, 6.2, 10.2]} />
-              <meshStandardMaterial color="#d9d2c7" roughness={0.88} />
+            {/* Concrete plinth base */}
+            <mesh position={[0, 0.2, 0]} castShadow receiveShadow>
+              <boxGeometry args={[9.7, 0.4, 10.4]} />
+              <meshStandardMaterial
+                color="#9c9890"
+                map={concreteTex.map}
+                roughness={0.9}
+              />
+            </mesh>
+            {/* Textured plaster body */}
+            <mesh position={[0, 3.2, 0]} castShadow receiveShadow>
+              <boxGeometry args={[9.5, 6.0, 10.2]} />
+              <meshStandardMaterial
+                color="#ddd5c8"
+                map={wallTex.map}
+                bumpMap={wallTex.bumpMap}
+                bumpScale={0.02}
+                roughness={0.88}
+              />
+            </mesh>
+            {/* Mid-floor slab band */}
+            <mesh position={[0, 3.25, 0]} castShadow>
+              <boxGeometry args={[9.75, 0.22, 10.45]} />
+              <meshStandardMaterial color="#b9b2a7" map={concreteTex.map} roughness={0.82} />
             </mesh>
             <mesh position={[0, 6.42, 0]} castShadow>
               <boxGeometry args={[10.5, 0.35, 11.2]} />
-              <meshStandardMaterial color="#3b3f46" roughness={0.72} />
+              <meshStandardMaterial color="#45484f" roughness={0.72} />
             </mesh>
             <mesh position={[0, 6.72, 0]} castShadow>
               <boxGeometry args={[10.1, 0.35, 10.8]} />
-              <meshStandardMaterial color="#d4cec4" roughness={0.85} />
+              <meshStandardMaterial color="#d4cec4" map={wallTex.map} roughness={0.85} />
             </mesh>
             {[-2.4, 2.4].map((wx) =>
-              [1.8, 4.5].map((wy) => (
+              [1.8, 4.6].map((wy) => (
                 <group key={`${wx}_${wy}`} position={[wx, wy, 5.14]}>
+                  {/* Chajja sunshade & stone sill */}
+                  <mesh position={[0, 0.82, 0.14]} castShadow>
+                    <boxGeometry args={[2.46, 0.08, 0.32]} />
+                    <meshStandardMaterial color="#b4aea4" roughness={0.78} />
+                  </mesh>
+                  <mesh position={[0, -0.8, 0.06]}>
+                    <boxGeometry args={[2.36, 0.07, 0.16]} />
+                    <meshStandardMaterial color="#c9c2b6" roughness={0.76} />
+                  </mesh>
                   <mesh>
                     <boxGeometry args={[2.22, 1.52, 0.1]} />
-                    <meshStandardMaterial color="#272b33" roughness={0.4} metalness={0.5} />
+                    <meshStandardMaterial color="#5c432d" roughness={0.48} />
                   </mesh>
                   <mesh position={[0, 0, 0.03]}>
                     <boxGeometry args={[2.06, 1.36, 0.06]} />
@@ -571,19 +613,38 @@ export const EnvironmentManager: React.FC<EnvironmentManagerProps> = ({
           </group>
 
           <group position={[plotMaxX + 10.8, 0, plotCz - 0.5]}>
-            <mesh position={[0, 2.4, 0]} castShadow receiveShadow>
-              <boxGeometry args={[9.2, 4.8, 9.6]} />
-              <meshStandardMaterial color="#cfd4d6" roughness={0.88} />
+            {/* Concrete plinth base */}
+            <mesh position={[0, 0.18, 0]} castShadow receiveShadow>
+              <boxGeometry args={[9.4, 0.36, 9.8]} />
+              <meshStandardMaterial color="#9c9890" map={concreteTex.map} roughness={0.9} />
+            </mesh>
+            <mesh position={[0, 2.5, 0]} castShadow receiveShadow>
+              <boxGeometry args={[9.2, 4.7, 9.6]} />
+              <meshStandardMaterial
+                color="#d8d4cc"
+                map={wallTex.map}
+                bumpMap={wallTex.bumpMap}
+                bumpScale={0.02}
+                roughness={0.88}
+              />
             </mesh>
             <mesh position={[0, 5.02, 0]} castShadow>
               <boxGeometry args={[10.1, 0.4, 10.4]} />
-              <meshStandardMaterial color="#5c4033" roughness={0.8} />
+              <meshStandardMaterial color="#6e4a38" roughness={0.8} />
             </mesh>
             {[-2.2, 2.2].map((wx) => (
-              <group key={wx} position={[wx, 2.2, 4.84]}>
+              <group key={wx} position={[wx, 2.3, 4.84]}>
+                <mesh position={[0, 0.86, 0.14]} castShadow>
+                  <boxGeometry args={[2.36, 0.08, 0.32]} />
+                  <meshStandardMaterial color="#b4aea4" roughness={0.78} />
+                </mesh>
+                <mesh position={[0, -0.84, 0.06]}>
+                  <boxGeometry args={[2.26, 0.07, 0.16]} />
+                  <meshStandardMaterial color="#c9c2b6" roughness={0.76} />
+                </mesh>
                 <mesh>
                   <boxGeometry args={[2.12, 1.62, 0.1]} />
-                  <meshStandardMaterial color="#272b33" roughness={0.4} metalness={0.5} />
+                  <meshStandardMaterial color="#5c432d" roughness={0.48} />
                 </mesh>
                 <mesh position={[0, 0, 0.03]}>
                   <boxGeometry args={[1.96, 1.46, 0.06]} />

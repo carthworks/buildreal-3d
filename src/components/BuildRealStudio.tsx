@@ -104,6 +104,10 @@ export const BuildRealStudio: React.FC = () => {
   const startFromScratch = useBuildingStore((s) => s.startFromScratch);
   const loadSampleProject = useBuildingStore((s) => s.loadSampleProject);
   const hydrateSettings = useSettingsStore((s) => s.hydrateSettings);
+  const settingsHydrated = useSettingsStore((s) => s.hydrated);
+  const showWelcomeOnFirstVisit = useSettingsStore(
+    (s) => s.settings.showWelcomeOnFirstVisit
+  );
   const pageTitle = useSettingsStore((s) => s.settings.pageTitle);
   const pushToast = useToastStore((s) => s.push);
 
@@ -124,8 +128,11 @@ export const BuildRealStudio: React.FC = () => {
   const [showVideo, setShowVideo] = useState(false);
   const [showWelcome, setShowWelcome] = useState(false);
 
+  const launchHandledRef = useRef(false);
+
   useEffect(() => {
-    if (typeof window === "undefined") return;
+    if (typeof window === "undefined" || !settingsHydrated || launchHandledRef.current) return;
+    launchHandledRef.current = true;
     const params = new URLSearchParams(window.location.search);
     const panel = params.get("panel");
     const mode = params.get("mode");
@@ -143,7 +150,7 @@ export const BuildRealStudio: React.FC = () => {
 
     const hasDeepLink = panel === "agents" || panel === "analysis" || mode === "scratch";
     const seen = localStorage.getItem("buildreal_welcome_seen") === "true";
-    if (forceWelcome || (!seen && !hasDeepLink)) {
+    if (forceWelcome || (!seen && !hasDeepLink && showWelcomeOnFirstVisit !== false)) {
       setShowWelcome(true);
     }
 
@@ -151,7 +158,7 @@ export const BuildRealStudio: React.FC = () => {
       window.history.replaceState({}, "", window.location.pathname);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [settingsHydrated]);
 
   const handleCloseWelcome = () => {
     setShowWelcome(false);

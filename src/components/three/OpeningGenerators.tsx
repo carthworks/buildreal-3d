@@ -3,6 +3,7 @@
 import React, { useMemo } from "react";
 import * as THREE from "three";
 import { OpeningElement, WallElement } from "@/types/building";
+import { getArchitecturalTexture } from "@/lib/materialManager";
 
 interface OpeningGeneratorProps {
   opening: OpeningElement;
@@ -61,6 +62,7 @@ export const OpeningMesh: React.FC<OpeningGeneratorProps> = ({
   const frameThick = 0.055;
   const out = transform.outwardSign;
 
+  const marbleTex = useMemo(() => getArchitecturalTexture("marble", 2, 1), []);
   const frameColor = isSelected ? "#f59e0b" : opening.frameColor;
 
   if (opening.type === "door") {
@@ -151,23 +153,79 @@ export const OpeningMesh: React.FC<OpeningGeneratorProps> = ({
                 clippingPlanes={clippingPlanes}
               />
             </mesh>
-            {/* 2-Riser Granite Entry Steps */}
-            <mesh position={[0, -0.04, out * (t / 2 + 0.36)]} receiveShadow>
-              <boxGeometry args={[w + 0.5, 0.08, 0.65]} />
-              <meshStandardMaterial
-                color="#6a6762"
-                roughness={0.42}
-                clippingPlanes={clippingPlanes}
-              />
-            </mesh>
-            <mesh position={[0, -0.1, out * (t / 2 + 0.62)]} receiveShadow>
-              <boxGeometry args={[w + 0.7, 0.06, 0.45]} />
-              <meshStandardMaterial
-                color="#575450"
-                roughness={0.5}
-                clippingPlanes={clippingPlanes}
-              />
-            </mesh>
+            {/* 3-Riser Veined Marble/Concrete Entry Steps + Flanking Potted Plants */}
+            {[
+              { y: -0.025, z: 0.34, sw: w + 0.54, sd: 0.56, sh: 0.09 },
+              { y: -0.095, z: 0.62, sw: w + 0.66, sd: 0.44, sh: 0.09 },
+              { y: -0.155, z: 0.88, sw: w + 0.78, sd: 0.34, sh: 0.07 },
+            ].map((step, sIdx) => (
+              <mesh
+                key={sIdx}
+                position={[0, step.y, out * (t / 2 + step.z)]}
+                castShadow
+                receiveShadow
+              >
+                <boxGeometry args={[step.sw, step.sh, step.sd]} />
+                <meshStandardMaterial
+                  color="#dbd5ca"
+                  map={marbleTex.map}
+                  roughnessMap={marbleTex.roughnessMap}
+                  roughness={0.42}
+                  clippingPlanes={clippingPlanes}
+                />
+              </mesh>
+            ))}
+
+            {/* Flanking White Ceramic Entry Planters */}
+            {[-1, 1].map((side) => (
+              <group
+                key={side}
+                position={[
+                  side * (w / 2 + 0.34),
+                  0.02,
+                  out * (t / 2 + 0.28),
+                ]}
+              >
+                {/* White ceramic pot */}
+                <mesh position={[0, 0.14, 0]} castShadow receiveShadow>
+                  <cylinderGeometry args={[0.15, 0.11, 0.28, 14]} />
+                  <meshStandardMaterial
+                    color="#f2f0ec"
+                    roughness={0.32}
+                    clippingPlanes={clippingPlanes}
+                  />
+                </mesh>
+                {/* Soil fill */}
+                <mesh position={[0, 0.275, 0]}>
+                  <cylinderGeometry args={[0.135, 0.135, 0.02, 12]} />
+                  <meshStandardMaterial
+                    color="#3d2b1f"
+                    roughness={0.95}
+                    clippingPlanes={clippingPlanes}
+                  />
+                </mesh>
+                {/* Layered natural green foliage */}
+                {[
+                  [0, 0.42, 0, 0.16, "#3f6a28"],
+                  [0.09, 0.38, 0.07, 0.12, "#558235"],
+                  [-0.08, 0.39, -0.06, 0.12, "#32581e"],
+                  [0.04, 0.48, -0.05, 0.11, "#66943f"],
+                ].map(([fx, fy, fz, fr, fc], fIdx) => (
+                  <mesh
+                    key={fIdx}
+                    position={[fx as number, fy as number, fz as number]}
+                    castShadow
+                  >
+                    <icosahedronGeometry args={[fr as number, 1]} />
+                    <meshStandardMaterial
+                      color={fc as string}
+                      roughness={0.82}
+                      clippingPlanes={clippingPlanes}
+                    />
+                  </mesh>
+                ))}
+              </group>
+            ))}
           </group>
         )}
 
