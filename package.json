@@ -2,6 +2,9 @@
   "name": "buildreal-3d",
   "version": "1.0.0",
   "private": true,
+  "engines": {
+    "node": "22.x"
+  },
   "scripts": {
     "dev": "next dev --turbopack -H 127.0.0.1",
     "build": "next build",
@@ -34,7 +37,7 @@
     "clsx": "^2.1.1",
     "lucide-react": "^0.511.0",
     "mp4-muxer": "^5.2.2",
-    "next": "^15.3.3",
+    "next": "^15.5.31",
     "pdfjs-dist": "^5.7.284",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",

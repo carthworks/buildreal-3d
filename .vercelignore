@@ -1,0 +1,13 @@
+.data/
+.agents/
+.tmp-tests/
+.editor-preview/
+Claude outputs/
+icoming-plans/
+outcoimg-plans/
+docs/
+sample-plans/
+tests/
+AUDIT_REPORT.md
+ai_implemention.md
+prompt.txt
