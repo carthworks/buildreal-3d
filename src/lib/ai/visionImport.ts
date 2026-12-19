@@ -1,11 +1,14 @@
 "use client";
 
 /**
- * Floor plan import with optional AI vision, and a fallback at every step:
+ * Floor plan import with optional AI vision, embedded PDF text support, and a
+ * fallback at every step:
  *
  *   SVG / DXF            -> vector parser (labels are already in the file)
  *   JPG / PNG / WebP/PDF -> raster parser (always runs, gives the geometry)
+ *                         -> for PDFs, selects best page & extracts embedded text
  *                         -> AI reads labels, sizes, symbols (if enabled)
+ *                         -> if AI fails/off on a PDF with embedded text, uses PDF text
  *                         -> fusion; any AI or fusion failure keeps the raster result
  */
 import {
@@ -15,6 +18,8 @@ import {
 } from "@/lib/floorPlanParser";
 import { FusionReport, fusePlan } from "@/lib/ai/fusePlan";
 import type { PlanSemantics } from "@/lib/ai/planSemantics";
+import type { PdfTextItem } from "@/lib/pdfRaster";
+import { extractSemanticsFromPdfText, formatPdfTextHints } from "@/lib/ai/pdfTextSemantics";
 
 export interface AiAttemptInfo {
   provider: string;
@@ -26,7 +31,7 @@ export interface AiAttemptInfo {
 
 export interface AiImportOutcome {
   parsed: ParsedFloorPlanResult;
-  /** null when AI was not used or failed. */
+  /** null when neither AI nor PDF text fusion was used. */
   report: FusionReport | null;
   ai: {
     used: boolean;
@@ -35,6 +40,11 @@ export interface AiImportOutcome {
     /** Why the built-in parser result was kept, if it was. */
     fallbackReason?: string;
     attempts: AiAttemptInfo[];
+  };
+  pdf?: {
+    pageNumber: number;
+    pageCount: number;
+    textUsed: boolean;
   };
 }
 
@@ -47,27 +57,75 @@ export async function importFloorPlan(
 ): Promise<AiImportOutcome> {
   const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
 
-  if (!RASTER_EXT.has(ext) || !opts.useAi) {
+  if (!RASTER_EXT.has(ext)) {
     const parsed = await parseUploadedFloorPlanFile(file, targetLevel);
     return {
       parsed,
       report: null,
-      ai: {
-        used: false,
-        fallbackReason: !RASTER_EXT.has(ext) ? undefined : "AI reading is switched off",
-        attempts: [],
-      },
+      ai: { used: false, attempts: [] },
     };
   }
 
-  opts.onStage?.(ext === "pdf" ? "Rendering PDF page..." : "Reading image...");
-  const imageDataUrl =
-    ext === "pdf"
-      ? (await (await import("@/lib/pdfRaster")).renderPdfFirstPage(file)).dataUrl
-      : await readAsDataUrl(file);
+  let imageDataUrl: string;
+  let pdfMeta: { pageNumber: number; pageCount: number; textItems: PdfTextItem[] } | null = null;
+
+  if (ext === "pdf") {
+    opts.onStage?.("Rendering PDF page...");
+    const page = await (await import("@/lib/pdfRaster")).renderPdfFirstPage(file);
+    imageDataUrl = page.dataUrl;
+    pdfMeta = {
+      pageNumber: page.pageNumber,
+      pageCount: page.pageCount,
+      textItems: page.textItems,
+    };
+  } else {
+    opts.onStage?.("Reading image...");
+    imageDataUrl = await readAsDataUrl(file);
+  }
 
   opts.onStage?.("Detecting walls...");
   const base = await parseRasterFloorPlan(imageDataUrl, file.name, targetLevel);
+
+  const tryPdfTextFallback = async (
+    fallbackReason: string,
+    attempts: AiAttemptInfo[]
+  ): Promise<AiImportOutcome> => {
+    if (pdfMeta && pdfMeta.textItems.length >= 2) {
+      const pdfSem = extractSemanticsFromPdfText(pdfMeta.textItems);
+      if (pdfSem) {
+        opts.onStage?.("Applying embedded PDF labels and dimensions...");
+        try {
+          const { result, report } = await fusePlan({
+            imageDataUrl,
+            fileName: file.name,
+            targetLevel,
+            semantics: pdfSem,
+            base,
+          });
+          return {
+            parsed: result,
+            report,
+            ai: { used: false, fallbackReason, attempts },
+            pdf: { pageNumber: pdfMeta.pageNumber, pageCount: pdfMeta.pageCount, textUsed: true },
+          };
+        } catch {
+          // Keep raster result if PDF text fusion fails.
+        }
+      }
+    }
+    return {
+      parsed: base,
+      report: null,
+      ai: { used: false, fallbackReason, attempts },
+      pdf: pdfMeta
+        ? { pageNumber: pdfMeta.pageNumber, pageCount: pdfMeta.pageCount, textUsed: false }
+        : undefined,
+    };
+  };
+
+  if (!opts.useAi) {
+    return tryPdfTextFallback("AI reading is switched off", []);
+  }
 
   opts.onStage?.("AI is reading labels and dimensions...");
   let semantics: PlanSemantics;
@@ -75,11 +133,17 @@ export async function importFloorPlan(
   let model: string | undefined;
   let attempts: AiAttemptInfo[] = [];
   try {
-    const modelImage = await downscaleForModel(imageDataUrl, 1600);
+    const modelImage = await downscaleForModel(imageDataUrl, 2048);
+    const pdfTextHints = pdfMeta ? formatPdfTextHints(pdfMeta.textItems) : "";
     const res = await fetch("/api/ai/parse-plan", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ imageDataUrl: modelImage }),
+      body: JSON.stringify({
+        imageDataUrl: modelImage.dataUrl,
+        imageWidth: modelImage.width,
+        imageHeight: modelImage.height,
+        ...(pdfTextHints ? { pdfTextHints } : {}),
+      }),
     });
     const data = (await res.json()) as {
       ok: boolean;
@@ -92,32 +156,31 @@ export async function importFloorPlan(
     };
     attempts = data.attempts ?? [];
     if (!data.ok || !data.semantics) {
-      return {
-        parsed: base,
-        report: null,
-        ai: { used: false, fallbackReason: describeFailure(data.reason, data.error, attempts), attempts },
-      };
+      return tryPdfTextFallback(describeFailure(data.reason, data.error, attempts), attempts);
     }
     semantics = data.semantics;
     provider = data.provider;
     model = data.model;
   } catch (err) {
-    return {
-      parsed: base,
-      report: null,
-      ai: {
-        used: false,
-        fallbackReason: `AI request failed (${err instanceof Error ? err.message : "network error"}); used the built-in parser.`,
-        attempts,
-      },
-    };
+    return tryPdfTextFallback(
+      `AI request failed (${err instanceof Error ? err.message : "network error"}); used the built-in parser.`,
+      attempts
+    );
   }
 
   opts.onStage?.("Combining AI labels with detected walls...");
   try {
     const { result, report } = await fusePlan({ imageDataUrl, fileName: file.name, targetLevel, semantics, base });
-    return { parsed: result, report, ai: { used: true, provider, model, attempts } };
+    return {
+      parsed: result,
+      report,
+      ai: { used: true, provider, model, attempts },
+      pdf: pdfMeta
+        ? { pageNumber: pdfMeta.pageNumber, pageCount: pdfMeta.pageCount, textUsed: false }
+        : undefined,
+    };
   } catch (err) {
+    const reason = `Could not combine the AI reading with the drawing (${err instanceof Error ? err.message : "error"}); used the built-in parser.`;
     return {
       parsed: base,
       report: null,
@@ -125,9 +188,12 @@ export async function importFloorPlan(
         used: false,
         provider,
         model,
-        fallbackReason: `Could not combine the AI reading with the drawing (${err instanceof Error ? err.message : "error"}); used the built-in parser.`,
+        fallbackReason: reason,
         attempts,
       },
+      pdf: pdfMeta
+        ? { pageNumber: pdfMeta.pageNumber, pageCount: pdfMeta.pageCount, textUsed: false }
+        : undefined,
     };
   }
 }
@@ -149,7 +215,10 @@ function readAsDataUrl(file: File): Promise<string> {
 }
 
 /** Keeps aspect ratio, so normalized coordinates map back to the original image. */
-async function downscaleForModel(dataUrl: string, maxEdge: number): Promise<string> {
+async function downscaleForModel(
+  dataUrl: string,
+  maxEdge: number
+): Promise<{ dataUrl: string; width: number; height: number }> {
   const img = await new Promise<HTMLImageElement>((resolve, reject) => {
     const el = new Image();
     el.onload = () => resolve(el);
@@ -169,12 +238,19 @@ async function downscaleForModel(dataUrl: string, maxEdge: number): Promise<stri
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
 
+  // Prefer lossless PNG for crisp CAD text/dimensions when within budget.
+  const MAX_PNG_CHARS = 2_400_000;
+  const png = canvas.toDataURL("image/png");
+  if (png.length <= MAX_PNG_CHARS) {
+    return { dataUrl: png, width: canvas.width, height: canvas.height };
+  }
+
   // Stay safely under Vercel's 4.5 MB serverless body limit.
   const MAX_PAYLOAD_CHARS = 3_200_000;
-  let result = canvas.toDataURL("image/jpeg", 0.9);
-  for (const quality of [0.8, 0.7, 0.55]) {
+  let result = canvas.toDataURL("image/jpeg", 0.92);
+  for (const quality of [0.84, 0.72, 0.58]) {
     if (result.length <= MAX_PAYLOAD_CHARS) break;
     result = canvas.toDataURL("image/jpeg", quality);
   }
-  return result;
+  return { dataUrl: result, width: canvas.width, height: canvas.height };
 }

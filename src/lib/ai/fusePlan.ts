@@ -18,7 +18,7 @@ import {
   parseRasterFloorPlan,
 } from "@/lib/floorPlanParser";
 import { PlanSemantics, AI_ROOM_TYPES } from "@/lib/ai/planSemantics";
-import { parseDimensionPair, parseSingleLength } from "@/lib/ai/dimensions";
+import { parseAreaSqM, parseDimensionPair, parseSingleLength } from "@/lib/ai/dimensions";
 import {
   EXT_WALL_T,
   OpeningKind,
@@ -122,9 +122,24 @@ export async function fusePlan(params: {
   const boxed = semantics.rooms.filter((r) => r.box && r.box.w > 0.02 && r.box.h > 0.02);
   const poorMatch = labelsTotal >= 3 && labelsMatched / labelsTotal < 0.4;
   if ((poorMatch || rasterRooms < 2) && boxed.length >= Math.max(2, labelsTotal * 0.6)) {
+    let layoutTf = tf;
+    let layoutScale = scale;
+    let layoutScaleChangePct = scaleChangePct;
+    if (layoutScale.source === "assumed") {
+      const boxScale = estimateScaleFromAiBoxes(semantics, W, H, tf);
+      if (boxScale && boxScale.factor !== null && boxScale.factor >= 0.2 && boxScale.factor <= 5) {
+        layoutScale = boxScale;
+        layoutTf = { ...tf, pixelsPerMeter: tf.pixelsPerMeter / boxScale.factor };
+        layoutScaleChangePct = (boxScale.factor - 1) * 100;
+      }
+    }
+    const toLayoutM = (nx: number, ny: number): [number, number] => [
+      (nx * W - layoutTf.originPxX) / layoutTf.pixelsPerMeter,
+      (ny * H - layoutTf.originPxY) / layoutTf.pixelsPerMeter,
+    ];
     const rects: RoomRect[] = boxed.map((r) => {
-      const [x1, z1] = toM(r.box!.x, r.box!.y);
-      const [x2, z2] = toM(r.box!.x + r.box!.w, r.box!.y + r.box!.h);
+      const [x1, z1] = toLayoutM(r.box!.x, r.box!.y);
+      const [x2, z2] = toLayoutM(r.box!.x + r.box!.w, r.box!.y + r.box!.h);
       return {
         name: r.name,
         type: resolveRoomType(r.type, r.name),
@@ -134,14 +149,23 @@ export async function fusePlan(params: {
         maxZ: Math.max(z1, z2),
       };
     });
-    const floor = synthesizeFloorFromRects({
+    let floor = synthesizeFloorFromRects({
       level: targetLevel,
       title: semantics.planTitle,
       rects,
-      stairPoints: semantics.stairs.map((s) => toM(s.x, s.y)),
+      stairPoints: semantics.stairs.map((s) => toLayoutM(s.x, s.y)),
     });
+    const snappedLayout = snapOpenings(floor.id, floor.walls, semantics, toLayoutM);
+    if (snappedLayout.length >= 2) {
+      floor = { ...floor, openings: ensureMainDoor(snappedLayout, floor) };
+    }
     floor.calibration = base.floor.calibration
-      ? { ...base.floor.calibration, pixelsPerMeter: tf.pixelsPerMeter }
+      ? {
+          ...base.floor.calibration,
+          pixelsPerMeter: layoutTf.pixelsPerMeter,
+          originOffsetX: Number(((W / 2 - layoutTf.originPxX) / layoutTf.pixelsPerMeter).toFixed(3)),
+          originOffsetZ: Number(((H / 2 - layoutTf.originPxY) / layoutTf.pixelsPerMeter).toFixed(3)),
+        }
       : undefined;
     warnings.push(
       "Walls could not be separated into rooms, so rooms were built from the AI's rough boxes. Check walls in the 2D editor."
@@ -151,39 +175,51 @@ export async function fusePlan(params: {
       labelsTotal,
       labelsMatched: rects.length,
       roomsUnlabelled: 0,
-      scaleSource: scale.source,
-      scaleSamples: scale.samples,
-      scaleSpreadPct: scale.spreadPct,
-      dimensionConvention: scale.convention ?? null,
-      scaleChangePct: r2(scaleChangePct),
-      pixelsPerMeter: r2(tf.pixelsPerMeter),
-      openingsFromAi: 0,
+      scaleSource: layoutScale.source,
+      scaleSamples: layoutScale.samples,
+      scaleSpreadPct: layoutScale.spreadPct,
+      dimensionConvention: layoutScale.convention ?? null,
+      scaleChangePct: r2(layoutScaleChangePct),
+      pixelsPerMeter: r2(layoutTf.pixelsPerMeter),
+      openingsFromAi: snappedLayout.length >= 2 ? snappedLayout.length : 0,
       stairsFromAi: floor.staircases.length,
       northArrowDeg: semantics.northArrowDeg,
       flagged: rects.map((r) => `${r.name}: position estimated by AI`),
       warnings,
     };
     return {
-      result: { ...base, floor, summary: summarize(fileName, report, floor) },
+      result: { ...base, pixelsPerMeter: layoutTf.pixelsPerMeter, imageToMeters: layoutTf, floor, summary: summarize(fileName, report, floor) },
       report,
     };
   }
 
   // 4. Fused: rename and retype raster rooms from their labels.
+  //    If one merged raster room holds >= 2 labels with mostly-separate AI boxes
+  //    (e.g. open-plan Living / Dining / Kitchen), split it into logical zones
+  //    without adding solid partition walls.
   const fid = base.floor.id;
   let unlabelled = 0;
-  const rooms: RoomElement[] = base.floor.rooms.map((room) => {
+  const rooms: RoomElement[] = [];
+  for (const room of base.floor.rooms) {
     const idxs = matches.byRoom.get(room.id) ?? [];
     if (idxs.length === 0) {
       unlabelled++;
       flagged.push(`${room.name}: no label found, type guessed from size`);
-      return room;
+      rooms.push(room);
+      continue;
     }
     const labels = idxs.map((i) => semantics.rooms[i]);
+    if (labels.length >= 2) {
+      const subZones = splitMergedRoomByBoxes(room, labels, toM);
+      if (subZones) {
+        rooms.push(...subZones);
+        continue;
+      }
+    }
     const type = resolveRoomType(labels[0].type, labels[0].name);
     const mat = defaultMaterialForRoom(type);
     const open = type === "parking" || type === "balcony" || type === "terrace";
-    return {
+    rooms.push({
       ...room,
       name: labels.map((l) => l.name).join(" / ").slice(0, 60),
       type,
@@ -191,8 +227,8 @@ export async function fusePlan(params: {
       floorColor: mat.color,
       hasFalseCeiling: !open,
       hasCeilingLight: !open,
-    };
-  });
+    });
+  }
 
   for (const i of matches.unmatchedLabels) {
     flagged.push(`"${semantics.rooms[i].name}": label is outside any detected room`);
@@ -271,15 +307,47 @@ export function matchLabels(
       (label.labelX * W - tf.originPxX) / tf.pixelsPerMeter,
       (label.labelY * H - tf.originPxY) / tf.pixelsPerMeter,
     ];
-    // Smallest room containing the label point (labels sit inside their room).
+    // Pass 1: smallest room containing the label point (labels sit inside their room).
     let best: RoomElement | null = null;
     let bestArea = Infinity;
     for (const room of rooms) {
-      if (!contains(room.bounds, p, 0.15)) continue;
+      if (!contains(room.bounds, p, 0.25)) continue;
       const area = (room.bounds.maxX - room.bounds.minX) * (room.bounds.maxZ - room.bounds.minZ);
       if (area < bestArea) {
         best = room;
         bestArea = area;
+      }
+    }
+    // Pass 2: box IoU overlap fallback for labels printed near/outside small room borders.
+    if (!best && label.box && label.box.w > 0.01 && label.box.h > 0.01) {
+      const bx1 = (label.box.x * W - tf.originPxX) / tf.pixelsPerMeter;
+      const bz1 = (label.box.y * H - tf.originPxY) / tf.pixelsPerMeter;
+      const bx2 = ((label.box.x + label.box.w) * W - tf.originPxX) / tf.pixelsPerMeter;
+      const bz2 = ((label.box.y + label.box.h) * H - tf.originPxY) / tf.pixelsPerMeter;
+      const lbox = {
+        minX: Math.min(bx1, bx2),
+        maxX: Math.max(bx1, bx2),
+        minZ: Math.min(bz1, bz2),
+        maxZ: Math.max(bz1, bz2),
+      };
+      let bestIou = 0.2;
+      for (const room of rooms) {
+        const score = iou(lbox, room.bounds);
+        if (score >= bestIou) {
+          bestIou = score;
+          best = room;
+        }
+      }
+    }
+    // Pass 3: nearest room within 0.75 m when no box is available.
+    if (!best && (!label.box || label.box.w <= 0.01 || label.box.h <= 0.01)) {
+      let bestDist = 0.75;
+      for (const room of rooms) {
+        const d = distToBounds(p, room.bounds);
+        if (d <= bestDist) {
+          bestDist = d;
+          best = room;
+        }
       }
     }
     byLabel.push(best?.id ?? null);
@@ -373,7 +441,113 @@ export function estimateScale(
   if (overall) {
     return { factor: overall.factor, source: "overall-dimensions", samples: overall.samples, spreadPct: null, outliers: [] };
   }
+
+  // Secondary room-dimension fallback: area-only labels (e.g. "103 SQ. FT", "14 m²").
+  const areaSamples: { name: string; ratio: number }[] = [];
+  for (const [roomId, idxs] of matches.byRoom) {
+    if (idxs.length !== 1) continue;
+    const label = semantics.rooms[idxs[0]];
+    const areaSqM = parseAreaSqM(label.dimensionText);
+    const room = floor.rooms.find((r) => r.id === roomId);
+    if (areaSqM === null || !room) continue;
+    const w = room.bounds.maxX - room.bounds.minX;
+    const d = room.bounds.maxZ - room.bounds.minZ;
+    if (w * d < 0.5) continue;
+    areaSamples.push({ name: label.name, ratio: Math.sqrt(areaSqM / (w * d)) });
+  }
+  if (areaSamples.length > 0) {
+    const med = median(areaSamples.map((s) => s.ratio));
+    const outliers = areaSamples.filter((s) => Math.abs(s.ratio / med - 1) > 0.25).map((s) => s.name);
+    const kept = areaSamples.filter((s) => Math.abs(s.ratio / med - 1) <= 0.25).map((s) => s.ratio);
+    const factor = median(kept.length > 0 ? kept : [med]);
+    const mad = median(kept.map((v) => Math.abs(v - factor)));
+    return {
+      factor,
+      source: "printed-room-dimensions",
+      samples: kept.length,
+      spreadPct: kept.length > 1 ? r2((mad / factor) * 100) : null,
+      outliers,
+      convention: "clear",
+    };
+  }
   return { factor: null, source: "assumed", samples: 0, spreadPct: null, outliers: [] };
+}
+
+/**
+ * Estimates drawing scale directly from AI room boxes when raster room
+ * segmentation could not separate rooms (used by ai-layout mode).
+ */
+export function estimateScaleFromAiBoxes(
+  semantics: PlanSemantics,
+  W: number,
+  H: number,
+  tf: Transform
+): ScaleEstimate | null {
+  const pairSamples: { name: string; ratio: number }[] = [];
+  const areaSamples: { name: string; ratio: number }[] = [];
+  let minX = Infinity,
+    maxX = -Infinity,
+    minZ = Infinity,
+    maxZ = -Infinity;
+
+  for (const r of semantics.rooms) {
+    if (!r.box || r.box.w <= 0.02 || r.box.h <= 0.02) continue;
+    const x1 = (r.box.x * W - tf.originPxX) / tf.pixelsPerMeter;
+    const z1 = (r.box.y * H - tf.originPxY) / tf.pixelsPerMeter;
+    const x2 = ((r.box.x + r.box.w) * W - tf.originPxX) / tf.pixelsPerMeter;
+    const z2 = ((r.box.y + r.box.h) * H - tf.originPxY) / tf.pixelsPerMeter;
+    const w = Math.abs(x2 - x1);
+    const d = Math.abs(z2 - z1);
+    minX = Math.min(minX, x1, x2);
+    maxX = Math.max(maxX, x1, x2);
+    minZ = Math.min(minZ, z1, z2);
+    maxZ = Math.max(maxZ, z1, z2);
+    const printed = parseDimensionPair(r.dimensionText);
+    if (printed) {
+      const ratio = pairRatio(printed, [w, d]);
+      if (ratio !== null) pairSamples.push({ name: r.name, ratio });
+      continue;
+    }
+    const areaSqM = parseAreaSqM(r.dimensionText);
+    if (areaSqM !== null && w * d >= 0.5) {
+      areaSamples.push({ name: r.name, ratio: Math.sqrt(areaSqM / (w * d)) });
+    }
+  }
+
+  const samples = pairSamples.length > 0 ? pairSamples : areaSamples;
+  if (samples.length > 0) {
+    const med = median(samples.map((s) => s.ratio));
+    const outliers = samples.filter((s) => Math.abs(s.ratio / med - 1) > 0.25).map((s) => s.name);
+    const kept = samples.filter((s) => Math.abs(s.ratio / med - 1) <= 0.25).map((s) => s.ratio);
+    const factor = median(kept.length > 0 ? kept : [med]);
+    const mad = median(kept.map((v) => Math.abs(v - factor)));
+    return {
+      factor,
+      source: "printed-room-dimensions",
+      samples: kept.length,
+      spreadPct: kept.length > 1 ? r2((mad / factor) * 100) : null,
+      outliers,
+      convention: "clear",
+    };
+  }
+
+  const ow = parseSingleLength(semantics.overallWidthText);
+  const od = parseSingleLength(semantics.overallDepthText);
+  if ((ow || od) && Number.isFinite(minX)) {
+    const fw = Math.max(0.5, maxX - minX);
+    const fd = Math.max(0.5, maxZ - minZ);
+    const factor = ow && od ? pairRatio([ow, od], [fw, fd]) : ow ? ow / fw : od! / fd;
+    if (factor !== null && Number.isFinite(factor)) {
+      return {
+        factor,
+        source: "overall-dimensions",
+        samples: ow && od ? 2 : 1,
+        spreadPct: null,
+        outliers: [],
+      };
+    }
+  }
+  return null;
 }
 
 function overallFactor(
@@ -532,6 +706,89 @@ export function resolveRoomType(aiType: string, name: string): RoomType {
 
 function contains(b: { minX: number; maxX: number; minZ: number; maxZ: number }, p: [number, number], tol: number) {
   return p[0] >= b.minX - tol && p[0] <= b.maxX + tol && p[1] >= b.minZ - tol && p[1] <= b.maxZ + tol;
+}
+
+type Rect2D = { minX: number; maxX: number; minZ: number; maxZ: number };
+
+function iou(a: Rect2D, b: Rect2D): number {
+  const ix = Math.max(0, Math.min(a.maxX, b.maxX) - Math.max(a.minX, b.minX));
+  const iz = Math.max(0, Math.min(a.maxZ, b.maxZ) - Math.max(a.minZ, b.minZ));
+  const inter = ix * iz;
+  if (inter <= 0) return 0;
+  const areaA = Math.max(0, a.maxX - a.minX) * Math.max(0, a.maxZ - a.minZ);
+  const areaB = Math.max(0, b.maxX - b.minX) * Math.max(0, b.maxZ - b.minZ);
+  const union = areaA + areaB - inter;
+  return union > 0 ? inter / union : 0;
+}
+
+function distToBounds(p: [number, number], b: Rect2D): number {
+  const dx = Math.max(b.minX - p[0], 0, p[0] - b.maxX);
+  const dz = Math.max(b.minZ - p[1], 0, p[1] - b.maxZ);
+  return Math.hypot(dx, dz);
+}
+
+/**
+ * When a single detected room contains >= 2 AI labels with mostly separate
+ * boxes (e.g. open-plan Living / Dining / Kitchen), replace it with sub-zone
+ * RoomElements clamped to the parent bounds so each zone gets its own type,
+ * floor material, and furniture without adding solid partition walls.
+ */
+function splitMergedRoomByBoxes(
+  parent: RoomElement,
+  labels: PlanSemantics["rooms"],
+  toM: (nx: number, ny: number) => [number, number]
+): RoomElement[] | null {
+  const pb = parent.bounds;
+  const candidates: { label: PlanSemantics["rooms"][number]; rect: Rect2D }[] = [];
+  for (const label of labels) {
+    if (!label.box || label.box.w <= 0.02 || label.box.h <= 0.02) continue;
+    const [x1, z1] = toM(label.box.x, label.box.y);
+    const [x2, z2] = toM(label.box.x + label.box.w, label.box.y + label.box.h);
+    const rawMinX = Math.min(x1, x2);
+    const rawMaxX = Math.max(x1, x2);
+    const rawMinZ = Math.min(z1, z2);
+    const rawMaxZ = Math.max(z1, z2);
+    const rawArea = Math.max(0.01, (rawMaxX - rawMinX) * (rawMaxZ - rawMinZ));
+    const clamped: Rect2D = {
+      minX: r2(Math.max(pb.minX, rawMinX)),
+      maxX: r2(Math.min(pb.maxX, rawMaxX)),
+      minZ: r2(Math.max(pb.minZ, rawMinZ)),
+      maxZ: r2(Math.min(pb.maxZ, rawMaxZ)),
+    };
+    const w = clamped.maxX - clamped.minX;
+    const d = clamped.maxZ - clamped.minZ;
+    if (w < 0.8 || d < 0.8) continue;
+    if ((w * d) / rawArea < 0.5) continue;
+    candidates.push({ label, rect: clamped });
+  }
+  if (candidates.length < 2) return null;
+  for (let i = 0; i < candidates.length; i++) {
+    for (let j = i + 1; j < candidates.length; j++) {
+      if (iou(candidates[i].rect, candidates[j].rect) > 0.35) return null;
+    }
+  }
+  return candidates.map(({ label, rect }, idx) => {
+    const type = resolveRoomType(label.type, label.name);
+    const mat = defaultMaterialForRoom(type);
+    const open = type === "parking" || type === "balcony" || type === "terrace";
+    return {
+      ...parent,
+      id: idx === 0 ? parent.id : `${parent.id}_z${idx}`,
+      name: label.name.slice(0, 60),
+      type,
+      polygon: [
+        [rect.minX, rect.minZ],
+        [rect.maxX, rect.minZ],
+        [rect.maxX, rect.maxZ],
+        [rect.minX, rect.maxZ],
+      ],
+      bounds: rect,
+      floorMaterial: mat.mat,
+      floorColor: mat.color,
+      hasFalseCeiling: !open,
+      hasCeilingLight: !open,
+    };
+  });
 }
 
 function emptyReport(base: ParsedFloorPlanResult, s: PlanSemantics, warnings: string[]): FusionReport {

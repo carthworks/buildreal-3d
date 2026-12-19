@@ -9,10 +9,11 @@ import {
 } from "@/lib/ai/planSemantics";
 
 export const runtime = "nodejs";
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 // Stay safely under Vercel's 4.5 MB serverless request body limit.
 const MAX_IMAGE_CHARS = 4 * 1024 * 1024;
+const MAX_PDF_HINT_CHARS = 4000;
 
 /**
  * Reads room labels, printed dimensions and symbols from a floor plan image.
@@ -28,7 +29,12 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, reason: "disabled", attempts: [] });
   }
 
-  let body: { imageDataUrl?: unknown };
+  let body: {
+    imageDataUrl?: unknown;
+    imageWidth?: unknown;
+    imageHeight?: unknown;
+    pdfTextHints?: unknown;
+  };
   try {
     body = await req.json();
   } catch {
@@ -50,18 +56,32 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  const w = typeof body.imageWidth === "number" && Number.isFinite(body.imageWidth) && body.imageWidth > 0 && body.imageWidth <= 16000
+    ? body.imageWidth
+    : undefined;
+  const h = typeof body.imageHeight === "number" && Number.isFinite(body.imageHeight) && body.imageHeight > 0 && body.imageHeight <= 16000
+    ? body.imageHeight
+    : undefined;
+  const imageDims = w && h ? { width: w, height: h } : undefined;
+
+  const pdfTextHints =
+    typeof body.pdfTextHints === "string" ? body.pdfTextHints.trim().slice(0, MAX_PDF_HINT_CHARS) : "";
+  const prompt = pdfTextHints
+    ? `${PLAN_SEMANTICS_PROMPT}\n\nEmbedded PDF text strings found on this page (format: "TEXT" @(x,y) as normalized 0..1 coordinates). Use these exact strings for room names and printed dimensions where they match what is drawn:\n${pdfTextHints}`
+    : PLAN_SEMANTICS_PROMPT;
+
   try {
     const result = await visionJson(
       settings,
       {
         system: PLAN_SEMANTICS_SYSTEM,
-        prompt: PLAN_SEMANTICS_PROMPT,
+        prompt,
         imageBase64: m[2],
         mimeType: m[1],
         jsonSchema: PLAN_SEMANTICS_JSON_SCHEMA,
         schemaName: "floor_plan_semantics",
       },
-      validatePlanSemantics
+      (raw) => validatePlanSemantics(raw, imageDims)
     );
     return NextResponse.json({
       ok: true,

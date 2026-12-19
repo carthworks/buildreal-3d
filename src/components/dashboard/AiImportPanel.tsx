@@ -76,14 +76,28 @@ export function AiImportToggle({
 
 /** What the AI changed, how the scale was set, and what to check. */
 export function AiImportReportCard({ outcome }: { outcome: AiImportOutcome }) {
-  const { report, ai } = outcome;
+  const { report, ai, pdf } = outcome;
 
   if (!report) {
-    if (!ai.fallbackReason) return null;
+    if (!ai.fallbackReason && !pdf) return null;
     return (
-      <div className="flex items-start gap-1.5 rounded-md border border-amber-500/30 bg-amber-500/10 p-2 text-[11px] text-amber-200">
-        <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
-        <span>{ai.fallbackReason}</span>
+      <div className="space-y-1.5 rounded-md border border-amber-500/30 bg-amber-500/10 p-2 text-[11px] text-amber-200">
+        {ai.fallbackReason && (
+          <div className="flex items-start gap-1.5">
+            <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
+            <div className="space-y-1">
+              <p>{ai.fallbackReason}</p>
+              <Link href="/settings#ai-engine" className="inline-block text-[10px] underline text-amber-300 hover:text-amber-100">
+                Check AI Engine Settings
+              </Link>
+            </div>
+          </div>
+        )}
+        {pdf && pdf.pageCount > 1 && (
+          <p className="text-[10px] text-amber-200/80">
+            PDF page {pdf.pageNumber} of {pdf.pageCount}
+          </p>
+        )}
       </div>
     );
   }
@@ -97,14 +111,22 @@ export function AiImportReportCard({ outcome }: { outcome: AiImportOutcome }) {
       ? "From overall building dimensions"
       : "Assumed: no readable dimensions";
 
+  const sourceBadge = pdf?.textUsed
+    ? "PDF text labels"
+    : ai.model || "";
+
   return (
     <div className="rounded-md border border-sky-500/30 bg-sky-500/10 p-2 text-[11px] text-sky-100 space-y-1.5">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-2">
         <span className="font-semibold">
-          {report.mode === "fused" ? "AI labels on detected walls" : "AI room layout"}
+          {pdf?.textUsed
+            ? "PDF labels on detected walls"
+            : report.mode === "fused"
+            ? "AI labels on detected walls"
+            : "AI room layout"}
         </span>
-        <span className="text-[10px] text-sky-300/80 truncate max-w-[45%]" title={`${ai.provider} ${ai.model}`}>
-          {ai.model}
+        <span className="text-[10px] text-sky-300/80 truncate max-w-[45%]" title={pdf?.textUsed ? "Embedded PDF text" : `${ai.provider} ${ai.model}`}>
+          {sourceBadge}
         </span>
       </div>
       <dl className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 text-[10px]">
@@ -119,6 +141,15 @@ export function AiImportReportCard({ outcome }: { outcome: AiImportOutcome }) {
         </dd>
         <dt className="text-sky-300/70">Openings</dt>
         <dd>{report.openingsFromAi > 0 ? `${report.openingsFromAi} placed from symbols` : "Default placement"}</dd>
+        {pdf && (pdf.pageCount > 1 || pdf.textUsed) && (
+          <>
+            <dt className="text-sky-300/70">PDF</dt>
+            <dd>
+              Page {pdf.pageNumber} of {pdf.pageCount}
+              {pdf.textUsed ? " · embedded text used" : ""}
+            </dd>
+          </>
+        )}
         {report.northArrowDeg !== null && (
           <>
             <dt className="text-sky-300/70">North</dt>
@@ -126,6 +157,14 @@ export function AiImportReportCard({ outcome }: { outcome: AiImportOutcome }) {
           </>
         )}
       </dl>
+      {pdf?.textUsed && ai.fallbackReason && (
+        <p className="text-[10px] text-amber-200/90">
+          {ai.fallbackReason}{" "}
+          <Link href="/settings#ai-engine" className="underline text-amber-300 hover:text-amber-100">
+            Settings
+          </Link>
+        </p>
+      )}
       {report.scaleSource !== "printed-room-dimensions" && (
         <p className="text-[10px] text-amber-200">
           Check the scale: measure one known wall in the 2D editor before using sizes or areas.

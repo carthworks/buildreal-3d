@@ -37,6 +37,59 @@ export interface RoomRect {
 
 const r2 = (v: number) => Number(v.toFixed(2));
 
+/**
+ * Clusters nearly-aligned room edges (within 0.4 m) to their cluster mean so
+ * slightly gapped or overlapping AI room boxes share clean single walls instead
+ * of generating double parallel slivers.
+ */
+function snapAlignedRects(rects: RoomRect[], tol = 0.4): RoomRect[] {
+  if (rects.length < 2) return rects;
+  const out = rects.map((r) => ({ ...r }));
+
+  const snapAxis = (isX: boolean) => {
+    const vals: number[] = [];
+    for (const r of out) {
+      vals.push(isX ? r.minX : r.minZ, isX ? r.maxX : r.maxZ);
+    }
+    vals.sort((a, b) => a - b);
+    const clusters: { mean: number; members: number[] }[] = [];
+    for (const v of vals) {
+      const last = clusters[clusters.length - 1];
+      if (last && v - last.mean <= tol) {
+        last.members.push(v);
+        last.mean = last.members.reduce((a, b) => a + b, 0) / last.members.length;
+      } else {
+        clusters.push({ mean: v, members: [v] });
+      }
+    }
+    const mapCoord = (v: number) => {
+      const c = clusters.find((cl) => Math.abs(cl.mean - v) <= tol);
+      return c && c.members.length >= 2 ? r2(c.mean) : v;
+    };
+    for (const r of out) {
+      if (isX) {
+        const lo = mapCoord(r.minX);
+        const hi = mapCoord(r.maxX);
+        if (hi - lo >= 0.8) {
+          r.minX = lo;
+          r.maxX = hi;
+        }
+      } else {
+        const lo = mapCoord(r.minZ);
+        const hi = mapCoord(r.maxZ);
+        if (hi - lo >= 0.8) {
+          r.minZ = lo;
+          r.maxZ = hi;
+        }
+      }
+    }
+  };
+
+  snapAxis(true);
+  snapAxis(false);
+  return out;
+}
+
 export function floorNameForLevel(level: number): string {
   return level === 0 ? "Ground Floor" : level === 1 ? "First Floor" : `Floor ${level}`;
 }
@@ -95,13 +148,15 @@ export function synthesizeFloorFromRects(input: {
   stairPoints?: [number, number][];
 }): FloorData {
   const fid = `floor_${input.level}`;
-  const rects = input.rects.slice(0, 24).map((r) => ({
-    ...r,
-    minX: r2(r.minX),
-    maxX: r2(r.maxX),
-    minZ: r2(r.minZ),
-    maxZ: r2(r.maxZ),
-  }));
+  const rects = snapAlignedRects(
+    input.rects.slice(0, 24).map((r) => ({
+      ...r,
+      minX: r2(r.minX),
+      maxX: r2(r.maxX),
+      minZ: r2(r.minZ),
+      maxZ: r2(r.maxZ),
+    }))
+  );
 
   const fp = {
     minX: Math.min(...rects.map((r) => r.minX)),
@@ -170,11 +225,41 @@ export function synthesizeFloorFromRects(input: {
   const deduped: typeof rawSegs = [];
   for (const seg of rawSegs) {
     if (Math.hypot(seg.end[0] - seg.start[0], seg.end[1] - seg.start[1]) < 0.4) continue;
+    const isH = Math.abs(seg.start[1] - seg.end[1]) < 0.08;
+    const isV = Math.abs(seg.start[0] - seg.end[0]) < 0.08;
+
+    if (isH || isV) {
+      const a0 = isH ? Math.min(seg.start[0], seg.end[0]) : Math.min(seg.start[1], seg.end[1]);
+      const a1 = isH ? Math.max(seg.start[0], seg.end[0]) : Math.max(seg.start[1], seg.end[1]);
+      const c = isH ? (seg.start[1] + seg.end[1]) / 2 : (seg.start[0] + seg.end[0]) / 2;
+      const merged = deduped.find((d) => {
+        const dIsH = Math.abs(d.start[1] - d.end[1]) < 0.08;
+        const dIsV = Math.abs(d.start[0] - d.end[0]) < 0.08;
+        if (isH !== dIsH || isV !== dIsV) return false;
+        const dc = isH ? (d.start[1] + d.end[1]) / 2 : (d.start[0] + d.end[0]) / 2;
+        if (Math.abs(dc - c) > 0.25) return false;
+        const d0 = isH ? Math.min(d.start[0], d.end[0]) : Math.min(d.start[1], d.end[1]);
+        const d1 = isH ? Math.max(d.start[0], d.end[0]) : Math.max(d.start[1], d.end[1]);
+        return a0 <= d1 + 0.15 && a1 >= d0 - 0.15;
+      });
+      if (merged) {
+        const d0 = isH ? Math.min(merged.start[0], merged.end[0]) : Math.min(merged.start[1], merged.end[1]);
+        const d1 = isH ? Math.max(merged.start[0], merged.end[0]) : Math.max(merged.start[1], merged.end[1]);
+        const dc = isH ? (merged.start[1] + merged.end[1]) / 2 : (merged.start[0] + merged.end[0]) / 2;
+        const n0 = r2(Math.min(a0, d0));
+        const n1 = r2(Math.max(a1, d1));
+        const nc = r2(dc);
+        merged.start = isH ? [n0, nc] : [nc, n0];
+        merged.end = isH ? [n1, nc] : [nc, n1];
+        continue;
+      }
+    }
+
     const near = (a: [number, number], b: [number, number]) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.25;
     const exists = deduped.some(
       (d) => (near(d.start, seg.start) && near(d.end, seg.end)) || (near(d.start, seg.end) && near(d.end, seg.start))
     );
-    if (!exists) deduped.push(seg);
+    if (!exists) deduped.push({ start: [...seg.start], end: [...seg.end] });
   }
 
   const walls: WallElement[] = deduped.map((seg) => {

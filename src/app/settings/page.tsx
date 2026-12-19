@@ -12,16 +12,19 @@ import {
   Building2,
   CheckCircle2,
   Compass,
+  Contrast,
   Cpu,
   FileText,
   Home,
   ImagePlus,
   IndianRupee,
+  Moon,
   Palette,
   Presentation,
   RotateCcw,
   Save,
   Sparkles,
+  Sun,
   Trash2,
   UserCheck,
   Wand2,
@@ -39,6 +42,7 @@ import {
   AgentsDefaultTab,
   BrandSettings,
   DEFAULT_BRAND_SETTINGS,
+  HomeTheme,
 } from "@/types/settings";
 
 const brandSettingsSchema = z.object({
@@ -67,6 +71,7 @@ const brandSettingsSchema = z.object({
   showHomeUpdatesSection: z.boolean(),
   showWelcomeOnFirstVisit: z.boolean(),
   enableSmoothScroll: z.boolean(),
+  homeTheme: z.enum(["light", "medium", "dark"]),
 });
 
 const COLOR_SWATCHES = [
@@ -140,6 +145,7 @@ const TABS: {
       "showViewportWatermark",
       "showBlueprintTitleBlock",
       "enableSmoothScroll",
+      "homeTheme",
     ],
   },
   {
@@ -700,6 +706,57 @@ export default function SettingsPage() {
                           })
                         }
                       />
+                    </div>
+
+                    <div className="space-y-2 pt-1">
+                      <div>
+                        <Label className="text-zinc-200">Home Page Theme</Label>
+                        <p className="text-[11px] text-zinc-500">
+                          Choose the appearance of the Home landing page (Light, Medium, or Dark).
+                        </p>
+                      </div>
+                      <div
+                        role="radiogroup"
+                        aria-label="Home page theme"
+                        className="inline-flex w-full max-w-sm rounded-lg border border-zinc-800 bg-zinc-950/70 p-1 gap-1"
+                      >
+                        {(
+                          [
+                            { id: "light", label: "Light", icon: Sun },
+                            { id: "medium", label: "Medium", icon: Contrast },
+                            { id: "dark", label: "Dark", icon: Moon },
+                          ] as {
+                            id: HomeTheme;
+                            label: string;
+                            icon: React.ComponentType<{ className?: string }>;
+                          }[]
+                        ).map((opt) => {
+                          const Icon = opt.icon;
+                          const active = (live.homeTheme ?? "dark") === opt.id;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              role="radio"
+                              aria-checked={active}
+                              onClick={() =>
+                                form.setValue("homeTheme", opt.id, {
+                                  shouldDirty: true,
+                                })
+                              }
+                              className={cn(
+                                "flex flex-1 items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
+                                active
+                                  ? "bg-amber-500 text-zinc-950 shadow-sm"
+                                  : "text-zinc-400 hover:bg-zinc-800/70 hover:text-zinc-100"
+                              )}
+                            >
+                              <Icon className="h-3.5 w-3.5" />
+                              {opt.label}
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
 
                     <div className="flex items-center justify-between gap-4 pt-1">

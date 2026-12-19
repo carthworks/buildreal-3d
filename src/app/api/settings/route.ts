@@ -35,6 +35,7 @@ const brandSettingsSchema = z
     showHomeUpdatesSection: z.boolean().optional(),
     showWelcomeOnFirstVisit: z.boolean().optional(),
     enableSmoothScroll: z.boolean().optional(),
+    homeTheme: z.enum(["light", "medium", "dark"]).optional(),
   })
   .passthrough();
 

@@ -130,7 +130,7 @@ async function runJsonChain<T>(
       try {
         const text =
           target.provider === "ollama"
-            ? await callOllama(target, { ...req, prompt }, timeoutMs)
+            ? await callOllama(target, { ...req, prompt }, timeoutMs, pass > 0)
             : await callOpenAiCompatible(target, { ...req, prompt }, timeoutMs);
         const raw = extractJsonObject(text);
         const checked = validate(raw);
@@ -199,7 +199,12 @@ export async function textJson<T>(
   );
 }
 
-async function callOllama(t: Target, req: ChainPayload, timeoutMs: number): Promise<string> {
+async function callOllama(
+  t: Target,
+  req: ChainPayload,
+  timeoutMs: number,
+  plainJsonOnly = false
+): Promise<string> {
   const userMessage = req.imageBase64
     ? { role: "user", content: req.prompt, images: [req.imageBase64] }
     : { role: "user", content: req.prompt };
@@ -215,7 +220,7 @@ async function callOllama(t: Target, req: ChainPayload, timeoutMs: number): Prom
         stream: false,
         keep_alive: "10m",
         format,
-        options: { temperature: req.temperature ?? 0.1, num_ctx: 8192 },
+        options: { temperature: req.temperature ?? 0.1, num_ctx: req.imageBase64 ? 16384 : 8192 },
         messages: [
           { role: "system", content: req.system },
           userMessage,
@@ -224,9 +229,10 @@ async function callOllama(t: Target, req: ChainPayload, timeoutMs: number): Prom
     });
 
   // Structured outputs (a JSON Schema in `format`) need Ollama 0.5+.
-  // Older servers reject it; fall back to plain JSON mode.
-  let res = await send(req.jsonSchema);
-  if (res.status === 400) res = await send("json");
+  // Older servers or constrained-decoding failures reject it; fall back to plain JSON mode.
+  // On a repair pass, use plain JSON so schema-decoding quirks do not loop.
+  let res = await send(plainJsonOnly ? "json" : req.jsonSchema);
+  if (!plainJsonOnly && (res.status === 400 || res.status === 500)) res = await send("json");
   if (!res.ok) {
     throw new Error(`Ollama HTTP ${res.status}: ${(await res.text().catch(() => "")).slice(0, 200)}`);
   }
@@ -243,7 +249,10 @@ async function callOpenAiCompatible(t: Target, req: ChainPayload, timeoutMs: num
   const userContent = req.imageBase64 && req.mimeType
     ? [
         { type: "text", text: req.prompt },
-        { type: "image_url", image_url: { url: `data:${req.mimeType};base64,${req.imageBase64}` } },
+        {
+          type: "image_url",
+          image_url: { url: `data:${req.mimeType};base64,${req.imageBase64}`, detail: "high" },
+        },
       ]
     : req.prompt;
 
@@ -284,9 +293,9 @@ async function callOpenAiCompatible(t: Target, req: ChainPayload, timeoutMs: num
       return text;
     }
     lastErr = `External API HTTP ${res.status}: ${(await res.text().catch(() => "")).slice(0, 200)}`;
-    // Only a 400 suggests the response_format is unsupported. Auth, rate
+    // Only 400/422 suggests the response_format is unsupported. Auth, rate
     // limit and server errors will not improve by retrying here.
-    if (res.status !== 400) break;
+    if (res.status !== 400 && res.status !== 422) break;
   }
   throw new Error(lastErr);
 }

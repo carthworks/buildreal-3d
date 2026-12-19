@@ -1,5 +1,6 @@
 export type AgentsDefaultMode = "auto" | "offline";
 export type AgentsDefaultTab = "design" | "styler" | "vastu" | "boq";
+export type HomeTheme = "light" | "medium" | "dark";
 
 export interface BrandSettings {
   brandName: string;
@@ -29,6 +30,7 @@ export interface BrandSettings {
   showHomeUpdatesSection: boolean;
   showWelcomeOnFirstVisit: boolean;
   enableSmoothScroll: boolean;
+  homeTheme: HomeTheme;
 }
 
 export const DEFAULT_BRAND_SETTINGS: BrandSettings = {
@@ -58,4 +60,5 @@ export const DEFAULT_BRAND_SETTINGS: BrandSettings = {
   showHomeUpdatesSection: true,
   showWelcomeOnFirstVisit: true,
   enableSmoothScroll: true,
+  homeTheme: "dark",
 };

@@ -731,11 +731,15 @@ export async function parseDxfFloorPlan(
 
 /**
  * Genuine 2D Computer-Vision Floor Plan Raster Parser (JPG / PNG / rendered PDF):
- * 1. Downsamples to an analysis grid (e.g. 220px wide) preserving aspect ratio.
- * 2. Computes adaptive luminance threshold to detect dark wall strokes.
- * 3. Applies horizontal & vertical run-length line extraction to recover architectural walls.
- * 4. Runs flood-fill connected-component segmentation on enclosed floor areas to detect rooms.
- * 5. Converts pixel geometry to calibrated metric coordinates (centered at origin).
+ * 1. Downsamples to a higher-resolution analysis grid (up to 320px wide) preserving aspect ratio.
+ * 2. Computes an adaptive luminance threshold with chromatic-fill rejection so colored
+ *    gardens, furniture tints, and tiles are not misread as walls.
+ * 3. Extracts horizontal & vertical wall runs, filters thin decorative/dimension noise
+ *    when thick structural walls are present, merges collinear wall pieces, snaps
+ *    endpoints, and ranks the strongest walls.
+ * 4. Bridges door/window gaps on a segmentation grid before flood-fill connected-component
+ *    segmentation so exterior air cannot leak into rooms through doorways.
+ * 5. Tags external walls geometrically by checking exterior BFS adjacency on each side.
  */
 export async function parseRasterFloorPlan(
   imageDataUrl: string,
@@ -752,8 +756,9 @@ export async function parseRasterFloorPlan(
 
   const origW = img.naturalWidth || 800;
   const origH = img.naturalHeight || 600;
-  const gridW = Math.min(200, Math.max(96, Math.round(origW / 4)));
-  const gridH = Math.max(64, Math.round((origH / origW) * gridW));
+  const gridW = Math.min(320, Math.max(120, Math.round(origW / 3)));
+  const gridH = Math.max(80, Math.round((origH / origW) * gridW));
+  const totalPx = gridW * gridH;
 
   const canvas = document.createElement("canvas");
   canvas.width = gridW;
@@ -765,53 +770,83 @@ export async function parseRasterFloorPlan(
   ctx.drawImage(img, 0, 0, gridW, gridH);
   const { data } = ctx.getImageData(0, 0, gridW, gridH);
 
-  // Build binary wall occupancy grid (1 = wall pixel, 0 = open)
-  const mask = new Uint8Array(gridW * gridH);
-  let darkCount = 0;
-  for (let i = 0; i < gridW * gridH; i++) {
+  // Compute luminance histogram & detect inverted blueprints (white-on-blue/black)
+  const hist = new Uint32Array(256);
+  const lums = new Uint8Array(totalPx);
+  const satDiff = new Uint8Array(totalPx);
+  let darkRef = 0;
+  for (let i = 0; i < totalPx; i++) {
     const r = data[i * 4];
     const g = data[i * 4 + 1];
     const b = data[i * 4 + 2];
-    const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-    if (lum < 140) {
+    const lum = Math.round(0.299 * r + 0.587 * g + 0.114 * b);
+    lums[i] = lum;
+    hist[lum]++;
+    satDiff[i] = Math.max(r, g, b) - Math.min(r, g, b);
+    if (lum < 140) darkRef++;
+  }
+
+  const inverted = darkRef > totalPx * 0.65;
+  const mask = new Uint8Array(totalPx);
+
+  if (inverted) {
+    for (let i = 0; i < totalPx; i++) {
+      if (lums[i] >= 140) mask[i] = 1;
+    }
+  } else {
+    // Adaptive threshold from brightness distribution, clamped to avoid picking up light gray grids
+    let cum = 0;
+    let p90 = 255;
+    let p15 = 0;
+    let gotP15 = false;
+    for (let v = 0; v < 256; v++) {
+      cum += hist[v];
+      if (!gotP15 && cum >= totalPx * 0.15) {
+        p15 = v;
+        gotP15 = true;
+      }
+      if (cum >= totalPx * 0.9) {
+        p90 = v;
+        break;
+      }
+    }
+    const adaptiveThr = Math.max(125, Math.min(175, Math.round(p90 * 0.64 + p15 * 0.08)));
+    for (let i = 0; i < totalPx; i++) {
+      const lum = lums[i];
+      if (lum >= adaptiveThr) continue;
+      // Reject chromatic decorative fills (green gardens, beige beds/sofas, blue pools)
+      if (satDiff[i] > 45 && lum > 85) continue;
       mask[i] = 1;
-      darkCount++;
     }
   }
 
-  // If drawing is inverted (blueprint white-on-blue/black), invert detection
-  if (darkCount > gridW * gridH * 0.65) {
-    for (let i = 0; i < gridW * gridH; i++) {
-      mask[i] = mask[i] ? 0 : 1;
-    }
-  }
-
-  // Find bounding box of actual drawing strokes
-  let bMinX = gridW,
-    bMaxX = 0,
-    bMinY = gridH,
-    bMaxY = 0;
+  // Raw ink bounding box (fallback only)
+  let rawMinX = gridW,
+    rawMaxX = 0,
+    rawMinY = gridH,
+    rawMaxY = 0;
   for (let y = 1; y < gridH - 1; y++) {
     for (let x = 1; x < gridW - 1; x++) {
       if (mask[y * gridW + x]) {
-        if (x < bMinX) bMinX = x;
-        if (x > bMaxX) bMaxX = x;
-        if (y < bMinY) bMinY = y;
-        if (y > bMaxY) bMaxY = y;
+        if (x < rawMinX) rawMinX = x;
+        if (x > rawMaxX) rawMaxX = x;
+        if (y < rawMinY) rawMinY = y;
+        if (y > rawMaxY) rawMaxY = y;
       }
     }
   }
-
-  if (bMaxX <= bMinX + 4 || bMaxY <= bMinY + 4) {
-    bMinX = Math.round(gridW * 0.1);
-    bMaxX = Math.round(gridW * 0.9);
-    bMinY = Math.round(gridH * 0.1);
-    bMaxY = Math.round(gridH * 0.9);
+  if (rawMaxX <= rawMinX + 4 || rawMaxY <= rawMinY + 4) {
+    rawMinX = Math.round(gridW * 0.1);
+    rawMaxX = Math.round(gridW * 0.9);
+    rawMinY = Math.round(gridH * 0.1);
+    rawMaxY = Math.round(gridH * 0.9);
   }
 
-  // Horizontal & Vertical structural line detection via row/column density runs
-  const minRunH = Math.max(8, Math.round((bMaxX - bMinX) * 0.12));
-  const minRunV = Math.max(8, Math.round((bMaxY - bMinY) * 0.12));
+  // Horizontal & Vertical structural line detection via row/column runs
+  const rawSpanX = Math.max(20, rawMaxX - rawMinX);
+  const rawSpanY = Math.max(20, rawMaxY - rawMinY);
+  const minRunH = Math.max(5, Math.round(rawSpanX * 0.045));
+  const minRunV = Math.max(5, Math.round(rawSpanY * 0.045));
 
   interface GridSeg {
     x1: number;
@@ -821,21 +856,21 @@ export async function parseRasterFloorPlan(
     thicknessPx: number;
   }
 
-  const hSegs: GridSeg[] = [];
-  for (let y = bMinY; y <= bMaxY; y++) {
+  const hRuns: GridSeg[] = [];
+  for (let y = rawMinY; y <= rawMaxY; y++) {
     let runStart = -1;
     let gap = 0;
-    for (let x = bMinX; x <= bMaxX + 1; x++) {
-      const hit = x <= bMaxX && mask[y * gridW + x] === 1;
+    for (let x = rawMinX; x <= rawMaxX + 1; x++) {
+      const hit = x <= rawMaxX && mask[y * gridW + x] === 1;
       if (hit) {
         if (runStart === -1) runStart = x;
         gap = 0;
       } else if (runStart !== -1) {
         gap++;
-        if (gap > 2 || x > bMaxX) {
+        if (gap > 1 || x > rawMaxX) {
           const runEnd = x - gap;
           if (runEnd - runStart >= minRunH) {
-            hSegs.push({ x1: runStart, y1: y, x2: runEnd, y2: y, thicknessPx: 1 });
+            hRuns.push({ x1: runStart, y1: y, x2: runEnd, y2: y, thicknessPx: 1 });
           }
           runStart = -1;
           gap = 0;
@@ -844,21 +879,21 @@ export async function parseRasterFloorPlan(
     }
   }
 
-  const vSegs: GridSeg[] = [];
-  for (let x = bMinX; x <= bMaxX; x++) {
+  const vRuns: GridSeg[] = [];
+  for (let x = rawMinX; x <= rawMaxX; x++) {
     let runStart = -1;
     let gap = 0;
-    for (let y = bMinY; y <= bMaxY + 1; y++) {
-      const hit = y <= bMaxY && mask[y * gridW + x] === 1;
+    for (let y = rawMinY; y <= rawMaxY + 1; y++) {
+      const hit = y <= rawMaxY && mask[y * gridW + x] === 1;
       if (hit) {
         if (runStart === -1) runStart = y;
         gap = 0;
       } else if (runStart !== -1) {
         gap++;
-        if (gap > 2 || y > bMaxY) {
+        if (gap > 1 || y > rawMaxY) {
           const runEnd = y - gap;
           if (runEnd - runStart >= minRunV) {
-            vSegs.push({ x1: x, y1: runStart, x2: x, y2: runEnd, thicknessPx: 1 });
+            vRuns.push({ x1: x, y1: runStart, x2: x, y2: runEnd, thicknessPx: 1 });
           }
           runStart = -1;
           gap = 0;
@@ -871,11 +906,12 @@ export async function parseRasterFloorPlan(
   const mergeParallelH = (segs: GridSeg[]): GridSeg[] => {
     const merged: GridSeg[] = [];
     for (const s of segs) {
-      const match = merged.find(
-        (m) =>
-          Math.abs(m.y1 - s.y1) <= 3 &&
-          Math.min(m.x2, s.x2) - Math.max(m.x1, s.x1) > minRunH * 0.5
-      );
+      const match = merged.find((m) => {
+        if (Math.abs(m.y1 - s.y1) > 3) return false;
+        const overlap = Math.min(m.x2, s.x2) - Math.max(m.x1, s.x1);
+        const shorter = Math.max(1, Math.min(m.x2 - m.x1, s.x2 - s.x1));
+        return overlap >= Math.min(minRunH * 0.5, shorter * 0.45);
+      });
       if (match) {
         match.x1 = Math.min(match.x1, s.x1);
         match.x2 = Math.max(match.x2, s.x2);
@@ -892,11 +928,12 @@ export async function parseRasterFloorPlan(
   const mergeParallelV = (segs: GridSeg[]): GridSeg[] => {
     const merged: GridSeg[] = [];
     for (const s of segs) {
-      const match = merged.find(
-        (m) =>
-          Math.abs(m.x1 - s.x1) <= 3 &&
-          Math.min(m.y2, s.y2) - Math.max(m.y1, s.y1) > minRunV * 0.5
-      );
+      const match = merged.find((m) => {
+        if (Math.abs(m.x1 - s.x1) > 3) return false;
+        const overlap = Math.min(m.y2, s.y2) - Math.max(m.y1, s.y1);
+        const shorter = Math.max(1, Math.min(m.y2 - m.y1, s.y2 - s.y1));
+        return overlap >= Math.min(minRunV * 0.5, shorter * 0.45);
+      });
       if (match) {
         match.y1 = Math.min(match.y1, s.y1);
         match.y2 = Math.max(match.y2, s.y2);
@@ -910,8 +947,165 @@ export async function parseRasterFloorPlan(
     return merged;
   };
 
-  const finalH = mergeParallelH(hSegs).slice(0, 24);
-  const finalV = mergeParallelV(vSegs).slice(0, 24);
+  // Merge collinear wall segments separated by tiny gaps (<= 3 cells)
+  const mergeCollinearH = (segs: GridSeg[], maxGap: number): GridSeg[] => {
+    const sorted = [...segs].sort((a, b) => (Math.abs(a.y1 - b.y1) <= 2 ? a.x1 - b.x1 : a.y1 - b.y1));
+    const out: GridSeg[] = [];
+    for (const s of sorted) {
+      const m = out.find((o) => Math.abs(o.y1 - s.y1) <= 2.5 && s.x1 <= o.x2 + maxGap && s.x2 >= o.x1 - maxGap);
+      if (m) {
+        const w1 = Math.max(1, m.x2 - m.x1);
+        const w2 = Math.max(1, s.x2 - s.x1);
+        m.y1 = (m.y1 * w1 + s.y1 * w2) / (w1 + w2);
+        m.y2 = m.y1;
+        m.x1 = Math.min(m.x1, s.x1);
+        m.x2 = Math.max(m.x2, s.x2);
+        m.thicknessPx = Math.max(m.thicknessPx, s.thicknessPx);
+      } else {
+        out.push({ ...s });
+      }
+    }
+    return out;
+  };
+
+  const mergeCollinearV = (segs: GridSeg[], maxGap: number): GridSeg[] => {
+    const sorted = [...segs].sort((a, b) => (Math.abs(a.x1 - b.x1) <= 2 ? a.y1 - b.y1 : a.x1 - b.x1));
+    const out: GridSeg[] = [];
+    for (const s of sorted) {
+      const m = out.find((o) => Math.abs(o.x1 - s.x1) <= 2.5 && s.y1 <= o.y2 + maxGap && s.y2 >= o.y1 - maxGap);
+      if (m) {
+        const w1 = Math.max(1, m.y2 - m.y1);
+        const w2 = Math.max(1, s.y2 - s.y1);
+        m.x1 = (m.x1 * w1 + s.x1 * w2) / (w1 + w2);
+        m.x2 = m.x1;
+        m.y1 = Math.min(m.y1, s.y1);
+        m.y2 = Math.max(m.y2, s.y2);
+        m.thicknessPx = Math.max(m.thicknessPx, s.thicknessPx);
+      } else {
+        out.push({ ...s });
+      }
+    }
+    return out;
+  };
+
+  let candH = mergeCollinearH(mergeParallelH(hRuns), 3);
+  let candV = mergeCollinearV(mergeParallelV(vRuns), 3);
+
+  // Drop thin outer dimension lines, title underlines, and dense hatching when thick walls exist
+  const thickAll = [...candH, ...candV].filter((s) => s.thicknessPx >= 2);
+  const segLen = (s: GridSeg) => Math.hypot(s.x2 - s.x1, s.y2 - s.y1);
+  const thickTotalLen = thickAll.reduce((acc, s) => acc + segLen(s), 0);
+
+  if (thickAll.length >= 6 && thickTotalLen >= Math.max(rawSpanX, rawSpanY) * 1.4) {
+    // Prefer solid thick walls (thicknessPx >= 2) to reject text, furniture outlines,
+    // dimension lines, and title underlines. Only fall back to thin lines if too few
+    // thick walls exist to form a plan.
+    const fH = candH.filter((s) => s.thicknessPx >= 2);
+    const fV = candV.filter((s) => s.thicknessPx >= 2);
+    if (fH.length >= 2 && fV.length >= 2 && fH.length + fV.length >= 6) {
+      candH = fH;
+      candV = fV;
+    }
+  }
+
+  // Filter out tightly packed parallel thin-line hatch runs (e.g. stairs or paving patterns)
+  const dropThinHatch = (segs: GridSeg[], isH: boolean): GridSeg[] => {
+    return segs.filter((s) => {
+      if (s.thicknessPx >= 3) return true;
+      const coord = isH ? s.y1 : s.x1;
+      const len = segLen(s);
+      let closeParallel = 0;
+      for (const o of segs) {
+        if (o === s || o.thicknessPx >= 3) continue;
+        const oc = isH ? o.y1 : o.x1;
+        if (Math.abs(oc - coord) > 8) continue;
+        const overlap = isH
+          ? Math.min(s.x2, o.x2) - Math.max(s.x1, o.x1)
+          : Math.min(s.y2, o.y2) - Math.max(s.y1, o.y1);
+        if (overlap > len * 0.55) closeParallel++;
+      }
+      return closeParallel < 4;
+    });
+  };
+  const nhH = dropThinHatch(candH, true);
+  const nhV = dropThinHatch(candV, false);
+  if (nhH.length + nhV.length >= 6) {
+    candH = nhH;
+    candV = nhV;
+  }
+
+  // Rank walls by strength (length * sqrt(thickness)) instead of arbitrary top-down order
+  const rankWall = (s: GridSeg) => segLen(s) * Math.sqrt(Math.max(1, s.thicknessPx));
+  const finalH = [...candH].sort((a, b) => rankWall(b) - rankWall(a)).slice(0, 48);
+  const finalV = [...candV].sort((a, b) => rankWall(b) - rankWall(a)).slice(0, 48);
+
+  // Compute structural bounding box from kept walls (avoids titles / dimension lines / borders)
+  let bMinX = rawMinX,
+    bMaxX = rawMaxX,
+    bMinY = rawMinY,
+    bMaxY = rawMaxY;
+  const keptAll = [...finalH, ...finalV];
+  if (keptAll.length >= 4) {
+    bMinX = gridW;
+    bMaxX = 0;
+    bMinY = gridH;
+    bMaxY = 0;
+    for (const s of keptAll) {
+      bMinX = Math.min(bMinX, s.x1, s.x2);
+      bMaxX = Math.max(bMaxX, s.x1, s.x2);
+      bMinY = Math.min(bMinY, s.y1, s.y2);
+      bMaxY = Math.max(bMaxY, s.y1, s.y2);
+    }
+    if (bMaxX <= bMinX + 4 || bMaxY <= bMinY + 4) {
+      bMinX = rawMinX;
+      bMaxX = rawMaxX;
+      bMinY = rawMinY;
+      bMaxY = rawMaxY;
+    }
+  }
+
+  // Snap H/V wall endpoints gently to perpendicular walls to close minor corner gaps
+  const structSpan = Math.max(20, Math.max(bMaxX - bMinX, bMaxY - bMinY));
+  const snapTol = Math.max(4, Math.round(structSpan * 0.03));
+  for (const h of finalH) {
+    for (const v of finalV) {
+      if (h.y1 < v.y1 - snapTol || h.y1 > v.y2 + snapTol) continue;
+      if (Math.abs(h.x1 - v.x1) <= snapTol) h.x1 = v.x1;
+      if (Math.abs(h.x2 - v.x1) <= snapTol) h.x2 = v.x1;
+    }
+  }
+  for (const v of finalV) {
+    for (const h of finalH) {
+      if (v.x1 < h.x1 - snapTol || v.x1 > h.x2 + snapTol) continue;
+      if (Math.abs(v.y1 - h.y1) <= snapTol) v.y1 = h.y1;
+      if (Math.abs(v.y2 - h.y1) <= snapTol) v.y2 = h.y1;
+    }
+  }
+
+  // Drop short isolated floating fragments (usually bold room text or title snippets)
+  // that do not connect to any perpendicular wall at either end.
+  const connTol = Math.max(6, Math.round(structSpan * 0.04));
+  const minFloatingLen = structSpan * 0.22;
+  const hTouchesV = (h: GridSeg) =>
+    finalV.some(
+      (v) =>
+        v.x1 >= h.x1 - connTol &&
+        v.x1 <= h.x2 + connTol &&
+        h.y1 >= v.y1 - connTol &&
+        h.y1 <= v.y2 + connTol
+    );
+  const vTouchesH = (v: GridSeg) =>
+    finalH.some(
+      (h) =>
+        h.y1 >= v.y1 - connTol &&
+        h.y1 <= v.y2 + connTol &&
+        v.x1 >= h.x1 - connTol &&
+        v.x1 <= h.x2 + connTol
+    );
+  const connH = finalH.filter((h) => segLen(h) >= minFloatingLen || hTouchesV(h));
+  const connV = finalV.filter((v) => segLen(v) >= minFloatingLen || vTouchesH(v));
+  const activeH = connH.length + connV.length >= 4 ? connH : finalH;
+  const activeV = connH.length + connV.length >= 4 ? connV : finalV;
 
   // Convert grid coordinates to meters using calibration or sensible architectural default (~12.5m span)
   const buildingSpanGrid = Math.max(10, bMaxX - bMinX);
@@ -929,59 +1123,19 @@ export async function parseRasterFloorPlan(
     Number(((gy - centerGY) / gridCellsPerMeter).toFixed(2)),
   ];
 
-  const fid = `floor_${targetLevel}`;
-  let walls: WallElement[] = [];
-
-  for (const s of [...finalH, ...finalV]) {
-    const start = toM(s.x1, s.y1);
-    const end = toM(s.x2, s.y2);
-    if (Math.hypot(end[0] - start[0], end[1] - start[1]) < 0.7) continue;
-    const isExt =
-      Math.abs(s.y1 - bMinY) <= 4 ||
-      Math.abs(s.y1 - bMaxY) <= 4 ||
-      Math.abs(s.x1 - bMinX) <= 4 ||
-      Math.abs(s.x1 - bMaxX) <= 4 ||
-      s.thicknessPx >= 3;
-    walls.push({
-      id: generateId("w"),
-      floorId: fid,
-      start,
-      end,
-      thickness: isExt ? EXT_WALL_T : INT_WALL_T,
-      height: DEFAULT_WALL_H,
-      isExternal: isExt,
-    });
-  }
-
-  // Guarantee perimeter closure from the detected bounding envelope if image was very faint
-  if (walls.length < 4) {
-    const [minXm, minZm] = toM(bMinX, bMinY);
-    const [maxXm, maxZm] = toM(bMaxX, bMaxY);
-    const midX = Number(((minXm + maxXm) / 2).toFixed(2));
-    const midZ = Number(((minZm + maxZm) / 2).toFixed(2));
-    walls = [
-      { id: generateId("w"), floorId: fid, start: [minXm, minZm], end: [maxXm, minZm], thickness: EXT_WALL_T, height: DEFAULT_WALL_H, isExternal: true },
-      { id: generateId("w"), floorId: fid, start: [maxXm, minZm], end: [maxXm, maxZm], thickness: EXT_WALL_T, height: DEFAULT_WALL_H, isExternal: true },
-      { id: generateId("w"), floorId: fid, start: [minXm, maxZm], end: [maxXm, maxZm], thickness: EXT_WALL_T, height: DEFAULT_WALL_H, isExternal: true },
-      { id: generateId("w"), floorId: fid, start: [minXm, minZm], end: [minXm, maxZm], thickness: EXT_WALL_T, height: DEFAULT_WALL_H, isExternal: true },
-      { id: generateId("w"), floorId: fid, start: [midX, minZm], end: [midX, maxZm], thickness: INT_WALL_T, height: DEFAULT_WALL_H, isExternal: false },
-      { id: generateId("w"), floorId: fid, start: [minXm, midZ], end: [midX, midZ], thickness: INT_WALL_T, height: DEFAULT_WALL_H, isExternal: false },
-    ];
-  }
-
-  // Flood-fill room segmentation on a rasterized wall grid
-  const segGrid = new Uint8Array(gridW * gridH);
-  const drawWallOnSeg = (w: WallElement) => {
-    const gx1 = Math.round(w.start[0] * gridCellsPerMeter + centerGX);
-    const gy1 = Math.round(w.start[1] * gridCellsPerMeter + centerGY);
-    const gx2 = Math.round(w.end[0] * gridCellsPerMeter + centerGX);
-    const gy2 = Math.round(w.end[1] * gridCellsPerMeter + centerGY);
-    const steps = Math.max(Math.abs(gx2 - gx1), Math.abs(gy2 - gy1), 1);
+  // Build segmentation grid with walls + bridged doorway/window gaps so exterior BFS cannot leak inside
+  const segGrid = new Uint8Array(totalPx);
+  const drawGridLine = (gx1: number, gy1: number, gx2: number, gy2: number, radius = 1) => {
+    const ix1 = Math.round(gx1);
+    const iy1 = Math.round(gy1);
+    const ix2 = Math.round(gx2);
+    const iy2 = Math.round(gy2);
+    const steps = Math.max(Math.abs(ix2 - ix1), Math.abs(iy2 - iy1), 1);
     for (let i = 0; i <= steps; i++) {
-      const gx = Math.round(gx1 + ((gx2 - gx1) * i) / steps);
-      const gy = Math.round(gy1 + ((gy2 - gy1) * i) / steps);
-      for (let dy = -1; dy <= 1; dy++) {
-        for (let dx = -1; dx <= 1; dx++) {
+      const gx = Math.round(ix1 + ((ix2 - ix1) * i) / steps);
+      const gy = Math.round(iy1 + ((iy2 - iy1) * i) / steps);
+      for (let dy = -radius; dy <= radius; dy++) {
+        for (let dx = -radius; dx <= radius; dx++) {
           const nx = gx + dx;
           const ny = gy + dy;
           if (nx >= 0 && nx < gridW && ny >= 0 && ny < gridH) {
@@ -991,10 +1145,64 @@ export async function parseRasterFloorPlan(
       }
     }
   };
-  walls.forEach(drawWallOnSeg);
+
+  for (const s of [...activeH, ...activeV]) {
+    drawGridLine(s.x1, s.y1, s.x2, s.y2, 1);
+  }
+
+  // Bridge remaining door/window openings on segGrid ONLY (does not alter exported walls)
+  const bridgeGap = Math.max(14, Math.round(structSpan * 0.13));
+
+  // 1) Collinear facing H segments
+  for (let i = 0; i < activeH.length; i++) {
+    for (let j = i + 1; j < activeH.length; j++) {
+      const a = activeH[i];
+      const b = activeH[j];
+      if (Math.abs(a.y1 - b.y1) > 4) continue;
+      if (a.x2 <= b.x1 && b.x1 - a.x2 <= bridgeGap) {
+        drawGridLine(a.x2, a.y1, b.x1, b.y1, 1);
+      } else if (b.x2 <= a.x1 && a.x1 - b.x2 <= bridgeGap) {
+        drawGridLine(b.x2, b.y1, a.x1, a.y1, 1);
+      }
+    }
+  }
+  // 2) Collinear facing V segments
+  for (let i = 0; i < activeV.length; i++) {
+    for (let j = i + 1; j < activeV.length; j++) {
+      const a = activeV[i];
+      const b = activeV[j];
+      if (Math.abs(a.x1 - b.x1) > 4) continue;
+      if (a.y2 <= b.y1 && b.y1 - a.y2 <= bridgeGap) {
+        drawGridLine(a.x1, a.y2, b.x1, b.y1, 1);
+      } else if (b.y2 <= a.y1 && a.y1 - b.y2 <= bridgeGap) {
+        drawGridLine(b.x1, b.y2, a.x1, a.y1, 1);
+      }
+    }
+  }
+  // 3) Wall endpoints aiming into a perpendicular wall (closes corner doorways)
+  for (const h of activeH) {
+    for (const v of activeV) {
+      if (h.y1 < v.y1 - 4 || h.y1 > v.y2 + 4) continue;
+      if (h.x1 > v.x1 && h.x1 - v.x1 <= bridgeGap) {
+        drawGridLine(v.x1, h.y1, h.x1, h.y1, 1);
+      } else if (v.x1 > h.x2 && v.x1 - h.x2 <= bridgeGap) {
+        drawGridLine(h.x2, h.y1, v.x1, h.y1, 1);
+      }
+    }
+  }
+  for (const v of activeV) {
+    for (const h of activeH) {
+      if (v.x1 < h.x1 - 4 || v.x1 > h.x2 + 4) continue;
+      if (v.y1 > h.y1 && v.y1 - h.y1 <= bridgeGap) {
+        drawGridLine(v.x1, h.y1, v.x1, v.y1, 1);
+      } else if (h.y1 > v.y2 && h.y1 - v.y2 <= bridgeGap) {
+        drawGridLine(v.x1, v.y2, v.x1, h.y1, 1);
+      }
+    }
+  }
 
   // Mark exterior space from border via BFS
-  const visited = new Uint8Array(gridW * gridH);
+  const visited = new Uint8Array(totalPx);
   const queue: number[] = [];
   for (let x = 0; x < gridW; x++) {
     queue.push(x, (gridH - 1) * gridW + x);
@@ -1014,10 +1222,74 @@ export async function parseRasterFloorPlan(
     if (y < gridH - 1) queue.push(idx + gridW);
   }
 
+  const isExteriorCell = (gx: number, gy: number): boolean => {
+    const ix = Math.round(gx);
+    const iy = Math.round(gy);
+    if (ix < 0 || ix >= gridW || iy < 0 || iy >= gridH) return true;
+    return visited[iy * gridW + ix] === 1;
+  };
+
+  const sampleSideExterior = (gx: number, gy: number, nx: number, ny: number): boolean => {
+    for (let d = 3; d <= 6; d++) {
+      if (isExteriorCell(gx + nx * d, gy + ny * d)) return true;
+    }
+    return false;
+  };
+
+  const fid = `floor_${targetLevel}`;
+  let walls: WallElement[] = [];
+
+  const pushWall = (s: GridSeg, isH: boolean) => {
+    const start = toM(s.x1, s.y1);
+    const end = toM(s.x2, s.y2);
+    if (Math.hypot(end[0] - start[0], end[1] - start[1]) < 0.6) return;
+    const mx = (s.x1 + s.x2) / 2;
+    const my = (s.y1 + s.y2) / 2;
+    const extA = isH ? sampleSideExterior(mx, my, 0, -1) : sampleSideExterior(mx, my, -1, 0);
+    const extB = isH ? sampleSideExterior(mx, my, 0, 1) : sampleSideExterior(mx, my, 1, 0);
+    const onEnvelope = isH
+      ? Math.abs(s.y1 - bMinY) <= 4 || Math.abs(s.y1 - bMaxY) <= 4
+      : Math.abs(s.x1 - bMinX) <= 4 || Math.abs(s.x1 - bMaxX) <= 4;
+    const isExt = onEnvelope || extA !== extB;
+    walls.push({
+      id: generateId("w"),
+      floorId: fid,
+      start,
+      end,
+      thickness: isExt ? EXT_WALL_T : INT_WALL_T,
+      height: DEFAULT_WALL_H,
+      isExternal: isExt,
+    });
+  };
+
+  activeH.forEach((s) => pushWall(s, true));
+  activeV.forEach((s) => pushWall(s, false));
+
+  // Guarantee perimeter closure from the detected bounding envelope if image was very faint
+  if (walls.length < 4) {
+    const [minXm, minZm] = toM(bMinX, bMinY);
+    const [maxXm, maxZm] = toM(bMaxX, bMaxY);
+    const midX = Number(((minXm + maxXm) / 2).toFixed(2));
+    const midZ = Number(((minZm + maxZm) / 2).toFixed(2));
+    walls = [
+      { id: generateId("w"), floorId: fid, start: [minXm, minZm], end: [maxXm, minZm], thickness: EXT_WALL_T, height: DEFAULT_WALL_H, isExternal: true },
+      { id: generateId("w"), floorId: fid, start: [maxXm, minZm], end: [maxXm, maxZm], thickness: EXT_WALL_T, height: DEFAULT_WALL_H, isExternal: true },
+      { id: generateId("w"), floorId: fid, start: [minXm, maxZm], end: [maxXm, maxZm], thickness: EXT_WALL_T, height: DEFAULT_WALL_H, isExternal: true },
+      { id: generateId("w"), floorId: fid, start: [minXm, minZm], end: [minXm, maxZm], thickness: EXT_WALL_T, height: DEFAULT_WALL_H, isExternal: true },
+      { id: generateId("w"), floorId: fid, start: [midX, minZm], end: [midX, maxZm], thickness: INT_WALL_T, height: DEFAULT_WALL_H, isExternal: false },
+      { id: generateId("w"), floorId: fid, start: [minXm, midZ], end: [midX, midZ], thickness: INT_WALL_T, height: DEFAULT_WALL_H, isExternal: false },
+    ];
+  }
+
   // Extract enclosed interior connected components as rooms
+  const minCompCells = Math.max(25, Math.round(totalPx * 0.0008));
   const detectedRects: { minX: number; maxX: number; minZ: number; maxZ: number }[] = [];
-  for (let y = bMinY + 2; y < bMaxY - 2; y++) {
-    for (let x = bMinX + 2; x < bMaxX - 2; x++) {
+  const yStart = Math.max(1, Math.floor(bMinY) + 1);
+  const yEnd = Math.min(gridH - 1, Math.ceil(bMaxY) - 1);
+  const xStart = Math.max(1, Math.floor(bMinX) + 1);
+  const xEnd = Math.min(gridW - 1, Math.ceil(bMaxX) - 1);
+  for (let y = yStart; y < yEnd; y++) {
+    for (let x = xStart; x < xEnd; x++) {
       const startIdx = y * gridW + x;
       if (visited[startIdx] || segGrid[startIdx]) continue;
       let count = 0;
@@ -1038,16 +1310,16 @@ export async function parseRasterFloorPlan(
         if (cy2 > rMaxY) rMaxY = cy2;
         const nbrs = [cur - 1, cur + 1, cur - gridW, cur + gridW];
         for (const n of nbrs) {
-          if (n >= 0 && n < gridW * gridH && !visited[n] && !segGrid[n]) {
+          if (n >= 0 && n < totalPx && !visited[n] && !segGrid[n]) {
             visited[n] = 1;
             compQ.push(n);
           }
         }
       }
-      if (count >= 45) {
+      if (count >= minCompCells) {
         const [minXm, minZm] = toM(rMinX, rMinY);
         const [maxXm, maxZm] = toM(rMaxX, rMaxY);
-        if (maxXm - minXm >= 1.3 && maxZm - minZm >= 1.3) {
+        if (maxXm - minXm >= 0.85 && maxZm - minZm >= 0.85) {
           detectedRects.push({ minX: minXm, maxX: maxXm, minZ: minZm, maxZ: maxZm });
         }
       }
@@ -1061,7 +1333,7 @@ export async function parseRasterFloorPlan(
     detectedRects.push({ minX: minXm, maxX: maxXm, minZ: minZm, maxZ: maxZm });
   }
 
-  const rooms = classifyRoomsByGeometry(fid, detectedRects.slice(0, 12));
+  const rooms = classifyRoomsByGeometry(fid, detectedRects.slice(0, 24));
   const openings = synthesizeOpeningsForWalls(fid, walls);
 
   const floor = autoFurnishFloor({

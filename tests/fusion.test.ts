@@ -6,14 +6,15 @@
  * vision model would read, so this tests the deterministic half (matching,
  * scale, fallbacks) without a model. Real-model accuracy needs real scans.
  */
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { createCanvas, loadImage, Image as NImage } from "@napi-rs/canvas";
 // ---- minimal browser shims for the raster parser ----
 (globalThis as any).Image = NImage;
 (globalThis as any).document = { createElement: (t: string) => { if (t !== "canvas") throw new Error(t); return createCanvas(300, 150); } };
 
-import { parseDimensionPair, parseSingleLength } from "@/lib/ai/dimensions";
+import { parseAreaSqM, parseDimensionPair, parseSingleLength } from "@/lib/ai/dimensions";
 import { validatePlanSemantics, PlanSemantics, PLAN_SEMANTICS_JSON_SCHEMA } from "@/lib/ai/planSemantics";
+import { extractSemanticsFromPdfText, formatPdfTextHints } from "@/lib/ai/pdfTextSemantics";
 import { parseRasterFloorPlan } from "@/lib/floorPlanParser";
 import { fusePlan, resolveRoomType } from "@/lib/ai/fusePlan";
 
@@ -35,6 +36,9 @@ const dimCases: [string, [number, number] | null][] = [
   [`360cm x 300cm`, [3.6, 3.0]],
   [`12 × 10`, [ft(12), ft(10)]],
   [`12 by 10 ft`, [ft(12), ft(10)]],
+  [`(16'-0" x 14'-0")`, [ft(16), ft(14)]],
+  [`350 x 500`, [3.5, 5.0]],
+  [`275 x 170`, [2.75, 1.7]],
   [``, null],
   [`KITCHEN`, null],
   [`12'14" x 10'`, null],
@@ -46,6 +50,10 @@ for (const [t, exp] of dimCases) {
 }
 check(`single 44'3"`, near(parseSingleLength(`44'3"`) ?? 0, ft(44, 3), 0.01));
 check(`single 13.5 m`, near(parseSingleLength(`13.5 m`) ?? 0, 13.5, 0.01));
+check(`single NORTH: 53'-0"`, near(parseSingleLength(`NORTH: 53'-0"`) ?? 0, ft(53), 0.01));
+check(`single 9.00 MTS.`, near(parseSingleLength(`9.00 MTS.`) ?? 0, 9.0, 0.01));
+check(`area 103 SQ. FT`, near(parseAreaSqM(`103 SQ. FT`) ?? 0, 103 * 0.09290304, 0.05));
+check(`area 14.5 m²`, near(parseAreaSqM(`14.5 m²`) ?? 0, 14.5, 0.01));
 
 // ---- room types ----
 for (const [name, ai, exp] of [["Master Bed", "living", "bedroom"], ["Toilet", "living", "bathroom"], ["Pooja", "living", "utility"], ["Hall", "bedroom", "living"], ["Sit-out", "porch", "porch"], ["Den", "bedroom", "bedroom"], ["Xyz", "nonsense", "living"]] as const) {
@@ -58,6 +66,47 @@ const v = validatePlanSemantics(messy);
 check("validate messy", v.ok && v.data.rooms.length === 1 && v.data.rooms[0].labelY === 1 && v.data.openings[0]?.kind === "door", JSON.stringify(v).slice(0, 200));
 check("validate no rooms -> error", !validatePlanSemantics({ rooms: [] }).ok);
 check("json schema has rooms", JSON.stringify(PLAN_SEMANTICS_JSON_SCHEMA).includes('"labelX"'));
+check("json schema strips $schema", !("$schema" in PLAN_SEMANTICS_JSON_SCHEMA));
+
+// Coordinate auto-normalization & alternate box formats
+const pct = validatePlanSemantics({
+  rooms: [{ name: "Living", type: "living", labelX: 25, labelY: 50, dimensionText: "14' x 12'", box: [10, 20, 40, 80] }],
+  openings: [{ kind: "main_door", x: 25, y: 80 }],
+});
+check("validate 0..100% + [x1,y1,x2,y2] box", pct.ok && near(pct.data.rooms[0].labelX, 0.25, 0.01) && near(pct.data.rooms[0].box?.w ?? 0, 0.3, 0.01) && near(pct.data.openings[0].y, 0.8, 0.01));
+
+const grid1000 = validatePlanSemantics({
+  rooms: [{ name: "Kitchen", type: "kitchen", labelX: 750, labelY: 250, box: { x1: 600, y1: 100, x2: 900, y2: 400 } }],
+}, { width: 1600, height: 1200 });
+check("validate 0..1000 + {x1,y1,x2,y2} box", grid1000.ok && near(grid1000.data.rooms[0].labelX, 0.75, 0.01) && near(grid1000.data.rooms[0].box?.h ?? 0, 0.3, 0.01));
+
+const pxCoords = validatePlanSemantics({
+  rooms: [{ name: "Bedroom", type: "bedroom", labelX: 1200, labelY: 600, box: { x: 800, y: 200, w: 600, h: 500 } }],
+}, { width: 1600, height: 1200 });
+check("validate pixel coords with imageDims", pxCoords.ok && near(pxCoords.data.rooms[0].labelX, 0.75, 0.01) && near(pxCoords.data.rooms[0].labelY, 0.5, 0.01) && near(pxCoords.data.rooms[0].box?.w ?? 0, 0.375, 0.01));
+
+// Embedded PDF text extraction & prompt hint formatting
+const pdfItems = [
+  { text: "GROUND FLOOR PLAN", nx: 0.5, ny: 0.06 },
+  { text: "LIVING ROOM", nx: 0.3, ny: 0.35 },
+  { text: "16'-0\" x 14'-0\"", nx: 0.3, ny: 0.39 },
+  { text: "KITCHEN", nx: 0.7, ny: 0.35 },
+  { text: "10'-0\" x 12'-0\"", nx: 0.7, ny: 0.39 },
+  { text: "BEDROOM", nx: 0.3, ny: 0.7 },
+  { text: "103 SQ. FT", nx: 0.3, ny: 0.74 },
+  { text: "NORTH: 40'-0\"", nx: 0.5, ny: 0.12 },
+];
+const pdfSem = extractSemanticsFromPdfText(pdfItems);
+check(
+  "extractSemanticsFromPdfText pairs rooms + dims",
+  !!pdfSem &&
+    pdfSem.rooms.length === 3 &&
+    pdfSem.rooms[0].dimensionText.includes("16'-0\"") &&
+    pdfSem.rooms[2].dimensionText.includes("103 SQ. FT") &&
+    pdfSem.overallWidthText.includes("40'-0\""),
+  JSON.stringify(pdfSem?.rooms.map((r) => [r.name, r.dimensionText]))
+);
+check("formatPdfTextHints non-empty", formatPdfTextHints(pdfItems).includes("LIVING ROOM"));
 
 // ---- B/C. fusion on the sample plans ----
 function semanticsFromSvg(svg: string, opts: { jitter?: number; dims?: boolean; overall?: boolean }): PlanSemantics {
@@ -115,6 +164,49 @@ async function run(file: string, render: number, opts: Parameters<typeof semanti
   check("overall: scale within 8%", c2.report.scaleSource === "overall-dimensions" && Math.abs(c2.ppmErr) < 8, `${c2.ppmErr.toFixed(1)}%`);
   const d = await run("01-modern-3bhk-ground-floor.svg", 2, { dims: false }, "no dims");
   check("no dims: assumed + warning", d.report.scaleSource === "assumed" && d.report.warnings.length > 0);
+
+  // ai-layout scale calibration from AI boxes + opening snapping
+  const synthBase = await parseRasterFloorPlan(
+    createCanvas(800, 600).toDataURL("image/png"),
+    "blank.png",
+    0
+  );
+  const aiBoxSem: PlanSemantics = {
+    planTitle: "Test AI Layout",
+    overallWidthText: "",
+    overallDepthText: "",
+    northArrowDeg: null,
+    rooms: [
+      { name: "Living Room", type: "living", labelX: 0.3, labelY: 0.5, dimensionText: "16' x 12'", box: { x: 0.1, y: 0.2, w: 0.4, h: 0.6 } },
+      { name: "Bedroom", type: "bedroom", labelX: 0.7, labelY: 0.5, dimensionText: "12' x 12'", box: { x: 0.5, y: 0.2, w: 0.3, h: 0.6 } },
+    ],
+    openings: [
+      { kind: "main_door", x: 0.3, y: 0.8 },
+      { kind: "window", x: 0.1, y: 0.5 },
+      { kind: "door", x: 0.5, y: 0.5 },
+    ],
+    stairs: [],
+  };
+  const aiLayoutRes = await fusePlan({ imageDataUrl: synthBase.imageDataUrl!, fileName: "blank.png", targetLevel: 0, semantics: aiBoxSem, base: synthBase });
+  check(
+    "ai-layout calibrates scale + snaps openings",
+    aiLayoutRes.report.mode === "ai-layout" &&
+      aiLayoutRes.report.scaleSource === "printed-room-dimensions" &&
+      aiLayoutRes.report.openingsFromAi >= 2,
+    JSON.stringify({ mode: aiLayoutRes.report.mode, scale: aiLayoutRes.report.scaleSource, openingsFromAi: aiLayoutRes.report.openingsFromAi, ppm: aiLayoutRes.report.pixelsPerMeter })
+  );
+
+  // Real incoming floor plan regression check (when icoming-plans/ is present locally)
+  for (const name of ["2D-Floor-plan_900-1024x768.webp", "2ndfloor-01.jpg", "two car01.jpeg"]) {
+    const path = `icoming-plans/${name}`;
+    if (!existsSync(path)) continue;
+    const img = await loadImage(readFileSync(path));
+    const c = createCanvas(img.width, img.height);
+    c.getContext("2d").drawImage(img, 0, 0);
+    const parsed = await parseRasterFloorPlan(c.toDataURL("image/png"), name, 0);
+    check(`real plan ${name} detects >= 3 rooms`, parsed.floor.rooms.length >= 3, `rooms=${parsed.floor.rooms.length} walls=${parsed.floor.walls.length}`);
+  }
+
   console.log(`\n${fails === 0 ? "ALL PASS" : fails + " FAILED"}`);
   process.exit(fails ? 1 : 0);
 })();
