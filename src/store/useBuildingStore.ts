@@ -34,6 +34,12 @@ import {
   computeFloorBounds,
   computeRoomBounds,
 } from "@/lib/autoFurnish";
+import {
+  detectFloorCollisions,
+  findSafePlacement,
+  resolveFloorCollisions,
+  resolveSingleFurnitureCollision,
+} from "@/lib/furnitureCollision";
 import { ftToM, generateId, inToM } from "@/lib/utils";
 
 export type LeftSidebarTab =
@@ -77,12 +83,16 @@ interface BuildingStoreState {
   view: ViewState;
   statusMessage: string;
   isSaving: boolean;
+  autoKeepFurnitureClear: boolean;
 
   // Navigation & UI
   setActiveSidebarTab: (tab: LeftSidebarTab) => void;
   setShow2DEditor: (open: boolean) => void;
   setSelectedObject: (ref: SelectedObjectRef) => void;
   setStatusMessage: (msg: string) => void;
+  setAutoKeepFurnitureClear: (enabled: boolean) => void;
+  fixFloorCollisions: (floorId?: string) => void;
+  fixFurnitureItem: (floorId: string, furnitureId: string) => void;
 
   // History
   undo: () => void;
@@ -225,6 +235,12 @@ function cloneProject(p: BuildingProject): BuildingProject {
   return JSON.parse(JSON.stringify(p));
 }
 
+function maybeKeepFloorClear(floor: FloorData, keepClear: boolean): FloorData {
+  if (!keepClear || floor.furniture.length === 0) return floor;
+  if (detectFloorCollisions(floor).count === 0) return floor;
+  return resolveFloorCollisions(floor).floor;
+}
+
 function pushHistory(
   state: BuildingStoreState,
   nextProject: BuildingProject,
@@ -324,6 +340,7 @@ export const useBuildingStore = create<BuildingStoreState>((set, get) => ({
   selectedObject: null,
   statusMessage: "Loaded Horizon Contemporary Villa (2 Floors, 12 Rooms)",
   isSaving: false,
+  autoKeepFurnitureClear: true,
 
   view: {
     cameraMode: "orbit",
@@ -349,6 +366,55 @@ export const useBuildingStore = create<BuildingStoreState>((set, get) => ({
   setShow2DEditor: (open) => set({ show2DEditor: open }),
   setSelectedObject: (ref) => set({ selectedObject: ref }),
   setStatusMessage: (msg) => set({ statusMessage: msg }),
+  setAutoKeepFurnitureClear: (enabled) =>
+    set({
+      autoKeepFurnitureClear: enabled,
+      statusMessage: enabled
+        ? "Auto-fix enabled — furniture stays aligned when walls or rooms change"
+        : "Auto-fix paused — collisions will highlight for manual review",
+    }),
+
+  fixFloorCollisions: (floorId) =>
+    set((state) => {
+      let totalMoved = 0;
+      let totalRemaining = 0;
+      const floors = state.project.floors.map((f) => {
+        if (floorId && f.id !== floorId) return f;
+        const res = resolveFloorCollisions(f);
+        totalMoved += res.movedCount;
+        totalRemaining += res.remainingCount;
+        return res.floor;
+      });
+      if (totalMoved === 0 && totalRemaining === 0) {
+        return { statusMessage: "No remaining collisions" };
+      }
+      const msg =
+        totalRemaining === 0
+          ? `Fixed ${totalMoved} object collision${totalMoved === 1 ? "" : "s"} — aligned to drawn walls & rooms`
+          : `Moved ${totalMoved} item${totalMoved === 1 ? "" : "s"}; ${totalRemaining} collision${totalRemaining === 1 ? "" : "s"} need manual space`;
+      return pushHistory(state, { ...state.project, floors }, msg);
+    }),
+
+  fixFurnitureItem: (floorId, furnitureId) =>
+    set((state) => {
+      const targetFloor = state.project.floors.find((f) => f.id === floorId);
+      const targetItem = targetFloor?.furniture.find((i) => i.id === furnitureId);
+      if (!targetFloor || !targetItem) return state;
+      const res = resolveSingleFurnitureCollision(targetFloor, furnitureId);
+      if (!res.moved) {
+        return {
+          statusMessage: "No clear space found in room — try scaling down or resizing walls",
+        };
+      }
+      const floors = state.project.floors.map((f) =>
+        f.id === floorId ? res.floor : f
+      );
+      return pushHistory(
+        state,
+        { ...state.project, floors },
+        `Moved ${targetItem.name} to a clear spot`
+      );
+    }),
 
   undo: () =>
     set((state) => {
@@ -789,7 +855,10 @@ export const useBuildingStore = create<BuildingStoreState>((set, get) => ({
       const id = generateId("w");
       const floors = state.project.floors.map((f) =>
         f.id === floorId
-          ? { ...f, walls: [...f.walls, { ...wall, id, floorId }] }
+          ? maybeKeepFloorClear(
+              { ...f, walls: [...f.walls, { ...wall, id, floorId }] },
+              state.autoKeepFurnitureClear
+            )
           : f
       );
       return pushHistory(state, { ...state.project, floors }, "Added wall");
@@ -799,10 +868,13 @@ export const useBuildingStore = create<BuildingStoreState>((set, get) => ({
     set((state) => {
       const floors = state.project.floors.map((f) =>
         f.id === floorId
-          ? {
-              ...f,
-              walls: f.walls.map((w) => (w.id === wallId ? { ...w, ...patch } : w)),
-            }
+          ? maybeKeepFloorClear(
+              {
+                ...f,
+                walls: f.walls.map((w) => (w.id === wallId ? { ...w, ...patch } : w)),
+              },
+              state.autoKeepFurnitureClear
+            )
           : f
       );
       return pushHistory(state, { ...state.project, floors });
@@ -830,7 +902,10 @@ export const useBuildingStore = create<BuildingStoreState>((set, get) => ({
       const id = generateId("op");
       const floors = state.project.floors.map((f) =>
         f.id === floorId
-          ? { ...f, openings: [...f.openings, { ...opening, id, floorId }] }
+          ? maybeKeepFloorClear(
+              { ...f, openings: [...f.openings, { ...opening, id, floorId }] },
+              state.autoKeepFurnitureClear
+            )
           : f
       );
       return pushHistory(
@@ -844,12 +919,15 @@ export const useBuildingStore = create<BuildingStoreState>((set, get) => ({
     set((state) => {
       const floors = state.project.floors.map((f) =>
         f.id === floorId
-          ? {
-              ...f,
-              openings: f.openings.map((o) =>
-                o.id === openingId ? { ...o, ...patch } : o
-              ),
-            }
+          ? maybeKeepFloorClear(
+              {
+                ...f,
+                openings: f.openings.map((o) =>
+                  o.id === openingId ? { ...o, ...patch } : o
+                ),
+              },
+              state.autoKeepFurnitureClear
+            )
           : f
       );
       return pushHistory(state, { ...state.project, floors });
@@ -873,7 +951,10 @@ export const useBuildingStore = create<BuildingStoreState>((set, get) => ({
       const id = generateId("rm");
       const floors = state.project.floors.map((f) =>
         f.id === floorId
-          ? { ...f, rooms: [...f.rooms, { ...room, id, floorId }] }
+          ? maybeKeepFloorClear(
+              { ...f, rooms: [...f.rooms, { ...room, id, floorId }] },
+              state.autoKeepFurnitureClear
+            )
           : f
       );
       return pushHistory(
@@ -887,10 +968,13 @@ export const useBuildingStore = create<BuildingStoreState>((set, get) => ({
     set((state) => {
       const floors = state.project.floors.map((f) =>
         f.id === floorId
-          ? {
-              ...f,
-              rooms: f.rooms.map((r) => (r.id === roomId ? { ...r, ...patch } : r)),
-            }
+          ? maybeKeepFloorClear(
+              {
+                ...f,
+                rooms: f.rooms.map((r) => (r.id === roomId ? { ...r, ...patch } : r)),
+              },
+              state.autoKeepFurnitureClear
+            )
           : f
       );
       return pushHistory(state, { ...state.project, floors });
@@ -964,7 +1048,7 @@ export const useBuildingStore = create<BuildingStoreState>((set, get) => ({
         type === "ceiling_fan" ||
         type === "pendant_light";
       const id = generateId("furn");
-      const item: FurnitureItem = {
+      const candidate: FurnitureItem = {
         id,
         floorId,
         roomId: room?.id ?? "unassigned",
@@ -976,6 +1060,11 @@ export const useBuildingStore = create<BuildingStoreState>((set, get) => ({
         color: "#c8bfb2",
         secondaryColor: "#5e4635",
       };
+      const item =
+        findSafePlacement(candidate, floor, floor.furniture, {
+          allowScaleDown: true,
+          preferredPosition: [cx, cz],
+        }) ?? candidate;
       const floors = state.project.floors.map((f) =>
         f.id === floorId ? { ...f, furniture: [...f.furniture, item] } : f
       );

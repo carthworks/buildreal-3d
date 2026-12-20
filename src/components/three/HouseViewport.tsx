@@ -10,10 +10,11 @@ import {
   OrthographicCamera,
   PerspectiveCamera,
 } from "@react-three/drei";
-import { Pencil, SlidersHorizontal, Upload, X } from "lucide-react";
+import { AlertTriangle, Pencil, SlidersHorizontal, Upload, Wand2, X } from "lucide-react";
 import { useBuildingStore } from "@/store/useBuildingStore";
 import { useSettingsStore } from "@/store/useSettingsStore";
 import { computeBuildingBounds, computeFloorBounds } from "@/lib/autoFurnish";
+import { detectFloorCollisions } from "@/lib/furnitureCollision";
 import { WallMesh } from "@/components/three/WallGenerator";
 import { OpeningMesh } from "@/components/three/OpeningGenerators";
 import {
@@ -77,6 +78,11 @@ const ArchitecturalScene: React.FC = () => {
 
   const buildingBounds = useMemo(
     () => computeBuildingBounds(project.floors),
+    [project.floors]
+  );
+
+  const collisionsByFloor = useMemo(
+    () => new Map(project.floors.map((f) => [f.id, detectFloorCollisions(f)])),
     [project.floors]
   );
 
@@ -387,6 +393,10 @@ const ArchitecturalScene: React.FC = () => {
                       selectedObject?.kind === "furniture" &&
                       selectedObject.id === item.id
                     }
+                    isColliding={
+                      !videoRendering &&
+                      Boolean(collisionsByFloor.get(floor.id)?.byItemId[item.id])
+                    }
                     interiorLightsOn={lighting.interiorLightsOn}
                     onSelect={() =>
                       setSelectedObject({
@@ -504,7 +514,45 @@ export const HouseViewport: React.FC<HouseViewportProps> = ({
   const setView = useBuildingStore((s) => s.setView);
   const setShow2DEditor = useBuildingStore((s) => s.setShow2DEditor);
   const setActiveSidebarTab = useBuildingStore((s) => s.setActiveSidebarTab);
+  const setActiveFloorIndex = useBuildingStore((s) => s.setActiveFloorIndex);
+  const fixFloorCollisions = useBuildingStore((s) => s.fixFloorCollisions);
+  const floorVisibility = useBuildingStore((s) => s.view.floorVisibility);
+  const activeFloorIndex = useBuildingStore((s) => s.view.activeFloorIndex);
+  const videoRendering = useVideoRenderStore((s) => s.rendering);
   const settings = useSettingsStore((s) => s.settings);
+
+  const collisionRecords = useMemo(() => {
+    const visibleFloors =
+      floorVisibility === "isolated"
+        ? project.floors[activeFloorIndex]
+          ? [project.floors[activeFloorIndex]]
+          : []
+        : project.floors;
+    return visibleFloors.flatMap((f) => detectFloorCollisions(f).records);
+  }, [project.floors, floorVisibility, activeFloorIndex]);
+
+  const handleShowNextCollision = () => {
+    if (collisionRecords.length === 0) return;
+    const currentIdx = selectedObject
+      ? collisionRecords.findIndex(
+          (r) =>
+            selectedObject.kind === "furniture" &&
+            r.floorId === selectedObject.floorId &&
+            r.itemId === selectedObject.id
+        )
+      : -1;
+    const next = collisionRecords[(currentIdx + 1) % collisionRecords.length];
+    const nextFloorIdx = project.floors.findIndex((f) => f.id === next.floorId);
+    if (nextFloorIdx >= 0 && nextFloorIdx !== activeFloorIndex) {
+      setActiveFloorIndex(nextFloorIdx);
+    }
+    setSelectedObject({
+      kind: "furniture",
+      floorId: next.floorId,
+      id: next.itemId,
+    });
+    onOpenInspector?.();
+  };
 
   const selectedLabel = useMemo(() => {
     if (!selectedObject) return null;
@@ -529,12 +577,15 @@ export const HouseViewport: React.FC<HouseViewportProps> = ({
     return w ? (w.isExternal ? "External Wall" : "Internal Wall") : "Wall";
   }, [project.floors, selectedObject]);
 
-  const hasActiveHud = cameraMode === "walkthrough" || measureMode;
-
   const isProjectEmpty = project.floors.every(
     (f) =>
       f.walls.length === 0 && f.rooms.length === 0 && f.balconies.length === 0
   );
+
+  const hasActiveHud =
+    cameraMode === "walkthrough" ||
+    measureMode ||
+    (!videoRendering && collisionRecords.length > 0 && !isProjectEmpty);
 
   const dpr: [number, number] =
     renderQuality === "ultra"
@@ -614,6 +665,37 @@ export const HouseViewport: React.FC<HouseViewportProps> = ({
                 <span className="sm:hidden">Measure active · Click 2 points</span>
                 <span className="hidden sm:inline">Measurement Tool Active — Click any two 3D points to measure distance</span>
               </span>
+            </div>
+          )}
+
+          {!videoRendering && collisionRecords.length > 0 && !isProjectEmpty && (
+            <div className="pointer-events-auto flex items-center gap-2 rounded-sm border border-red-500/50 bg-[#1a0d0e]/92 px-3 py-1.5 text-xs text-red-100 shadow-lg backdrop-blur-md">
+              <span className="h-2 w-2 shrink-0 rounded-full bg-red-500 animate-pulse" />
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-red-400" />
+              <span className="truncate font-medium">
+                {collisionRecords.length} object collision{collisionRecords.length === 1 ? "" : "s"}
+              </span>
+              <button
+                type="button"
+                onClick={handleShowNextCollision}
+                className="shrink-0 rounded-sm border border-red-400/40 bg-red-500/15 px-2 py-0.5 text-[11px] font-medium text-red-100 hover:bg-red-500/25 cursor-pointer"
+              >
+                Show
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  fixFloorCollisions(
+                    floorVisibility === "isolated"
+                      ? project.floors[activeFloorIndex]?.id
+                      : undefined
+                  )
+                }
+                className="inline-flex shrink-0 items-center gap-1 rounded-sm bg-red-500 px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-red-400 cursor-pointer"
+              >
+                <Wand2 className="h-3 w-3" />
+                Fix All
+              </button>
             </div>
           )}
         </div>

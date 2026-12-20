@@ -1,10 +1,13 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
+  AlertTriangle,
   CloudSun,
   Moon,
   RotateCw,
+  ShieldCheck,
+  Sparkles,
   Sun,
   Sunset,
   Trash2,
@@ -12,6 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { useBuildingStore } from "@/store/useBuildingStore";
+import { detectFloorCollisions } from "@/lib/furnitureCollision";
 import {
   InteriorFloorMaterialType,
   LightingPreset,
@@ -53,10 +57,19 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
   const deleteStaircase = useBuildingStore((s) => s.deleteStaircase);
   const updateLighting = useBuildingStore((s) => s.updateLighting);
   const setLightingPreset = useBuildingStore((s) => s.setLightingPreset);
+  const autoKeepFurnitureClear = useBuildingStore((s) => s.autoKeepFurnitureClear);
+  const setAutoKeepFurnitureClear = useBuildingStore((s) => s.setAutoKeepFurnitureClear);
+  const fixFurnitureItem = useBuildingStore((s) => s.fixFurnitureItem);
+  const fixFloorCollisions = useBuildingStore((s) => s.fixFloorCollisions);
 
   const selectedFloor = selectedObject
     ? project.floors.find((f) => f.id === selectedObject.floorId)
     : null;
+
+  const floorCollisions = useMemo(
+    () => (selectedFloor ? detectFloorCollisions(selectedFloor) : null),
+    [selectedFloor]
+  );
 
   useEffect(() => {
     if (selectedObject) {
@@ -81,6 +94,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
       const item = selectedFloor.furniture.find((f) => f.id === selectedObject.id);
       if (!item) return null;
       const rotDeg = Math.round(((item.rotation[1] * 180) / Math.PI) % 360);
+      const itemCollision = floorCollisions?.byItemId[item.id];
 
       return (
         <div className="space-y-3">
@@ -98,6 +112,54 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
               <Trash2 className="h-3.5 w-3.5" />
             </Button>
           </div>
+
+          {itemCollision ? (
+            <div className="rounded-sm border border-red-500/45 bg-red-500/10 p-2 space-y-2">
+              <div className="flex items-start gap-1.5 text-red-300">
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5 text-red-400" />
+                <div className="min-w-0 leading-snug">
+                  <div className="text-[11px] font-semibold">Collision Detected</div>
+                  <div className="text-[10.5px] text-red-200/85 truncate">
+                    {itemCollision.summary}
+                  </div>
+                </div>
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                className="w-full border-red-400/50 bg-red-500/15 text-red-100 hover:bg-red-500/25"
+                onClick={() => fixFurnitureItem(selectedFloor.id, item.id)}
+              >
+                <Sparkles className="h-3 w-3" /> Move to Clear Spot
+              </Button>
+            </div>
+          ) : (
+            <div className="flex items-center gap-1.5 rounded-sm border border-emerald-500/30 bg-emerald-500/10 px-2 py-1 text-[10.5px] text-emerald-300">
+              <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+              <span>Clear of walls, doors &amp; objects</span>
+            </div>
+          )}
+
+          <div className="flex items-center justify-between gap-2 rounded-sm border border-[#282b31] bg-[#16181c] px-2 py-1.5">
+            <Label className="text-[10.5px] text-[#c8c6be] leading-tight">
+              Auto-fix on wall/room edits
+            </Label>
+            <Switch
+              checked={autoKeepFurnitureClear}
+              onCheckedChange={setAutoKeepFurnitureClear}
+            />
+          </div>
+
+          {floorCollisions && floorCollisions.count > 1 && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="w-full text-[11px]"
+              onClick={() => fixFloorCollisions(selectedFloor.id)}
+            >
+              <Sparkles className="h-3 w-3" /> Fix All {floorCollisions.count} on Floor
+            </Button>
+          )}
 
           {/* Position X / Z / Y */}
           <div className="space-y-2">

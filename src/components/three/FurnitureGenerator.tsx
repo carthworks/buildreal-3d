@@ -4,10 +4,12 @@ import React, { useRef } from "react";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
 import { FurnitureItem } from "@/types/building";
+import { FURNITURE_FOOTPRINTS } from "@/lib/furnitureCollision";
 
 interface FurnitureMeshProps {
   item: FurnitureItem;
   isSelected: boolean;
+  isColliding?: boolean;
   interiorLightsOn: boolean;
   onSelect: () => void;
   clippingPlanes?: THREE.Plane[];
@@ -57,12 +59,19 @@ const CeilingFanModel: React.FC<{
 export const FurnitureMesh: React.FC<FurnitureMeshProps> = ({
   item,
   isSelected,
+  isColliding = false,
   interiorLightsOn,
   onSelect,
   clippingPlanes = [],
 }) => {
   const primary = isSelected ? "#f59e0b" : item.color;
   const secondary = item.secondaryColor ?? "#4a3b2c";
+  const fp = FURNITURE_FOOTPRINTS[item.type] ?? {
+    width: 0.8,
+    depth: 0.8,
+    height: 0.8,
+    priority: 50,
+  };
 
   const renderAsset = () => {
     switch (item.type) {
@@ -787,6 +796,41 @@ export const FurnitureMesh: React.FC<FurnitureMeshProps> = ({
           <ringGeometry args={[0.65, 0.74, 28]} />
           <meshBasicMaterial color="#f59e0b" side={THREE.DoubleSide} />
         </mesh>
+      )}
+      {isColliding && (
+        <group>
+          <mesh
+            position={[
+              0,
+              fp.isCeiling ? -fp.height / 2 : fp.height / 2,
+              fp.offsetZ ?? 0,
+            ]}
+          >
+            <boxGeometry args={[fp.width + 0.04, fp.height + 0.04, fp.depth + 0.04]} />
+            <meshBasicMaterial
+              color="#ef4444"
+              wireframe
+              transparent
+              opacity={0.9}
+              depthTest={false}
+            />
+          </mesh>
+          {!fp.isCeiling && (
+            <mesh
+              position={[0, 0.025, fp.offsetZ ?? 0]}
+              rotation={[-Math.PI / 2, 0, 0]}
+            >
+              <planeGeometry args={[fp.width + 0.06, fp.depth + 0.06]} />
+              <meshBasicMaterial
+                color="#ef4444"
+                transparent
+                opacity={0.28}
+                side={THREE.DoubleSide}
+                depthWrite={false}
+              />
+            </mesh>
+          )}
+        </group>
       )}
     </group>
   );

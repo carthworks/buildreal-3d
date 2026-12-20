@@ -6,6 +6,12 @@ import {
   VehicleItem,
 } from "@/types/building";
 import { generateId } from "@/lib/utils";
+import {
+  FURNITURE_FOOTPRINTS,
+  findRoomInteriorPoint,
+  isPointInEffectiveRoom,
+  resolveFloorCollisions,
+} from "@/lib/furnitureCollision";
 
 export function computeRoomBounds(polygon: [number, number][]): Bounds2D {
   let minX = Infinity;
@@ -451,12 +457,33 @@ export function generateVehiclesForFloor(floor: FloorData): VehicleItem[] {
 export function autoFurnishFloor(floor: FloorData): FloorData {
   const furniture: FurnitureItem[] = [];
   for (const room of floor.rooms) {
-    furniture.push(...generateFurnitureForRoom(room, floor.wallHeight));
+    const roomItems = generateFurnitureForRoom(room, floor.wallHeight);
+    for (const item of roomItems) {
+      if (
+        FURNITURE_FOOTPRINTS[item.type]?.isCeiling &&
+        !isPointInEffectiveRoom(
+          item.position[0],
+          item.position[2],
+          room,
+          floor.rooms,
+          0.02
+        )
+      ) {
+        const [cx, cz] = findRoomInteriorPoint(room, floor);
+        furniture.push({
+          ...item,
+          position: [cx, floor.wallHeight - 0.08, cz],
+        });
+      } else {
+        furniture.push(item);
+      }
+    }
   }
   const vehicles = generateVehiclesForFloor(floor);
-  return {
+  const draft: FloorData = {
     ...floor,
     furniture,
     vehicles,
   };
+  return resolveFloorCollisions(draft, { dropUnplaceableOptional: true }).floor;
 }
