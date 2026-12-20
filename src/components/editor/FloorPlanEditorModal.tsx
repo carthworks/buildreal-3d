@@ -58,12 +58,15 @@ import {
   fitView,
   hitTest,
   makeRoom,
+  makeVehicleForParking,
   makeWall,
   moveJoint,
+  moveVehicle,
   moveWall,
   nearestWallForOpening,
   projectOnSegment,
   r2,
+  rotateVehicle,
   rp,
   scaleFloor,
   setRoomBounds,
@@ -79,7 +82,7 @@ import { useUndoable } from "./plan/useUndoable";
 import { DEFAULT_TOOL_OPTIONS, Inspector, ROOM_LABELS, Tool, ToolOptions } from "./plan/Inspector";
 import { DisplayUnit, fmtLen, parseLengthInput } from "./plan/units";
 
-type Sel = { kind: "wall" | "opening" | "room"; id: string } | null;
+type Sel = { kind: "wall" | "opening" | "room" | "vehicle"; id: string } | null;
 
 type Drag =
   | { type: "pan"; start: Pt; view: View; moved: boolean }
@@ -88,6 +91,8 @@ type Drag =
   | { type: "room"; id: string; start: Pt; orig: FloorData; downScreen: Pt; moved: boolean }
   | { type: "room-corner"; id: string; fixed: Pt; orig: FloorData; moved: boolean }
   | { type: "opening"; id: string; orig: FloorData; downScreen: Pt; moved: boolean }
+  | { type: "vehicle"; id: string; start: Pt; orig: FloorData; downScreen: Pt; moved: boolean }
+  | { type: "vehicle-rotate"; id: string; orig: FloorData; moved: boolean }
   | { type: "room-draw"; a: Pt; b: Pt }
   | { type: "measure"; a: Pt; b: Pt }
   | { type: "wall-first"; downScreen: Pt };
@@ -168,6 +173,12 @@ export const FloorPlanEditorModal: React.FC = () => {
     const src = project.floors[activeFloorIndex] ?? project.floors[0];
     if (!src) return;
     const copy: FloorData = JSON.parse(JSON.stringify(src));
+    if (copy.vehicles.length === 0) {
+      const parkingRooms = copy.rooms.filter((r) => r.type === "parking");
+      if (parkingRooms.length > 0) {
+        copy.vehicles = parkingRooms.map((r) => makeVehicleForParking(copy.id, r));
+      }
+    }
     initialJson.current = JSON.stringify(copy);
     hist.reset(copy);
     setSel(null);
@@ -360,6 +371,7 @@ export const FloorPlanEditorModal: React.FC = () => {
   const nudge = (dx: number, dz: number) => {
     if (!sel || !draft) return;
     if (sel.kind === "wall") commit(moveWall(draft, sel.id, [dx, dz]));
+    else if (sel.kind === "vehicle") commit(moveVehicle(draft, sel.id, [dx, dz]));
     else if (sel.kind === "room") {
       const r = draft.rooms.find((x) => x.id === sel.id);
       if (r) {
@@ -427,11 +439,14 @@ export const FloorPlanEditorModal: React.FC = () => {
           [r.bounds.minX, r.bounds.maxZ],
         ] as Pt[];
         dragRef.current = { type: "room-corner", id: r.id, fixed: c[(t.corner + 2) % 4], orig: draft, moved: false };
+      } else if (t.kind === "vehicle-rotate") {
+        dragRef.current = { type: "vehicle-rotate", id: t.id, orig: draft, moved: false };
       } else {
         setSel({ kind: t.kind, id: t.id });
         const start = snap(world).p;
         if (t.kind === "wall") dragRef.current = { type: "wall", id: t.id, start, orig: draft, downScreen: screen, moved: false };
         else if (t.kind === "room") dragRef.current = { type: "room", id: t.id, start, orig: draft, downScreen: screen, moved: false };
+        else if (t.kind === "vehicle") dragRef.current = { type: "vehicle", id: t.id, start: snapOn ? start : world, orig: draft, downScreen: screen, moved: false };
         else dragRef.current = { type: "opening", id: t.id, orig: draft, downScreen: screen, moved: false };
       }
       setDragTick((x) => x + 1);
@@ -440,7 +455,7 @@ export const FloorPlanEditorModal: React.FC = () => {
 
     if (tool === "eraser") {
       const t = hitTest(draft, view, world, null);
-      if (t && (t.kind === "wall" || t.kind === "opening" || t.kind === "room")) {
+      if (t && (t.kind === "wall" || t.kind === "opening" || t.kind === "room" || t.kind === "vehicle")) {
         commit(deleteTarget(draft, t));
         setHover(null);
       }
@@ -518,7 +533,11 @@ export const FloorPlanEditorModal: React.FC = () => {
     if (!d) {
       if (tool === "select" || tool === "eraser") {
         const t = hitTest(draft, view, world, tool === "select" ? sel : null);
-        setHover(t && (t.kind === "wall" || t.kind === "opening" || t.kind === "room") ? { kind: t.kind, id: t.id } : null);
+        setHover(
+          t && (t.kind === "wall" || t.kind === "opening" || t.kind === "room" || t.kind === "vehicle")
+            ? { kind: t.kind, id: t.id }
+            : null
+        );
       }
       return;
     }
@@ -555,7 +574,36 @@ export const FloorPlanEditorModal: React.FC = () => {
           rooms: d.orig.rooms.map((r) =>
             r.id === d.id ? setRoomBounds(r, r.bounds.minX + dx, r.bounds.maxX + dx, r.bounds.minZ + dz, r.bounds.maxZ + dz) : r
           ),
+          vehicles: d.orig.vehicles.map((v) =>
+            v.roomId === d.id
+              ? { ...v, position: [r2(v.position[0] + dx), v.position[1], r2(v.position[2] + dz)] }
+              : v
+          ),
         });
+        return;
+      }
+      case "vehicle": {
+        if (!d.moved && !movedEnough(d.downScreen)) return;
+        d.moved = true;
+        const p = snapOn ? snap(world, null, undefined, false).p : world;
+        let delta: Pt = [p[0] - d.start[0], p[1] - d.start[1]];
+        if (ortho) delta = Math.abs(delta[0]) > Math.abs(delta[1]) ? [delta[0], 0] : [0, delta[1]];
+        hist.preview(moveVehicle(d.orig, d.id, delta));
+        return;
+      }
+      case "vehicle-rotate": {
+        const v = d.orig.vehicles.find((x) => x.id === d.id);
+        if (!v) return;
+        d.moved = true;
+        let ang = Math.atan2(world[0] - v.position[0], world[1] - v.position[2]);
+        if (ortho) {
+          const snapRad = Math.PI / 4;
+          ang = Math.round(ang / snapRad) * snapRad;
+        } else if (snapOn) {
+          const snapRad = Math.PI / 12;
+          ang = Math.round(ang / snapRad) * snapRad;
+        }
+        hist.preview(rotateVehicle(d.orig, d.id, ang));
         return;
       }
       case "room-corner": {
@@ -602,6 +650,8 @@ export const FloorPlanEditorModal: React.FC = () => {
       case "room":
       case "room-corner":
       case "opening":
+      case "vehicle":
+      case "vehicle-rotate":
         if (d.moved) hist.commitFrom(d.orig);
         break;
       case "room-draw": {
@@ -613,6 +663,9 @@ export const FloorPlanEditorModal: React.FC = () => {
           const room = makeRoom(draft.id, opts.roomType, same ? `${label} ${same + 1}` : label, d.a, d.b);
           commit((cur) => {
             let next: FloorData = { ...cur, rooms: [...cur.rooms, room] };
+            if (opts.roomType === "parking") {
+              next = { ...next, vehicles: [...next.vehicles, makeVehicleForParking(cur.id, room)] };
+            }
             if (opts.roomWalls) {
               const before = new Set(cur.walls.map((w) => w.id));
               next = addRectWalls(next, d.a, d.b, false);

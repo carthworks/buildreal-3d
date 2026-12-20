@@ -479,7 +479,32 @@ export function autoFurnishFloor(floor: FloorData): FloorData {
       }
     }
   }
-  const vehicles = generateVehiclesForFloor(floor);
+
+  let vehicles: VehicleItem[];
+  if (floor.vehicles.length === 0) {
+    vehicles = generateVehiclesForFloor(floor);
+  } else {
+    const roomIds = new Set(floor.rooms.map((r) => r.id));
+    vehicles = floor.vehicles
+      .filter((v) => v.roomId === "driveway" || roomIds.has(v.roomId))
+      .map((v) => ({ ...v, floorId: floor.id }));
+
+    const defaults = generateVehiclesForFloor(floor);
+    for (const gen of defaults) {
+      const targetRoom = floor.rooms.find((r) => r.id === gen.roomId);
+      const alreadyHasVehicle = vehicles.some(
+        (v) =>
+          v.roomId === gen.roomId ||
+          (targetRoom &&
+            v.position[0] >= targetRoom.bounds.minX &&
+            v.position[0] <= targetRoom.bounds.maxX &&
+            v.position[2] >= targetRoom.bounds.minZ &&
+            v.position[2] <= targetRoom.bounds.maxZ)
+      );
+      if (!alreadyHasVehicle) vehicles.push(gen);
+    }
+  }
+
   const draft: FloorData = {
     ...floor,
     furniture,

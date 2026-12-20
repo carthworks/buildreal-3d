@@ -2,12 +2,88 @@
  * Pure geometry for the 2D plan editor: view transform, snapping, hit
  * testing and wall/room edits. No React, no canvas.
  */
-import { FloorData, OpeningElement, RoomElement, RoomType, WallElement } from "@/types/building";
+import {
+  FloorData,
+  OpeningElement,
+  RoomElement,
+  RoomType,
+  VehicleItem,
+  VehicleType,
+  WallElement,
+} from "@/types/building";
 import { computeFloorBounds, computeRoomBounds } from "@/lib/autoFurnish";
 import { defaultMaterialForRoom } from "@/lib/floorPlanParser";
 import { generateId } from "@/lib/utils";
 
 export type Pt = [number, number];
+
+export const VEHICLE_DIMS: Record<VehicleType, { width: number; length: number }> = {
+  hatchback: { width: 1.74, length: 3.9 },
+  sedan: { width: 1.82, length: 4.6 },
+  suv: { width: 1.92, length: 4.72 },
+  luxury: { width: 1.94, length: 4.86 },
+};
+
+const VEHICLE_DEFAULTS: Record<VehicleType, { name: string; color: string }> = {
+  hatchback: { name: "Compact Hatchback", color: "#c83b3b" },
+  sedan: { name: "Executive Sedan", color: "#d9dee4" },
+  suv: { name: "Modern Family SUV", color: "#2b3d54" },
+  luxury: { name: "Grand Touring Coupe", color: "#1b1f26" },
+};
+
+export function vehicleRotateHandle(v: VehicleItem, view: View): Pt {
+  const dims = VEHICLE_DIMS[v.type] ?? VEHICLE_DIMS.suv;
+  const reach = dims.length / 2 + 18 / view.scale;
+  return [
+    v.position[0] + Math.sin(v.rotation) * reach,
+    v.position[2] + Math.cos(v.rotation) * reach,
+  ];
+}
+
+export function makeVehicleForParking(
+  floorId: string,
+  room: RoomElement,
+  type: VehicleType = "suv",
+  offset: Pt = [0, 0]
+): VehicleItem {
+  const { minX, maxX, minZ, maxZ } = room.bounds;
+  const w = maxX - minX;
+  const d = maxZ - minZ;
+  const cx = (minX + maxX) / 2 + offset[0];
+  const cz = (minZ + maxZ) / 2 + offset[1];
+  const rotation = d >= w ? 0 : Math.PI / 2;
+  const def = VEHICLE_DEFAULTS[type];
+  return {
+    id: generateId("veh"),
+    floorId,
+    roomId: room.id,
+    type,
+    name: def.name,
+    position: [r2(cx), 0, r2(cz)],
+    rotation,
+    color: def.color,
+  };
+}
+
+export function moveVehicle(floor: FloorData, vehicleId: string, delta: Pt): FloorData {
+  return {
+    ...floor,
+    vehicles: floor.vehicles.map((v) =>
+      v.id === vehicleId
+        ? { ...v, position: [r2(v.position[0] + delta[0]), v.position[1], r2(v.position[2] + delta[1])] }
+        : v
+    ),
+  };
+}
+
+export function rotateVehicle(floor: FloorData, vehicleId: string, rotation: number): FloorData {
+  return {
+    ...floor,
+    vehicles: floor.vehicles.map((v) =>
+      v.id === vehicleId ? { ...v, rotation } : v
+    ),
+  };
+}
 
 export interface View {
   /** pixels per metre */
@@ -213,6 +289,8 @@ function angleFrom(anchor: Pt | null | undefined, p: Pt): number | undefined {
 
 export type Target =
   | { kind: "opening"; id: string }
+  | { kind: "vehicle"; id: string }
+  | { kind: "vehicle-rotate"; id: string }
   | { kind: "wall"; id: string }
   | { kind: "room"; id: string }
   | { kind: "wall-end"; id: string; end: "start" | "end" }
@@ -267,6 +345,12 @@ export function hitTest(
       }
     }
   }
+  if (selected?.kind === "vehicle") {
+    const v = floor.vehicles.find((x) => x.id === selected.id);
+    if (v && dist(p, vehicleRotateHandle(v, view)) < 9 * px) {
+      return { kind: "vehicle-rotate", id: v.id };
+    }
+  }
 
   for (const op of floor.openings) {
     const seg = openingSegment(floor, op);
@@ -274,6 +358,24 @@ export function hitTest(
     const w = floor.walls.find((x) => x.id === op.wallId)!;
     if (projectOnSegment(p, seg[0], seg[1]).d < Math.max(6 * px, w.thickness / 2 + 2 * px)) {
       return { kind: "opening", id: op.id };
+    }
+  }
+
+  // Vehicles sit on top of parking floors; prefer grabbing them over walls/rooms.
+  for (let i = floor.vehicles.length - 1; i >= 0; i--) {
+    const v = floor.vehicles[i];
+    const dims = VEHICLE_DIMS[v.type] ?? VEHICLE_DIMS.suv;
+    const dx = p[0] - v.position[0];
+    const dz = p[1] - v.position[2];
+    const cos = Math.cos(v.rotation);
+    const sin = Math.sin(v.rotation);
+    const lx = dx * cos - dz * sin;
+    const lz = dx * sin + dz * cos;
+    if (
+      Math.abs(lx) <= dims.width / 2 + 4 * px &&
+      Math.abs(lz) <= dims.length / 2 + 4 * px
+    ) {
+      return { kind: "vehicle", id: v.id };
     }
   }
 
@@ -479,6 +581,7 @@ export function deleteTarget(floor: FloorData, t: { kind: string; id: string }):
   }
   if (t.kind === "opening") return { ...floor, openings: floor.openings.filter((o) => o.id !== t.id) };
   if (t.kind === "room") return { ...floor, rooms: floor.rooms.filter((r) => r.id !== t.id) };
+  if (t.kind === "vehicle") return { ...floor, vehicles: floor.vehicles.filter((v) => v.id !== t.id) };
   return floor;
 }
 
@@ -505,7 +608,10 @@ export function scaleFloor(floor: FloorData, factor: number): FloorData {
       },
     })),
     furniture: [],
-    vehicles: [],
+    vehicles: floor.vehicles.map((v) => ({
+      ...v,
+      position: [r2(v.position[0] * factor), v.position[1], r2(v.position[2] * factor)],
+    })),
     calibration: floor.calibration
       ? {
           ...floor.calibration,

@@ -1,20 +1,32 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { FlipHorizontal2, ImageIcon, Trash2, X } from "lucide-react";
+import { Car, FlipHorizontal2, ImageIcon, RotateCw, Trash2, X } from "lucide-react";
 import {
   DoorVariant,
   FloorData,
   OpeningElement,
   RoomElement,
   RoomType,
+  VehicleItem,
+  VehicleType,
   WallElement,
   WindowVariant,
 } from "@/types/building";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
-import { clampOpenings, dist, moveJoint, moveWall, r2, setRoomBounds, wallLength } from "./geometry";
+import {
+  clampOpenings,
+  dist,
+  makeVehicleForParking,
+  moveJoint,
+  moveWall,
+  r2,
+  rotateVehicle,
+  setRoomBounds,
+  wallLength,
+} from "./geometry";
 import { ROOM_COLORS } from "./renderPlan";
 import { DisplayUnit, INCH, fmtArea, fmtLen, parseLengthInput } from "./units";
 
@@ -84,8 +96,8 @@ const TOOL_HELP: Record<Tool, { title: string; lines: [string, string][] }> = {
   select: {
     title: "Select",
     lines: [
-      ["Click", "select a wall, door, window or room"],
-      ["Drag", "move it; drag handles to resize"],
+      ["Click", "select a wall, door, window, room or car"],
+      ["Drag", "move it; drag handles to resize or rotate"],
       ["Drag empty space", "pan the drawing"],
       ["Del", "delete selection"],
       ["Arrows", "nudge by one snap step"],
@@ -148,6 +160,7 @@ export function Inspector(p: Props) {
   const wall = p.selection?.kind === "wall" ? p.floor.walls.find((w) => w.id === p.selection!.id) : undefined;
   const opening = p.selection?.kind === "opening" ? p.floor.openings.find((o) => o.id === p.selection!.id) : undefined;
   const room = p.selection?.kind === "room" ? p.floor.rooms.find((r) => r.id === p.selection!.id) : undefined;
+  const vehicle = p.selection?.kind === "vehicle" ? p.floor.vehicles.find((v) => v.id === p.selection!.id) : undefined;
 
   return (
     <aside
@@ -175,7 +188,8 @@ export function Inspector(p: Props) {
         {wall && <WallPanel {...p} wall={wall} />}
         {opening && <OpeningPanel {...p} opening={opening} />}
         {room && <RoomPanel {...p} room={room} />}
-        {!wall && !opening && !room && <ToolPanel {...p} />}
+        {vehicle && <VehiclePanel {...p} vehicle={vehicle} />}
+        {!wall && !opening && !room && !vehicle && <ToolPanel {...p} />}
       </div>
       <FloorPanel {...p} />
     </aside>
@@ -483,10 +497,41 @@ function RoomPanel(p: Props & { room: RoomElement }) {
           options={(Object.keys(ROOM_LABELS) as RoomType[]).map((t) => ({ v: t, label: ROOM_LABELS[t], color: ROOM_COLORS[t] }))}
           onChange={(type) => {
             const wasDefault = Object.values(ROOM_LABELS).some((l) => room.name.startsWith(l));
-            update({ ...room, type, name: wasDefault ? ROOM_LABELS[type] : room.name });
+            const updatedRoom = { ...room, type, name: wasDefault ? ROOM_LABELS[type] : room.name };
+            const hasCar = floor.vehicles.some((v) => v.roomId === room.id);
+            const vehicles =
+              type === "parking" && !hasCar
+                ? [...floor.vehicles, makeVehicleForParking(floor.id, updatedRoom)]
+                : floor.vehicles;
+            p.onCommit({
+              ...floor,
+              rooms: floor.rooms.map((r) => (r.id === room.id ? updatedRoom : r)),
+              vehicles,
+            });
           }}
         />
       </div>
+      {room.type === "parking" && (
+        <Button
+          variant="outline"
+          size="sm"
+          className="w-full"
+          onClick={() => {
+            const count = floor.vehicles.filter((v) => v.roomId === room.id).length;
+            const horiz = w > d;
+            const shift = count === 0 ? 0 : (count % 2 === 1 ? 1.15 : -1.15);
+            const car = makeVehicleForParking(
+              floor.id,
+              room,
+              count === 0 ? "suv" : "sedan",
+              horiz ? [0, shift] : [shift, 0]
+            );
+            p.onCommit({ ...floor, vehicles: [...floor.vehicles, car] });
+          }}
+        >
+          <Car className="h-3.5 w-3.5" /> Add Car to Parking
+        </Button>
+      )}
       <Field label="Width">
         <LengthInput
           value={w}
@@ -504,6 +549,104 @@ function RoomPanel(p: Props & { room: RoomElement }) {
         />
       </Field>
       <DeleteButton onClick={p.onDelete} label="Delete room" />
+    </Section>
+  );
+}
+
+const VEHICLE_TYPE_LABELS: { v: VehicleType; label: string }[] = [
+  { v: "hatchback", label: "Hatchback" },
+  { v: "sedan", label: "Sedan" },
+  { v: "suv", label: "SUV" },
+  { v: "luxury", label: "Luxury" },
+];
+
+const VEHICLE_SWATCHES = ["#2b3d54", "#d9dee4", "#1b1f26", "#c83b3b", "#2d5a47", "#3b6ba5", "#b48a4e"];
+
+function VehiclePanel(p: Props & { vehicle: VehicleItem }) {
+  const { vehicle, floor } = p;
+  const update = (patch: Partial<VehicleItem>) =>
+    p.onCommit({
+      ...floor,
+      vehicles: floor.vehicles.map((v) => (v.id === vehicle.id ? { ...v, ...patch } : v)),
+    });
+  const rotDeg = Math.round((((vehicle.rotation * 180) / Math.PI) % 360 + 360) % 360);
+
+  return (
+    <Section title="Car" right={<span className="text-[11px] font-mono text-zinc-400">{rotDeg}°</span>}>
+      <div className="space-y-1.5">
+        <span className="text-[12px] text-zinc-400">Body type</span>
+        <Chips
+          value={vehicle.type}
+          options={VEHICLE_TYPE_LABELS}
+          onChange={(type) => update({ type })}
+        />
+      </div>
+      <div className="space-y-1.5">
+        <span className="text-[12px] text-zinc-400">Color</span>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {VEHICLE_SWATCHES.map((col) => (
+            <button
+              key={col}
+              type="button"
+              onClick={() => update({ color: col })}
+              style={{ backgroundColor: col }}
+              className={cn(
+                "h-6 w-6 rounded-full border-2 cursor-pointer",
+                vehicle.color.toLowerCase() === col ? "border-amber-400" : "border-zinc-700"
+              )}
+            />
+          ))}
+          <input
+            type="color"
+            value={vehicle.color}
+            onChange={(e) => update({ color: e.target.value })}
+            className="h-6 w-6 rounded bg-transparent cursor-pointer"
+          />
+        </div>
+      </div>
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between text-[12px]">
+          <span className="text-zinc-400">Rotation</span>
+          <span className="font-mono text-amber-400">{rotDeg}°</span>
+        </div>
+        <input
+          type="range"
+          min={0}
+          max={360}
+          step={15}
+          value={rotDeg}
+          onChange={(e) => {
+            const deg = Number(e.target.value);
+            p.onCommit(rotateVehicle(floor, vehicle.id, (deg * Math.PI) / 180));
+          }}
+          className="w-full accent-amber-500"
+        />
+        <Button
+          variant="outline"
+          size="sm"
+          className="w-full"
+          onClick={() => p.onCommit(rotateVehicle(floor, vehicle.id, vehicle.rotation + Math.PI / 2))}
+        >
+          <RotateCw className="h-3.5 w-3.5" /> Rotate 90°
+        </Button>
+      </div>
+      <Field label="Pos X">
+        <LengthInput
+          value={vehicle.position[0]}
+          unit={p.unit}
+          min={-50}
+          onCommit={(m) => update({ position: [m, vehicle.position[1], vehicle.position[2]] })}
+        />
+      </Field>
+      <Field label="Pos Z">
+        <LengthInput
+          value={vehicle.position[2]}
+          unit={p.unit}
+          min={-50}
+          onCommit={(m) => update({ position: [vehicle.position[0], vehicle.position[1], m] })}
+        />
+      </Field>
+      <DeleteButton onClick={p.onDelete} label="Delete car" />
     </Section>
   );
 }

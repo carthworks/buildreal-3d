@@ -2,16 +2,18 @@
  * Draws the plan onto a 2D canvas. Pure: everything it needs is passed in, so
  * the same function renders the live editor and the PNG/PDF export.
  */
-import { FloorData, OpeningElement, RoomType, WallElement } from "@/types/building";
+import { FloorData, OpeningElement, RoomType, VehicleItem, WallElement } from "@/types/building";
 import { computeFloorBounds } from "@/lib/autoFurnish";
 import {
   Pt,
   SnapResult,
+  VEHICLE_DIMS,
   View,
   gridSteps,
   openingSegment,
   roomCorners,
   toScreen,
+  vehicleRotateHandle,
   wallLength,
 } from "./geometry";
 import { DisplayUnit, fmtArea, fmtLen } from "./units";
@@ -152,7 +154,7 @@ export function renderPlan(ctx: CanvasRenderingContext2D, o: RenderOptions) {
   // Openings
   for (const op of o.floor.openings) drawOpening(ctx, o, c, op, false);
 
-  // Room labels on top of walls
+  // Room labels on top of walls (drawn under vehicles so cars stay crisp and grabbable)
   for (const r of o.floor.rooms) {
     const [x1, y1] = S([r.bounds.minX, r.bounds.minZ]);
     const [x2, y2] = S([r.bounds.maxX, r.bounds.maxZ]);
@@ -160,8 +162,18 @@ export function renderPlan(ctx: CanvasRenderingContext2D, o: RenderOptions) {
     const h = y2 - y1;
     if (w < 34 || h < 22) continue;
     const cx = (x1 + x2) / 2;
-    const cy = (y1 + y2) / 2;
+    const hasVehicle =
+      r.type === "parking" &&
+      o.floor.vehicles.some(
+        (v) =>
+          v.roomId === r.id ||
+          (v.position[0] >= r.bounds.minX &&
+            v.position[0] <= r.bounds.maxX &&
+            v.position[2] >= r.bounds.minZ &&
+            v.position[2] <= r.bounds.maxZ)
+      );
     const fs = Math.max(10, Math.min(15, sc * 0.3));
+    const cy = hasVehicle && h > 55 ? y1 + fs + 8 : (y1 + y2) / 2;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillStyle = c.text;
@@ -179,8 +191,8 @@ export function renderPlan(ctx: CanvasRenderingContext2D, o: RenderOptions) {
       }
       continue;
     }
-    ctx.fillText(ellipsize(ctx, r.name, w - 8), cx, cy - (h > 46 ? fs * 0.55 : 0));
-    if (h > 46) {
+    ctx.fillText(ellipsize(ctx, r.name, w - 8), cx, cy - (h > 46 && !hasVehicle ? fs * 0.55 : 0));
+    if (h > 46 && !hasVehicle) {
       const rw = r.bounds.maxX - r.bounds.minX;
       const rd = r.bounds.maxZ - r.bounds.minZ;
       ctx.fillStyle = c.sub;
@@ -189,6 +201,9 @@ export function renderPlan(ctx: CanvasRenderingContext2D, o: RenderOptions) {
       if (h > 70) ctx.fillText(fmtArea(rw * rd, o.unit), cx, cy + fs * 1.75);
     }
   }
+
+  // Parked vehicles (drawn above room labels so cars stay crisp and grabbable)
+  for (const v of o.floor.vehicles) drawVehicle(ctx, o, c, v);
 
   // Wall length labels (selected / hovered, or all when dimensions are on and zoomed in)
   for (const w of o.floor.walls) {
@@ -210,6 +225,23 @@ export function renderPlan(ctx: CanvasRenderingContext2D, o: RenderOptions) {
   if (o.selection?.kind === "room") {
     const r = o.floor.rooms.find((x) => x.id === o.selection!.id);
     if (r) for (const p of roomCorners(r)) handle(ctx, S(p), c, "square");
+  }
+  if (o.selection?.kind === "vehicle") {
+    const v = o.floor.vehicles.find((x) => x.id === o.selection!.id);
+    if (v) {
+      const dims = VEHICLE_DIMS[v.type] ?? VEHICLE_DIMS.suv;
+      const frontWorld: Pt = [
+        v.position[0] + Math.sin(v.rotation) * (dims.length / 2),
+        v.position[2] + Math.cos(v.rotation) * (dims.length / 2),
+      ];
+      const rh = S(vehicleRotateHandle(v, o.view));
+      ctx.save();
+      ctx.strokeStyle = c.sel;
+      ctx.lineWidth = 1.5;
+      line(ctx, S(frontWorld), rh);
+      ctx.restore();
+      handle(ctx, rh, c, "circle");
+    }
   }
 
   // Previews
@@ -690,6 +722,138 @@ function chip(ctx: CanvasRenderingContext2D, c: Palette, text: string, x: number
   ctx.textBaseline = "middle";
   ctx.fillText(text, x, y + 0.5);
   ctx.restore();
+}
+
+function drawVehicle(ctx: CanvasRenderingContext2D, o: RenderOptions, c: Palette, v: VehicleItem) {
+  const dims = VEHICLE_DIMS[v.type] ?? VEHICLE_DIMS.suv;
+  const sc = o.view.scale;
+  const w = dims.width * sc;
+  const l = dims.length * sc;
+  if (w < 8 || l < 14) return;
+
+  const [sx, sy] = toScreen(o.view, [v.position[0], v.position[2]]);
+  const isSel = o.selection?.kind === "vehicle" && o.selection.id === v.id;
+  const isHover = o.hover?.kind === "vehicle" && o.hover.id === v.id;
+  const hw = w / 2;
+  const hl = l / 2;
+
+  ctx.save();
+  ctx.translate(sx, sy);
+  // Three.js Y-rotation maps (lx, lz) -> (lx*cos + lz*sin, -lx*sin + lz*cos), matching -rotation in 2D.
+  ctx.rotate(-v.rotation);
+
+  // Selection / hover halo
+  if (isSel || isHover) {
+    ctx.strokeStyle = isSel ? c.sel : withAlpha(c.hover, 0.85);
+    ctx.lineWidth = isSel ? 2 : 1.5;
+    ctx.setLineDash(isSel ? [] : [5, 3]);
+    roundRectPath(ctx, -hw - 4, -hl - 4, w + 8, l + 8, Math.min(8, w * 0.2));
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // 4 tires
+  const tw = Math.max(2.5, w * 0.11);
+  const tl = Math.max(4, l * 0.17);
+  ctx.fillStyle = o.theme === "light" ? "#1e293b" : "#0b0f17";
+  for (const side of [-1, 1]) {
+    for (const axle of [-0.31, 0.31]) {
+      const wx = side < 0 ? -hw - tw * 0.22 : hw - tw * 0.78;
+      const wy = axle * l - tl / 2;
+      ctx.fillRect(wx, wy, tw, tl);
+    }
+  }
+
+  // Wing mirrors
+  const mw = Math.max(2, w * 0.085);
+  const ml = Math.max(2, l * 0.045);
+  ctx.fillStyle = withAlpha(v.color, o.theme === "light" ? 0.55 : 0.7);
+  ctx.strokeStyle = isSel ? c.sel : c.wallExt;
+  ctx.lineWidth = 1;
+  for (const side of [-1, 1]) {
+    const mx = side < 0 ? -hw - mw * 0.7 : hw - mw * 0.3;
+    ctx.fillRect(mx, hl * 0.24, mw, ml);
+    ctx.strokeRect(mx, hl * 0.24, mw, ml);
+  }
+
+  // Main chassis silhouette (front faces +Y in local space)
+  roundRectPath(ctx, -hw, -hl, w, l, Math.min(10, w * 0.22));
+  ctx.fillStyle = withAlpha(
+    v.color,
+    o.theme === "light" ? (isSel ? 0.34 : 0.22) : isSel ? 0.42 : 0.3
+  );
+  ctx.fill();
+  ctx.strokeStyle = isSel ? c.sel : isHover ? c.hover : c.wallExt;
+  ctx.lineWidth = isSel ? 2.2 : 1.4;
+  ctx.stroke();
+
+  // Hood crease lines toward front (+hl)
+  ctx.strokeStyle = withAlpha(c.wallExt, 0.35);
+  ctx.lineWidth = Math.max(0.75, sc * 0.015);
+  for (const side of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(side * hw * 0.58, hl * 0.45);
+    ctx.lineTo(side * hw * 0.46, hl * 0.9);
+    ctx.stroke();
+  }
+
+  // Front windshield (toward +Y)
+  ctx.fillStyle = o.theme === "light" ? "rgba(30,41,59,0.28)" : "rgba(148,163,184,0.32)";
+  ctx.strokeStyle = withAlpha(c.wallExt, 0.55);
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(-hw * 0.78, hl * 0.44);
+  ctx.lineTo(hw * 0.78, hl * 0.44);
+  ctx.lineTo(hw * 0.66, hl * 0.16);
+  ctx.lineTo(-hw * 0.66, hl * 0.16);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Rear window (toward -Y)
+  ctx.beginPath();
+  ctx.moveTo(-hw * 0.64, -hl * 0.42);
+  ctx.lineTo(hw * 0.64, -hl * 0.42);
+  ctx.lineTo(hw * 0.74, -hl * 0.7);
+  ctx.lineTo(-hw * 0.74, -hl * 0.7);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Roof outline
+  roundRectPath(ctx, -hw * 0.64, -hl * 0.4, hw * 1.28, hl * 0.55, Math.min(4, w * 0.08));
+  ctx.strokeStyle = withAlpha(c.wallExt, 0.45);
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  // Front headlights (+Y) for unmistakable orientation
+  ctx.fillStyle = "#fde68a";
+  const hlw = Math.max(3, w * 0.2);
+  const hlh = Math.max(1.5, l * 0.032);
+  ctx.fillRect(-hw * 0.76, hl - hlh - 1, hlw, hlh);
+  ctx.fillRect(hw * 0.76 - hlw, hl - hlh - 1, hlw, hlh);
+
+  // Rear taillights (-Y)
+  ctx.fillStyle = "#ef4444";
+  ctx.fillRect(-hw * 0.72, -hl + 1, hlw * 0.85, hlh * 0.8);
+  ctx.fillRect(hw * 0.72 - hlw * 0.85, -hl + 1, hlw * 0.85, hlh * 0.8);
+
+  ctx.restore();
+}
+
+function roundRectPath(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  const rad = Math.max(0, Math.min(r, w / 2, h / 2));
+  ctx.beginPath();
+  ctx.moveTo(x + rad, y);
+  ctx.lineTo(x + w - rad, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+  ctx.lineTo(x + w, y + h - rad);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+  ctx.lineTo(x + rad, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+  ctx.lineTo(x, y + rad);
+  ctx.quadraticCurveTo(x, y, x + rad, y);
+  ctx.closePath();
 }
 
 function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {

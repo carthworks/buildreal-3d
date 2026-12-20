@@ -568,6 +568,10 @@ export const useBuildingStore = create<BuildingStoreState>((set, get) => ({
           ...b,
           floorId: `floor_${level}`,
         })),
+        vehicles: newFloor.vehicles.map((v) => ({
+          ...v,
+          floorId: `floor_${level}`,
+        })),
       };
 
       // Align upper floor to Ground Floor footprint when adding above level 0

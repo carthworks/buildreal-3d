@@ -7,8 +7,9 @@ import { createCanvas } from "@napi-rs/canvas";
 import { FloorData } from "@/types/building";
 import { sampleProjects } from "./fixtures";
 import {
-  addRectWalls, fitView, hitTest, moveJoint, moveWall, nearestWallForOpening, scaleFloor, snapPoint, snapStep, View,
+  addRectWalls, deleteTarget, fitView, hitTest, makeRoom, makeVehicleForParking, moveJoint, moveVehicle, moveWall, nearestWallForOpening, rotateVehicle, scaleFloor, snapPoint, snapStep, vehicleRotateHandle, View,
 } from "@/components/editor/plan/geometry";
+import { autoFurnishFloor } from "@/lib/autoFurnish";
 import { parseLengthInput, fmtLen } from "@/components/editor/plan/units";
 import { renderPlan } from "@/components/editor/plan/renderPlan";
 
@@ -72,6 +73,39 @@ check("opening dropped when wall too short", shrunk.openings.length === 0);
 const sc = scaleFloor(f, 2);
 check("scaleFloor doubles", sc.walls.some((w) => near(Math.max(w.start[0], w.end[0]), 8)));
 
+// parking vehicles: create, hit-test, rotate handle, move, scale, delete, preserve in autoFurnishFloor
+const parkRoom = makeRoom("floor_0", "parking", "Car Parking", [0, 0], [3.4, 5.4]);
+const car = makeVehicleForParking("floor_0", parkRoom, "suv");
+check("car centered & aligned along bay", near(car.position[0], 1.7) && near(car.position[2], 2.7) && near(car.rotation, 0));
+const fp: FloorData = { ...f, rooms: [parkRoom], vehicles: [car] };
+const vHit = hitTest(fp, view, [1.7, 2.7], null);
+check("hitTest selects car over room", vHit?.kind === "vehicle" && vHit.id === car.id, JSON.stringify(vHit));
+const rh = vehicleRotateHandle(car, view);
+const rhHit = hitTest(fp, view, rh, { kind: "vehicle", id: car.id });
+check("hitTest selects car rotate handle", rhHit?.kind === "vehicle-rotate" && rhHit.id === car.id, JSON.stringify(rhHit));
+const fpRot = rotateVehicle(fp, car.id, Math.PI / 2);
+const rotCar = fpRot.vehicles[0];
+const rotHit = hitTest(fpRot, view, [rotCar.position[0] + 2.1, rotCar.position[2]], null);
+check("hitTest works on rotated car", rotHit?.kind === "vehicle" && rotHit.id === car.id, JSON.stringify(rotHit));
+const rotRh = vehicleRotateHandle(rotCar, view);
+const rotRhHit = hitTest(fpRot, view, rotRh, { kind: "vehicle", id: car.id });
+check("hitTest works on rotated car handle", rotRhHit?.kind === "vehicle-rotate" && rotRhHit.id === car.id, JSON.stringify(rotRhHit));
+const fpMoved = moveVehicle(fpRot, car.id, [0.5, -0.4]);
+check("moveVehicle shifts x/z", near(fpMoved.vehicles[0].position[0], 2.2) && near(fpMoved.vehicles[0].position[2], 2.3));
+const fpScaled = scaleFloor(fpMoved, 2);
+check("scaleFloor scales car position", near(fpScaled.vehicles[0].position[0], 4.4) && near(fpScaled.vehicles[0].position[2], 4.6));
+const fpFurnished = autoFurnishFloor(fpMoved);
+check(
+  "autoFurnishFloor preserves moved car",
+  fpFurnished.vehicles.length === 1 &&
+    near(fpFurnished.vehicles[0].position[0], 2.2) &&
+    near(fpFurnished.vehicles[0].position[2], 2.3) &&
+    near(fpFurnished.vehicles[0].rotation, Math.PI / 2),
+  JSON.stringify(fpFurnished.vehicles[0])
+);
+const fpDeleted = deleteTarget(fpMoved, { kind: "vehicle", id: car.id });
+check("deleteTarget removes car", fpDeleted.vehicles.length === 0);
+
 // render smoke + PNGs
 mkdirSync(".tmp-tests", { recursive: true });
 for (const [name, floor] of sampleProjects()) {
@@ -82,10 +116,11 @@ for (const [name, floor] of sampleProjects()) {
     const v = fitView(floor, W, H, 80);
     const wall = floor.walls[2];
     const room = floor.rooms[0];
+    const carSel = floor.vehicles[0];
     try {
       renderPlan(ctx, {
         width: W, height: H, view: v, floor, theme, unit: "ft", showDimensions: true, showGrid: true, showNorth: true,
-        selection: wall ? { kind: "wall", id: wall.id } : null,
+        selection: carSel ? { kind: "vehicle", id: carSel.id } : wall ? { kind: "wall", id: wall.id } : null,
         hover: room ? { kind: "room", id: room.id } : null,
         preview: { kind: "wall", a: [floor.walls[0].start[0], floor.walls[0].start[1] + 1.5], b: [floor.walls[0].start[0] + 3, floor.walls[0].start[1] + 1.5], thickness: 0.11, isExternal: false },
         snap: { p: [floor.walls[0].start[0] + 3, floor.walls[0].start[1] + 1.5], kind: "endpoint", guideZ: floor.walls[0].start[1] + 1.5 },
