@@ -12,6 +12,7 @@ import { Estimate, EstimateRates, SQFT, buildEstimate, estimateToCsv, inr, inrSh
 import { VastuItem, ZONE_NAMES, analyseProject } from "@/lib/analysis/vastu";
 import { exportReportPDF } from "@/lib/analysis/report";
 import { downloadBlob } from "@/lib/drawings/pdf";
+import { buildExportFileBase } from "@/lib/exportFilename";
 import { fitView } from "@/components/editor/plan/geometry";
 import { renderPlan } from "@/components/editor/plan/renderPlan";
 
@@ -38,16 +39,36 @@ export const AnalysisModal: React.FC<{ open: boolean; onClose: () => void; initi
   const est = useMemo(() => buildEstimate(take, rates), [take, rates]);
   const vastu = useMemo(() => analyseProject(project), [project]);
 
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
+
   if (!open) return null;
-  const slug = project.name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+  const fileBase = (suffix: string) =>
+    buildExportFileBase(settings, project.name, suffix);
   const empty = take.floors.length === 0;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
-      <div className="flex h-full max-h-[900px] w-full max-w-[1400px] flex-col overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950 shadow-2xl">
-        <header className="flex h-14 shrink-0 items-center gap-3 border-b border-zinc-800 px-4">
-          <div className="text-[14px] font-semibold text-zinc-100">Estimate &amp; Vastu</div>
-          <div className="ml-4 flex rounded-lg border border-zinc-800 bg-zinc-900 p-0.5">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-2 sm:p-4 backdrop-blur-sm"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Estimate and Vastu"
+        className="flex h-full max-h-[900px] w-full max-w-[1400px] flex-col overflow-hidden rounded-sm border border-[#282b31] bg-[#0f1012] shadow-2xl"
+      >
+        <header className="flex shrink-0 flex-wrap items-center gap-2 border-b border-[#282b31] px-4 py-2.5">
+          <div className="font-display text-sm font-semibold text-[#f4f2ec]">Estimate &amp; Vastu</div>
+          <div className="flex rounded-sm border border-[#282b31] bg-[#16181c] p-0.5 sm:ml-3">
             {(
               [
                 ["estimate", "Cost estimate", Calculator],
@@ -59,23 +80,26 @@ export const AnalysisModal: React.FC<{ open: boolean; onClose: () => void; initi
                 type="button"
                 onClick={() => setTab(id)}
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[12px] font-medium",
-                  tab === id ? "bg-zinc-700 text-white" : "text-zinc-400 hover:text-zinc-200"
+                  "inline-flex items-center gap-1.5 rounded-sm px-2.5 py-1.5 text-[12px] font-medium cursor-pointer",
+                  tab === id ? "bg-[#282b31] text-[#f4f2ec]" : "text-[#8f8e87] hover:text-[#f4f2ec]"
                 )}
               >
                 <Icon className="h-3.5 w-3.5" /> {label}
               </button>
             ))}
           </div>
-          <div className="ml-auto flex items-center gap-2">
+          <div className="ml-auto flex flex-wrap items-center gap-2">
             {tab === "estimate" && (
-              <div className="flex rounded-md border border-zinc-800 p-0.5 text-[11px]">
+              <div className="flex rounded-sm border border-[#282b31] p-0.5 text-[11px]">
                 {(["sqft", "m2"] as const).map((u) => (
                   <button
                     key={u}
                     type="button"
                     onClick={() => setUnit(u)}
-                    className={cn("rounded px-2 py-0.5", unit === u ? "bg-zinc-700 text-white" : "text-zinc-400")}
+                    className={cn(
+                      "rounded-sm px-2 py-0.5 font-mono cursor-pointer",
+                      unit === u ? "bg-[#282b31] text-[#f4f2ec]" : "text-[#8f8e87]"
+                    )}
                   >
                     {u === "sqft" ? "sq ft" : "m²"}
                   </button>
@@ -86,18 +110,24 @@ export const AnalysisModal: React.FC<{ open: boolean; onClose: () => void; initi
               variant="outline"
               size="sm"
               disabled={empty}
-              onClick={() => downloadBlob(new Blob([estimateToCsv(est)], { type: "text/csv" }), `${slug}-estimate.csv`)}
+              className="rounded-sm border-[#282b31] bg-[#16181c] text-[#f4f2ec] hover:bg-[#1d2026]"
+              onClick={() => downloadBlob(new Blob([estimateToCsv(est)], { type: "text/csv" }), `${fileBase("estimate")}.csv`)}
             >
               <FileSpreadsheet className="h-3.5 w-3.5" /> CSV
             </Button>
             <Button
               size="sm"
               disabled={empty || exporting}
+              style={{
+                backgroundColor: "var(--site-accent, #f59e0b)",
+                color: "var(--site-accent-ink, #111214)",
+              }}
+              className="rounded-sm font-semibold hover:opacity-90"
               onClick={async () => {
                 setExporting(true);
                 await new Promise((r) => setTimeout(r, 60)); // let the busy state paint
                 try {
-                  exportReportPDF(project, settings, est, vastu, `${slug}-estimate-vastu`);
+                  exportReportPDF(project, settings, est, vastu, fileBase("estimate-vastu"));
                 } finally {
                   setExporting(false);
                 }
@@ -160,9 +190,9 @@ function EstimateView({
   const bHigh = (BENCHMARK.high - 1200) / 2400;
 
   return (
-    <div className="flex min-h-0 flex-1">
-      <div className="min-w-0 flex-1 overflow-y-auto p-4">
-        <table className="w-full text-[12px]">
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
+      <div className="min-w-0 flex-1 overflow-x-auto p-4 lg:overflow-y-auto">
+        <table className="w-full min-w-[540px] text-[12px]">
           <thead className="sticky top-0 bg-zinc-950">
             <tr className="border-b border-zinc-800 text-left text-[11px] uppercase tracking-wider text-zinc-500">
               <th className="py-2 pr-2 font-medium">Item</th>
@@ -240,7 +270,7 @@ function EstimateView({
         </p>
       </div>
 
-      <aside className="w-[340px] shrink-0 overflow-y-auto border-l border-zinc-800 p-4 space-y-4">
+      <aside className="w-full shrink-0 border-t border-[#282b31] p-4 space-y-4 lg:w-[340px] lg:overflow-y-auto lg:border-l lg:border-t-0">
         <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-4">
           <div className="text-[11px] uppercase tracking-wider text-zinc-500">Estimated cost</div>
           <div className="mt-1 text-[28px] font-semibold text-amber-300">{inrShort(est.total)}</div>
@@ -333,7 +363,7 @@ function RatesEditor({ rates, setRates, reset }: { rates: EstimateRates; setRate
       <Button variant="ghost" size="sm" className="mt-3 w-full" onClick={reset}>
         <RotateCcw className="h-3.5 w-3.5" /> Reset to Chennai defaults
       </Button>
-      <p className="mt-2 text-[10.5px] text-zinc-500">Saved in this browser. All other rates are in src/lib/analysis/estimate.ts.</p>
+      <p className="mt-2 text-[10.5px] text-[#8f8e87]">Rates are saved locally in this browser.</p>
     </details>
   );
 }
@@ -393,23 +423,26 @@ function VastuView({
   items.forEach((i) => counts[i.verdict]++);
 
   return (
-    <div className="flex min-h-0 flex-1">
-      <div className="flex min-w-0 flex-1 flex-col items-center gap-3 overflow-y-auto p-4">
-        <div className="flex w-full max-w-[720px] items-center gap-2">
-          <div className="flex rounded-lg border border-zinc-800 bg-zinc-900 p-0.5">
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
+      <div className="flex min-w-0 flex-1 flex-col items-center gap-3 p-4 lg:overflow-y-auto">
+        <div className="flex w-full max-w-[720px] flex-wrap items-center gap-2">
+          <div className="flex flex-wrap rounded-sm border border-[#282b31] bg-[#16181c] p-0.5">
             {floors.map((f) => (
               <button
                 key={f.id}
                 type="button"
                 onClick={() => setFloorId(f.id)}
-                className={cn("rounded-md px-2.5 py-1 text-[11.5px]", f.id === floor?.id ? "bg-zinc-700 text-white" : "text-zinc-400")}
+                className={cn(
+                  "rounded-sm px-2.5 py-1 text-[11.5px] cursor-pointer",
+                  f.id === floor?.id ? "bg-[#282b31] text-[#f4f2ec]" : "text-[#8f8e87]"
+                )}
               >
                 {f.name}
               </button>
             ))}
           </div>
-          <div className="ml-auto flex items-center gap-1.5 text-[12px] text-zinc-300">
-            <span className="text-zinc-500">North</span>
+          <div className="ml-auto flex items-center gap-1.5 text-[12px] text-[#c8c6be]">
+            <span className="text-[#8f8e87]">North</span>
             <Button variant="outline" size="icon-sm" onClick={() => setNorth(north - 15)} aria-label="Rotate north anticlockwise">
               <RotateCcw className="h-3.5 w-3.5" />
             </Button>
@@ -417,23 +450,23 @@ function VastuView({
               type="number"
               value={north}
               onChange={(e) => setNorth(Number(e.target.value) || 0)}
-              className="h-7 w-16 rounded-md border border-zinc-800 bg-zinc-900 px-2 text-right font-mono text-[12px] text-zinc-100"
+              className="h-7 w-16 rounded-sm border border-[#32363e] bg-[#121418] px-2 text-right font-mono tabular-nums text-[12px] text-[#f4f2ec]"
               aria-label="North direction in degrees clockwise from plan up"
             />
-            <span className="text-zinc-500">°</span>
+            <span className="text-[#8f8e87]">°</span>
             <Button variant="outline" size="icon-sm" onClick={() => setNorth(north + 15)} aria-label="Rotate north clockwise">
               <RotateCw className="h-3.5 w-3.5" />
             </Button>
           </div>
         </div>
-        <canvas ref={canvasRef} style={{ width: W, height: H }} className="rounded-xl border border-zinc-800" />
-        <p className="max-w-[720px] text-[11px] text-zinc-500">
+        <canvas ref={canvasRef} className="w-full max-w-[720px] h-auto aspect-[720/560] border border-[#282b31]" />
+        <p className="max-w-[720px] text-[11px] text-[#8f8e87]">
           Set North to match the site (0° means the top of the plan faces North). AI import sets it automatically when the drawing has a
           north arrow. The purple grid shows the 8 directions and the centre (Brahmasthan).
         </p>
       </div>
 
-      <aside className="w-[400px] shrink-0 overflow-y-auto border-l border-zinc-800 p-4">
+      <aside className="w-full shrink-0 border-t border-[#282b31] p-4 lg:w-[380px] lg:overflow-y-auto lg:border-l lg:border-t-0">
         <div className="flex items-center gap-4 rounded-xl border border-zinc-800 bg-zinc-900/60 p-4">
           <ScoreRing value={score} />
           <div className="text-[12px] text-zinc-300">

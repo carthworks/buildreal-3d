@@ -13,7 +13,6 @@ import {
   Eraser,
   FilePlus2,
   FileUp,
-  Grid,
   Home,
   Layers,
   Palette,
@@ -43,6 +42,7 @@ import { Button } from "@/components/ui/button";
 import { Badge, Input, Label, Separator } from "@/components/ui/primitives";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
+import { useToastStore } from "@/components/ui/ToastProvider";
 import { cn, ftToM, inToM, mToFt } from "@/lib/utils";
 
 const NAV_TABS: { id: LeftSidebarTab; label: string; icon: React.ElementType }[] = [
@@ -155,11 +155,13 @@ const CLEAR_FLOOR_PLANS = [
 
 interface LeftSidebarProps {
   mobileOpen?: boolean;
+  desktopCollapsed?: boolean;
   onClose?: () => void;
 }
 
 export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   mobileOpen = false,
+  desktopCollapsed = false,
   onClose,
 }) => {
   const activeTab = useBuildingStore((s) => s.activeSidebarTab);
@@ -169,6 +171,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   const setView = useBuildingStore((s) => s.setView);
   const setShow2DEditor = useBuildingStore((s) => s.setShow2DEditor);
   const setSelectedObject = useBuildingStore((s) => s.setSelectedObject);
+  const pushToast = useToastStore((s) => s.push);
   const integrateFloorPlan = useBuildingStore((s) => s.integrateFloorPlan);
   const addNewUpperFloor = useBuildingStore((s) => s.addNewUpperFloor);
   const removeFloor = useBuildingStore((s) => s.removeFloor);
@@ -276,20 +279,23 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   };
 
   const hasParkingOnFloor = activeFloor.rooms.some((r) => r.type === "parking");
+  const isFloorEmpty = activeFloor.walls.length === 0 && activeFloor.rooms.length === 0;
   const activeTabLabel =
     NAV_TABS.find((t) => t.id === activeTab)?.label ?? "Tools";
 
   return (
     <aside
       className={cn(
-        "h-full shrink-0 border-r border-zinc-800/90 bg-zinc-950/95 select-none",
+        "h-full shrink-0 border-r border-[#282b31] bg-[#0f1012] select-none",
         mobileOpen
           ? "flex absolute inset-y-0 left-0 z-40 max-w-[92vw] shadow-2xl lg:static lg:z-auto lg:max-w-none lg:shadow-none"
-          : "hidden lg:flex"
+          : "hidden",
+        !desktopCollapsed && "lg:flex",
+        desktopCollapsed && !mobileOpen && "lg:hidden"
       )}
     >
       {/* Slim Vertical CAD Tool Rail */}
-      <nav className="flex w-14 flex-col items-center gap-1 border-r border-zinc-800/80 bg-zinc-950 py-2">
+      <nav className="flex w-14 flex-col items-center gap-1 border-r border-[#282b31] bg-[#0f1012] py-2">
         {NAV_TABS.map((tab) => {
           const Icon = tab.icon;
           const active = activeTab === tab.id;
@@ -298,14 +304,23 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
               title={tab.label}
-              className={`flex w-11 flex-col items-center justify-center gap-0.5 rounded-lg py-1.5 transition-colors cursor-pointer ${
+              style={
                 active
-                  ? "bg-amber-500/15 text-amber-400 border border-amber-500/30"
-                  : "text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200 border border-transparent"
-              }`}
+                  ? {
+                      borderColor: "var(--site-accent, #f59e0b)",
+                      color: "var(--site-accent-text, #fbbf24)",
+                    }
+                  : undefined
+              }
+              className={cn(
+                "flex w-11 flex-col items-center justify-center gap-1 rounded-sm py-1.5 transition-colors cursor-pointer border",
+                active
+                  ? "bg-[var(--site-accent-soft,rgba(245,158,11,0.12))]"
+                  : "text-[#8f8e87] hover:bg-[#16181c] hover:text-[#f4f2ec] border-transparent"
+              )}
             >
               <Icon className="h-4 w-4" />
-              <span className="text-[9px] font-medium leading-none">
+              <span className="text-[9.5px] font-medium leading-none tracking-tight">
                 {tab.label}
               </span>
             </button>
@@ -315,15 +330,15 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
 
       {/* Active Tool Panel */}
       <div className="w-64 max-w-[calc(92vw-3.5rem)] overflow-y-auto p-3 space-y-4 lg:max-w-none">
-        <div className="flex items-center justify-between border-b border-zinc-800 pb-2 lg:hidden">
-          <span className="text-xs font-semibold uppercase tracking-wider text-zinc-200">
+        <div className="flex items-center justify-between border-b border-[#282b31] pb-2 lg:hidden">
+          <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#f4f2ec]">
             {activeTabLabel}
           </span>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close tools panel"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-zinc-400 hover:bg-zinc-800 hover:text-white cursor-pointer"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-sm text-[#8f8e87] hover:bg-[#1d2026] hover:text-[#f4f2ec] cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
@@ -332,20 +347,20 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
         {activeTab === "upload" && (
           <div className="space-y-3">
             <div>
-              <h3 className="text-xs font-semibold text-zinc-100 uppercase tracking-wider">
+              <h3 className="font-mono text-[10.5px] font-semibold text-[#f4f2ec] uppercase tracking-wider">
                 Floor Plan Upload
               </h3>
-              <p className="text-[11px] text-zinc-400 mt-0.5">
-                Upload a 2D civil plan (JPG, PNG, PDF, SVG, DXF) to generate or add upper floors.
+              <p className="text-[11px] text-[#8f8e87] mt-0.5 leading-relaxed">
+                Drop a JPG, PNG, PDF, SVG, or DXF drawing to generate or stack floors.
               </p>
             </div>
 
-            <div className="space-y-1.5">
+            <div className="space-y-1">
               <Label>Target Floor Level</Label>
               <select
                 value={uploadTargetLevel}
                 onChange={(e) => setUploadTargetLevel(Number(e.target.value))}
-                className="w-full h-7 rounded border border-zinc-700 bg-zinc-900 px-2 text-xs text-zinc-100"
+                className="w-full h-8 rounded-sm border border-[#32363e] bg-[#121418] px-2 text-xs text-[#f4f2ec] outline-none focus:border-[var(--site-accent,#f59e0b)]"
               >
                 <option value={0}>Ground Floor (Replace Level 0)</option>
                 <option value={1}>First Floor (Integrate Level 1)</option>
@@ -364,6 +379,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               onRefresh={refreshAi}
             />
 
+            {/* Primary Focal Point: Upload Dropzone */}
             <div
               onClick={() => !isParsing && fileInputRef.current?.click()}
               onDragOver={(e) => e.preventDefault()}
@@ -372,14 +388,17 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                 const file = e.dataTransfer.files?.[0];
                 if (file) handleFileSelected(file);
               }}
-              className="flex flex-col items-center justify-center rounded-lg border border-dashed border-zinc-700 bg-zinc-900/60 px-3 py-5 text-center hover:border-amber-500/70 hover:bg-zinc-900 transition-colors cursor-pointer"
+              className="flex flex-col items-center justify-center rounded-sm border border-dashed border-[var(--site-accent,#f59e0b)]/60 bg-[#16181c] px-3 py-6 text-center hover:border-[var(--site-accent,#f59e0b)] hover:bg-[#1d2026] transition-colors cursor-pointer"
             >
-              <FileUp className="h-6 w-6 text-amber-400 mb-1.5" />
-              <div className="text-xs font-medium text-zinc-200">
+              <FileUp
+                className="h-6 w-6 mb-2"
+                style={{ color: "var(--site-accent-text, #fbbf24)" }}
+              />
+              <div className="font-display text-xs font-semibold text-[#f4f2ec]">
                 {isParsing ? "Extracting Geometry..." : "Drop 2D Floor Plan Here"}
               </div>
-              <div className="text-[10px] text-zinc-500 mt-1">
-                JPG, PNG, PDF, SVG, or CAD DXF
+              <div className="font-mono text-[10px] text-[#8f8e87] mt-1">
+                JPG · PNG · PDF · SVG · DXF
               </div>
               <input
                 ref={fileInputRef}
@@ -395,7 +414,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
             </div>
 
             {uploadStatus && (
-              <div className="flex items-start gap-1.5 rounded-md border border-emerald-500/30 bg-emerald-500/10 p-2 text-[11px] text-emerald-300">
+              <div className="flex items-start gap-1.5 rounded-sm border border-emerald-500/30 bg-emerald-500/10 p-2 text-[11px] text-emerald-300">
                 <CheckCircle2 className="h-3.5 w-3.5 shrink-0 mt-0.5" />
                 <span>{uploadStatus}</span>
               </div>
@@ -403,123 +422,104 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
 
             {lastImport && !isParsing && <AiImportReportCard outcome={lastImport} />}
 
-            <Button
-              variant="outline"
-              size="sm"
-              className="w-full"
-              onClick={() => setShow2DEditor(true)}
-            >
-              <Grid className="h-3.5 w-3.5" />
-              Open 2D Scale &amp; Wall Correction Editor
-            </Button>
-
+            {/* Secondary Actions */}
             <div className="space-y-1.5">
               <Button
-                variant="default"
+                variant="outline"
                 size="sm"
-                className="w-full justify-start"
+                className="w-full justify-start rounded-sm border-[#282b31] bg-[#16181c] text-[#f4f2ec] hover:bg-[#1d2026]"
                 onClick={() => {
                   setUploadStatus(null);
                   startFromScratch(true);
                 }}
               >
-                <FilePlus2 className="h-3.5 w-3.5" />
-                Start From Scratch (Blank 2D Plan)
+                <FilePlus2 className="h-3.5 w-3.5" style={{ color: "var(--site-accent-text, #fbbf24)" }} />
+                Start From Scratch (Blank 2D)
               </Button>
-              {(activeFloor.walls.length > 0 || activeFloor.rooms.length > 0) && (
+              {!isFloorEmpty && (
                 <Button
-                  variant="outline"
+                  variant="ghost"
                   size="sm"
-                  className="w-full justify-start"
+                  className="w-full justify-start rounded-sm text-[#c8c6be] hover:bg-[#1d2026] hover:text-[#f4f2ec]"
                   onClick={() => {
+                    const name = activeFloor.name;
                     setUploadStatus(null);
                     clearActiveFloor();
+                    pushToast("info", `Cleared ${name} — press Ctrl+Z to undo`);
                   }}
                 >
-                  <Eraser className="h-3.5 w-3.5 text-amber-400" />
-                  Clear Current Floor ({activeFloor.name})
+                  <Eraser className="h-3.5 w-3.5 text-[#8f8e87]" />
+                  Clear {activeFloor.name}
                 </Button>
               )}
             </div>
 
             <Separator />
 
-            <div className="space-y-2">
-              <Label className="uppercase tracking-wider text-[10px]">
-                Quick-Test Architectural Plans
-              </Label>
-              <Button
-                variant="secondary"
-                size="sm"
-                className="w-full justify-start"
-                onClick={() => loadSampleProject("villa")}
-              >
-                <Home className="h-3.5 w-3.5 text-amber-400" />
-                2-Story Modern Villa (With Parking)
-              </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                className="w-full justify-start"
-                onClick={() => loadSampleProject("bungalow")}
-              >
-                <Home className="h-3.5 w-3.5 text-sky-400" />
-                1-Story Cedar Bungalow (No Parking)
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                className="w-full justify-start"
-                onClick={handleTestSvgBlueprint}
-              >
-                <Sparkles className="h-3.5 w-3.5 text-emerald-400" />
-                Parse Sample Vector SVG Blueprint
-              </Button>
-            </div>
+            {/* Consolidated Collapsible Sample Plans */}
+            <details open={isFloorEmpty} className="group space-y-2">
+              <summary className="flex cursor-pointer list-none items-center justify-between font-mono text-[10px] font-semibold uppercase tracking-wider text-[#8f8e87] hover:text-[#f4f2ec]">
+                <span>Sample Projects &amp; Blueprints (6)</span>
+                <span className="transition-transform group-open:rotate-180">▾</span>
+              </summary>
 
-            <Separator />
-
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <Label className="uppercase tracking-wider text-[10px]">
-                  Clear Architectural Floor Plans
-                </Label>
-                <span className="text-[9px] text-zinc-500">SVG 1:25</span>
-              </div>
-              <div className="space-y-1.5">
+              <div className="divide-y divide-[#282b31] border-y border-[#282b31]">
+                <button
+                  type="button"
+                  onClick={() => loadSampleProject("villa")}
+                  className="flex w-full items-center gap-2 py-2 text-left text-[11.5px] font-medium text-[#f4f2ec] hover:text-[var(--site-accent-text,#fbbf24)] cursor-pointer"
+                >
+                  <Home className="h-3.5 w-3.5 shrink-0" style={{ color: "var(--site-accent-text, #fbbf24)" }} />
+                  <span className="truncate">2-Story Modern Villa (Parking)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => loadSampleProject("bungalow")}
+                  className="flex w-full items-center gap-2 py-2 text-left text-[11.5px] font-medium text-[#f4f2ec] hover:text-[var(--site-accent-text,#fbbf24)] cursor-pointer"
+                >
+                  <Home className="h-3.5 w-3.5 shrink-0 text-sky-400" />
+                  <span className="truncate">1-Story Cedar Bungalow</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleTestSvgBlueprint}
+                  className="flex w-full items-center gap-2 py-2 text-left text-[11.5px] font-medium text-[#f4f2ec] hover:text-[var(--site-accent-text,#fbbf24)] cursor-pointer"
+                >
+                  <Sparkles className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                  <span className="truncate">Sample Vector SVG Blueprint</span>
+                </button>
                 {CLEAR_FLOOR_PLANS.map((plan) => (
                   <div
                     key={plan.id}
-                    className="flex items-center justify-between gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900/70 px-2 py-1.5"
+                    className="flex items-center justify-between gap-2 py-2"
                   >
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
-                        <span className="rounded bg-amber-500/15 px-1 py-0.5 text-[9px] font-semibold text-amber-400 border border-amber-500/30 shrink-0">
-                          {plan.badge}
+                        <span className="font-mono text-[9.5px] font-semibold text-[#8f8e87] shrink-0">
+                          {plan.badge.split(" ")[0]}
                         </span>
-                        <span className="text-[11px] font-medium text-zinc-100 truncate">
+                        <span className="text-[11px] font-medium text-[#f4f2ec] truncate">
                           {plan.title}
                         </span>
                       </div>
-                      <div className="text-[9.5px] text-zinc-500 font-mono mt-0.5">
-                        {plan.dims} • {plan.file}
+                      <div className="text-[9.5px] text-[#8f8e87] font-mono tabular-nums mt-0.5">
+                        {plan.dims} · SVG 1:25
                       </div>
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
-                      <Button
-                        size="sm"
-                        variant="secondary"
+                      <button
+                        type="button"
                         disabled={isParsing}
                         onClick={() => handleLoadClearPlan(plan)}
-                        className="h-6 px-2 text-[10px]"
+                        className="h-6 rounded-sm border border-[#282b31] bg-[#16181c] px-2 text-[10px] font-medium text-[#f4f2ec] hover:bg-[#1d2026] disabled:opacity-40 cursor-pointer"
                       >
                         Load
-                      </Button>
+                      </button>
                       <a
                         href={`/sample-plans/${plan.file}`}
                         download={plan.file}
                         title={`Download ${plan.file}`}
-                        className="inline-flex h-6 w-6 items-center justify-center rounded border border-zinc-700/80 bg-zinc-900 text-zinc-300 hover:bg-zinc-800 hover:text-white"
+                        className="inline-flex h-6 w-6 items-center justify-center rounded-sm border border-[#282b31] bg-[#16181c] text-[#c8c6be] hover:bg-[#1d2026] hover:text-[#f4f2ec]"
                       >
                         <Download className="h-3 w-3" />
                       </a>
@@ -527,7 +527,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                   </div>
                 ))}
               </div>
-            </div>
+            </details>
           </div>
         )}
 

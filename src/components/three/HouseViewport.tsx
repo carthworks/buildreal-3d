@@ -10,7 +10,7 @@ import {
   OrthographicCamera,
   PerspectiveCamera,
 } from "@react-three/drei";
-import { Pencil, Upload } from "lucide-react";
+import { Pencil, SlidersHorizontal, Upload, X } from "lucide-react";
 import { useBuildingStore } from "@/store/useBuildingStore";
 import { useSettingsStore } from "@/store/useSettingsStore";
 import { computeBuildingBounds, computeFloorBounds } from "@/lib/autoFurnish";
@@ -486,15 +486,50 @@ const ArchitecturalScene: React.FC = () => {
   );
 };
 
-export const HouseViewport: React.FC = () => {
+interface HouseViewportProps {
+  onOpenUploadPanel?: () => void;
+  onOpenInspector?: () => void;
+}
+
+export const HouseViewport: React.FC<HouseViewportProps> = ({
+  onOpenUploadPanel,
+  onOpenInspector,
+}) => {
   const project = useBuildingStore((s) => s.project);
   const renderQuality = useBuildingStore((s) => s.view.renderQuality);
   const cameraMode = useBuildingStore((s) => s.view.cameraMode);
   const measureMode = useBuildingStore((s) => s.view.measureMode);
+  const selectedObject = useBuildingStore((s) => s.selectedObject);
+  const setSelectedObject = useBuildingStore((s) => s.setSelectedObject);
   const setView = useBuildingStore((s) => s.setView);
   const setShow2DEditor = useBuildingStore((s) => s.setShow2DEditor);
   const setActiveSidebarTab = useBuildingStore((s) => s.setActiveSidebarTab);
   const settings = useSettingsStore((s) => s.settings);
+
+  const selectedLabel = useMemo(() => {
+    if (!selectedObject) return null;
+    const fl = project.floors.find((f) => f.id === selectedObject.floorId);
+    if (!fl) return selectedObject.kind;
+    if (selectedObject.kind === "room") {
+      return fl.rooms.find((r) => r.id === selectedObject.id)?.name ?? "Room";
+    }
+    if (selectedObject.kind === "furniture") {
+      return fl.furniture.find((f) => f.id === selectedObject.id)?.name ?? "Furniture";
+    }
+    if (selectedObject.kind === "vehicle") {
+      const v = fl.vehicles.find((x) => x.id === selectedObject.id);
+      return v ? v.type.toUpperCase() : "Vehicle";
+    }
+    if (selectedObject.kind === "opening") {
+      const o = fl.openings.find((x) => x.id === selectedObject.id);
+      return o ? `${o.type} (${o.variant.replace("_", " ")})` : "Opening";
+    }
+    if (selectedObject.kind === "staircase") return "Staircase";
+    const w = fl.walls.find((x) => x.id === selectedObject.id);
+    return w ? (w.isExternal ? "External Wall" : "Internal Wall") : "Wall";
+  }, [project.floors, selectedObject]);
+
+  const hasActiveHud = cameraMode === "walkthrough" || measureMode;
 
   const isProjectEmpty = project.floors.every(
     (f) =>
@@ -511,7 +546,7 @@ export const HouseViewport: React.FC = () => {
       : [0.75, 1];
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-[#10141c]">
+    <div className="relative h-full w-full overflow-hidden bg-[#0f1012]">
       <Canvas
         shadows={renderQuality !== "low" ? "soft" : false}
         dpr={dpr}
@@ -528,17 +563,21 @@ export const HouseViewport: React.FC = () => {
 
       {/* Brand & Designer Watermark Pill */}
       {settings.showViewportWatermark && (
-        <div className="pointer-events-none absolute top-3 left-3 z-10 inline-flex items-center gap-2 rounded-lg border border-zinc-700/70 bg-zinc-950/75 px-2.5 py-1.5 shadow-lg backdrop-blur-md">
+        <div
+          className={`pointer-events-none absolute top-3 left-3 z-10 items-center gap-2 rounded-sm border border-[#282b31] bg-[#0f1012]/80 px-2.5 py-1.5 shadow-lg backdrop-blur-md ${
+            hasActiveHud ? "hidden sm:inline-flex" : "inline-flex"
+          }`}
+        >
           <span
             className="h-2 w-2 rounded-full shrink-0"
             style={{ backgroundColor: settings.brandColor || "#f59e0b" }}
           />
           <div className="leading-tight">
-            <div className="text-[11px] font-semibold text-zinc-100">
+            <div className="font-display text-[11px] font-semibold text-[#f4f2ec]">
               {settings.brandName || "BuildReal"} {settings.brandAccentText}
               {settings.firmName ? ` • ${settings.firmName}` : ""}
             </div>
-            <div className="text-[10px] text-zinc-300">
+            <div className="text-[10px] text-[#c8c6be]">
               Designed by {settings.designerName || "Principal Architect"}
               {settings.designerRole ? ` (${settings.designerRole})` : ""}
             </div>
@@ -546,54 +585,105 @@ export const HouseViewport: React.FC = () => {
         </div>
       )}
 
-      {/* Walkthrough HUD Overlay */}
-      {cameraMode === "walkthrough" && (
-        <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 flex items-center gap-3 rounded-full border border-amber-500/40 bg-zinc-950/85 px-4 py-1.5 text-xs text-zinc-100 shadow-lg backdrop-blur-md">
-          <span className="h-2 w-2 rounded-full bg-amber-400 animate-pulse" />
-          <span>
-            <strong className="text-amber-400">Walkthrough Mode:</strong> WASD / Arrows to walk • Drag mouse to look • Doorways open for passage
-          </span>
-          <button
-            onClick={() => setView({ cameraMode: "orbit" })}
-            className="pointer-events-auto ml-1 rounded bg-zinc-800 px-2 py-0.5 text-[11px] font-medium text-zinc-200 hover:bg-zinc-700 cursor-pointer"
-          >
-            Exit
-          </button>
+      {/* Non-overlapping Top-Center HUD Stack */}
+      {hasActiveHud && (
+        <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 z-20 flex max-w-[calc(100%-1.5rem)] flex-col items-center gap-1.5">
+          {cameraMode === "walkthrough" && (
+            <div className="flex items-center gap-2.5 rounded-sm border border-[var(--site-accent,#f59e0b)]/50 bg-[#0f1012]/90 px-3.5 py-1.5 text-xs text-[#f4f2ec] shadow-lg backdrop-blur-md">
+              <span
+                className="h-2 w-2 shrink-0 rounded-full animate-pulse"
+                style={{ backgroundColor: "var(--site-accent, #f59e0b)" }}
+              />
+              <span className="truncate">
+                <strong style={{ color: "var(--site-accent-text, #fbbf24)" }}>Walkthrough</strong>
+                <span className="sm:hidden"> · WASD + drag</span>
+                <span className="hidden sm:inline"> · WASD / Arrows to walk · Drag mouse to look · Doorways open for passage</span>
+              </span>
+              <button
+                onClick={() => setView({ cameraMode: "orbit" })}
+                className="pointer-events-auto shrink-0 rounded-sm bg-[#282b31] px-2 py-0.5 text-[11px] font-medium text-[#f4f2ec] hover:bg-[#3d424b] cursor-pointer"
+              >
+                Exit
+              </button>
+            </div>
+          )}
+
+          {measureMode && (
+            <div className="flex items-center gap-2 rounded-sm border border-emerald-500/40 bg-[#0f1012]/90 px-3.5 py-1.5 text-xs text-emerald-300 shadow-lg backdrop-blur-md">
+              <span className="truncate">
+                <span className="sm:hidden">Measure active · Click 2 points</span>
+                <span className="hidden sm:inline">Measurement Tool Active — Click any two 3D points to measure distance</span>
+              </span>
+            </div>
+          )}
         </div>
       )}
 
-      {/* Measurement Mode Indicator */}
-      {measureMode && (
-        <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 rounded-full border border-emerald-500/40 bg-zinc-950/85 px-4 py-1.5 text-xs text-emerald-300 shadow-lg backdrop-blur-md">
-          Measurement Tool Active — Click any two 3D points to measure distance
+      {/* 3D Selection HUD Pill */}
+      {selectedObject && !isProjectEmpty && (
+        <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 inline-flex max-w-[calc(100%-1.5rem)] items-center gap-2 rounded-sm border border-[#3d424b] bg-[#0f1012]/92 px-3 py-1.5 text-xs shadow-2xl backdrop-blur-md">
+          <span
+            className="shrink-0 font-mono text-[10px] font-semibold uppercase tracking-wider"
+            style={{ color: "var(--site-accent-text, #fbbf24)" }}
+          >
+            {selectedObject.kind}
+          </span>
+          <span className="h-3 w-px shrink-0 bg-[#3d424b]" />
+          <span className="truncate font-medium text-[#f4f2ec]">{selectedLabel}</span>
+          {onOpenInspector && (
+            <button
+              type="button"
+              onClick={onOpenInspector}
+              className="inline-flex shrink-0 items-center gap-1 rounded-sm border border-[#3d424b] bg-[#16181c] px-2 py-0.5 text-[11px] font-medium text-[#f4f2ec] hover:bg-[#1d2026] cursor-pointer"
+            >
+              <SlidersHorizontal className="h-3 w-3" />
+              Inspect
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setSelectedObject(null)}
+            aria-label="Deselect object"
+            className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-sm text-[#8f8e87] hover:bg-[#1d2026] hover:text-[#f4f2ec] cursor-pointer"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
         </div>
       )}
 
       {/* Empty Building Site Quick-Start Card */}
       {isProjectEmpty && (
         <div className="pointer-events-none absolute bottom-5 left-1/2 -translate-x-1/2 z-10 w-[min(92%,460px)]">
-          <div className="pointer-events-auto flex flex-col items-center gap-2.5 rounded-xl border border-zinc-700/80 bg-zinc-950/88 px-5 py-4 text-center shadow-2xl backdrop-blur-md">
+          <div className="pointer-events-auto flex flex-col items-center gap-2.5 rounded-sm border border-[#3d424b] bg-[#0f1012]/90 px-5 py-4 text-center shadow-2xl backdrop-blur-md">
             <div>
-              <div className="text-xs font-semibold text-zinc-100">
+              <div className="font-display text-xs font-semibold text-[#f4f2ec]">
                 Empty Building Site — Ready to Build From Scratch
               </div>
-              <p className="text-[11px] text-zinc-400 mt-0.5">
+              <p className="text-[11px] text-[#8f8e87] mt-0.5">
                 Draft walls and rooms in the 2D blueprint editor or upload an existing floor plan to generate your 3D house.
               </p>
             </div>
             <div className="flex flex-wrap items-center justify-center gap-2">
               <button
                 onClick={() => setShow2DEditor(true)}
-                className="inline-flex items-center gap-1.5 rounded-md bg-amber-500 px-3 py-1.5 text-xs font-semibold text-zinc-950 shadow hover:bg-amber-400 transition-colors cursor-pointer"
+                style={{
+                  backgroundColor: "var(--site-accent, #f59e0b)",
+                  color: "var(--site-accent-ink, #111214)",
+                }}
+                className="inline-flex items-center gap-1.5 rounded-sm px-3 py-1.5 text-xs font-semibold transition-opacity hover:opacity-90 cursor-pointer"
               >
                 <Pencil className="h-3.5 w-3.5" />
                 Draw Plan From Scratch (2D)
               </button>
               <button
-                onClick={() => setActiveSidebarTab("upload")}
-                className="inline-flex items-center gap-1.5 rounded-md border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-800 transition-colors cursor-pointer"
+                onClick={() =>
+                  onOpenUploadPanel
+                    ? onOpenUploadPanel()
+                    : setActiveSidebarTab("upload")
+                }
+                className="inline-flex items-center gap-1.5 rounded-sm border border-[#3d424b] bg-[#16181c] px-3 py-1.5 text-xs font-medium text-[#f4f2ec] hover:bg-[#1d2026] transition-colors cursor-pointer"
               >
-                <Upload className="h-3.5 w-3.5 text-amber-400" />
+                <Upload className="h-3.5 w-3.5" style={{ color: "var(--site-accent-text, #fbbf24)" }} />
                 Upload 2D Floor Plan
               </button>
             </div>

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { FlipHorizontal2, ImageIcon, Trash2 } from "lucide-react";
+import { FlipHorizontal2, ImageIcon, Trash2, X } from "lucide-react";
 import {
   DoorVariant,
   FloorData,
@@ -139,6 +139,9 @@ interface Props {
   /** North direction, degrees clockwise from plan-up (project-wide) */
   north?: number;
   onNorth?: (deg: number) => void;
+  /** Optional mobile drawer state (< 1024px) */
+  mobileOpen?: boolean;
+  onClose?: () => void;
 }
 
 export function Inspector(p: Props) {
@@ -147,7 +150,27 @@ export function Inspector(p: Props) {
   const room = p.selection?.kind === "room" ? p.floor.rooms.find((r) => r.id === p.selection!.id) : undefined;
 
   return (
-    <aside className="flex w-[272px] shrink-0 flex-col border-l border-zinc-800 bg-zinc-950">
+    <aside
+      className={cn(
+        "h-full w-[272px] max-w-[88vw] shrink-0 flex-col border-l border-[#282b31] bg-[#0f1012] lg:max-w-none",
+        p.mobileOpen
+          ? "flex absolute inset-y-0 right-0 z-30 shadow-2xl lg:static lg:z-auto lg:shadow-none"
+          : "hidden lg:flex"
+      )}
+    >
+      <div className="flex items-center justify-between border-b border-[#282b31] px-4 py-2 lg:hidden">
+        <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#f4f2ec]">
+          Properties
+        </span>
+        <button
+          type="button"
+          onClick={p.onClose}
+          aria-label="Close inspector"
+          className="inline-flex h-8 w-8 items-center justify-center rounded-sm text-[#8f8e87] hover:bg-[#1d2026] hover:text-[#f4f2ec] cursor-pointer"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
       <div className="flex-1 overflow-y-auto">
         {wall && <WallPanel {...p} wall={wall} />}
         {opening && <OpeningPanel {...p} opening={opening} />}

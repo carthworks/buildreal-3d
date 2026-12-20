@@ -25,6 +25,7 @@ import {
   Plus,
   Redo2,
   Ruler,
+  SlidersHorizontal,
   Square,
   Sun,
   Trash2,
@@ -41,6 +42,7 @@ import { useSettingsStore } from "@/store/useSettingsStore";
 import { FloorData, OpeningElement, WallElement } from "@/types/building";
 import { Button } from "@/components/ui/button";
 import { autoFurnishFloor } from "@/lib/autoFurnish";
+import { buildExportFileBase } from "@/lib/exportFilename";
 import { exportCanvasAsPDF } from "@/lib/exportManager";
 import { projectToDxf } from "@/lib/drawings/dxf";
 import { downloadBlob } from "@/lib/drawings/pdf";
@@ -148,6 +150,7 @@ export const FloorPlanEditorModal: React.FC = () => {
   const [spaceDown, setSpaceDown] = useState(false);
   const [shiftDown, setShiftDown] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
+  const [mobileInspectorOpen, setMobileInspectorOpen] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [dragTick, setDragTick] = useState(0);
 
@@ -864,17 +867,18 @@ export const FloorPlanEditorModal: React.FC = () => {
     });
     return c;
   };
-  const fileBase = `${draft.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-plan`;
+  const makeFileBase = () =>
+    buildExportFileBase(settings, project.name, `${draft.name}-plan`);
   const downloadPng = () => {
     const a = document.createElement("a");
     a.href = exportCanvas().toDataURL("image/png");
-    a.download = `${fileBase}.png`;
+    a.download = `${makeFileBase()}.png`;
     a.click();
   };
-  const downloadPdf = () => exportCanvasAsPDF(exportCanvas(), fileBase);
+  const downloadPdf = () => exportCanvasAsPDF(exportCanvas(), makeFileBase());
   const downloadDxf = () => {
     const dxf = projectToDxf({ ...project, floors: [draft] });
-    downloadBlob(new Blob([dxf], { type: "application/dxf" }), `${fileBase}.dxf`);
+    downloadBlob(new Blob([dxf], { type: "application/dxf" }), `${makeFileBase()}.dxf`);
   };
 
   const isEmpty = draft.walls.length === 0 && draft.rooms.length === 0;
@@ -899,26 +903,29 @@ export const FloorPlanEditorModal: React.FC = () => {
 
   // ---- UI -----------------------------------------------------------------
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-3 backdrop-blur-sm">
-      <div className="flex h-full max-h-[940px] w-full max-w-[1640px] flex-col overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950 shadow-2xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-1.5 backdrop-blur-sm sm:p-3">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="2D Floor Plan Editor"
+        className="flex h-full max-h-[940px] w-full max-w-[1640px] flex-col overflow-hidden rounded-sm border border-[#282b31] bg-[#0f1012] shadow-2xl"
+      >
         {/* Top bar */}
-        <header className="flex h-14 shrink-0 items-center gap-3 border-b border-zinc-800 px-3">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-500/15 text-amber-400">
-              <LayoutGrid className="h-4 w-4" />
-            </div>
+        <header className="flex shrink-0 flex-wrap items-center gap-2 border-b border-[#282b31] px-3 py-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <LayoutGrid className="h-4 w-4 shrink-0" style={{ color: "var(--site-accent-text, #fbbf24)" }} />
             <div className="min-w-0">
               <input
                 value={draft.name}
                 onChange={(e) => hist.preview({ ...draft, name: e.target.value.slice(0, 60) })}
-                className="w-56 truncate rounded bg-transparent px-1 text-[14px] font-semibold text-zinc-100 outline-none hover:bg-zinc-900 focus:bg-zinc-900"
+                className="w-32 truncate rounded-sm bg-transparent px-1 font-display text-sm font-semibold text-[#f4f2ec] outline-none hover:bg-[#16181c] focus:bg-[#16181c] sm:w-52"
                 aria-label="Floor name"
               />
-              <div className="px-1 text-[11px] text-zinc-500">Floor plan editor · Level {draft.level}</div>
+              <div className="hidden px-1 font-mono text-[10px] text-[#8f8e87] sm:block">Floor plan editor · Level {draft.level}</div>
             </div>
           </div>
 
-          <div className="mx-auto flex items-center gap-1 rounded-xl border border-zinc-800 bg-zinc-900/60 p-1">
+          <div className="order-3 flex w-full items-center justify-center gap-1 rounded-sm border border-[#282b31] bg-[#16181c] p-0.5 sm:order-none sm:mx-auto sm:w-auto">
             <IconBtn label="Undo (Ctrl+Z)" onClick={hist.undo} disabled={!hist.canUndo}>
               <Undo2 className="h-4 w-4" />
             </IconBtn>
@@ -945,7 +952,7 @@ export const FloorPlanEditorModal: React.FC = () => {
             </IconBtn>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="ml-auto flex flex-wrap items-center gap-1">
             <IconBtn label={theme === "light" ? "Dark sheet" : "Light sheet"} onClick={() => setTheme((t) => (t === "light" ? "dark" : "light"))}>
               {theme === "light" ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
             </IconBtn>
@@ -964,25 +971,48 @@ export const FloorPlanEditorModal: React.FC = () => {
             <IconBtn label="Keyboard shortcuts (?)" onClick={() => setShowHelp((v) => !v)}>
               <Keyboard className="h-4 w-4" />
             </IconBtn>
-            <div className="mx-1 h-5 w-px bg-zinc-800" />
+            <button
+              type="button"
+              onClick={() => setMobileInspectorOpen((v) => !v)}
+              aria-label="Toggle properties panel"
+              title="Properties"
+              className={cn(
+                "inline-flex h-8 w-8 items-center justify-center rounded-sm border transition-colors cursor-pointer lg:hidden",
+                mobileInspectorOpen
+                  ? "border-[var(--site-accent,#f59e0b)] bg-[var(--site-accent,#f59e0b)] text-[var(--site-accent-ink,#111214)]"
+                  : "border-[#282b31] bg-[#16181c] text-[#c8c6be] hover:bg-[#1d2026]"
+              )}
+            >
+              <SlidersHorizontal className="h-4 w-4" />
+            </button>
+            <div className="mx-1 hidden h-5 w-px bg-[#282b31] sm:block" />
             {confirmDiscard ? (
-              <div className="flex items-center gap-1.5 rounded-lg border border-red-500/30 bg-red-500/10 py-1 pl-2.5 pr-1">
-                <span className="text-[12px] text-red-200">Discard changes?</span>
+              <div className="flex items-center gap-1.5 rounded-sm border border-red-500/30 bg-red-500/10 py-1 pl-2.5 pr-1">
+                <span className="text-[12px] text-red-200">Discard?</span>
                 <Button size="sm" variant="ghost" onClick={() => setConfirmDiscard(false)}>
-                  Keep editing
+                  Keep
                 </Button>
                 <Button size="sm" variant="destructive" onClick={() => setShow2DEditor(false)}>
                   Discard
                 </Button>
               </div>
             ) : (
-              <Button variant="ghost" size="sm" className="h-8" onClick={requestClose}>
+              <Button variant="ghost" size="sm" className="hidden h-8 sm:inline-flex" onClick={requestClose}>
                 Cancel
               </Button>
             )}
-            <Button className="h-8" onClick={applyTo3D} disabled={isEmpty}>
+            <Button
+              className="h-8 rounded-sm font-semibold"
+              style={{
+                backgroundColor: "var(--site-accent, #f59e0b)",
+                color: "var(--site-accent-ink, #111214)",
+              }}
+              onClick={applyTo3D}
+              disabled={isEmpty}
+            >
               <Check className="h-4 w-4" />
-              Apply to 3D
+              <span className="hidden sm:inline">Apply to 3D</span>
+              <span className="sm:hidden">Apply</span>
             </Button>
             <IconBtn label="Close" onClick={requestClose}>
               <X className="h-4 w-4" />
@@ -990,7 +1020,15 @@ export const FloorPlanEditorModal: React.FC = () => {
           </div>
         </header>
 
-        <div className="flex min-h-0 flex-1">
+        <div className="relative flex min-h-0 flex-1">
+          {mobileInspectorOpen && (
+            <button
+              type="button"
+              aria-label="Close properties panel"
+              onClick={() => setMobileInspectorOpen(false)}
+              className="absolute inset-0 z-20 bg-black/50 lg:hidden"
+            />
+          )}
           {/* Tool rail */}
           <nav className="flex w-14 shrink-0 flex-col items-center gap-1 border-r border-zinc-800 bg-zinc-950 py-2">
             {TOOLS.map((t, i) => {
@@ -1093,11 +1131,13 @@ export const FloorPlanEditorModal: React.FC = () => {
             north={northAngleDeg}
             onNorth={(d) => updateSite({ northAngleDeg: ((Math.round(d) % 360) + 360) % 360 })}
             onUnderlay={(u) => setBg((cur) => ({ ...cur, ...u }))}
+            mobileOpen={mobileInspectorOpen}
+            onClose={() => setMobileInspectorOpen(false)}
           />
         </div>
 
         {/* Status bar */}
-        <footer className="flex h-8 shrink-0 items-center gap-3 border-t border-zinc-800 bg-zinc-950 px-3 text-[11px] text-zinc-400">
+        <footer className="flex h-8 shrink-0 items-center gap-3 overflow-x-auto border-t border-[#282b31] bg-[#0f1012] px-3 text-[11px] text-[#8f8e87]">
           <span className="flex-1 truncate pl-10 text-zinc-500">
             {chain && tool === "wall" && cursor
               ? `${fmtLen(dist(chain.anchor, cursor.snap.p), unit)} · ${cursor.snap.angleDeg ?? 0}°${cursor.snap.kind === "endpoint" ? " · on corner" : ""}`
@@ -1230,7 +1270,7 @@ function ShortcutSheet({ onClose }: { onClose: () => void }) {
     ["G", "Snap on / off"],
   ];
   return (
-    <div className="absolute right-4 top-4 z-20 w-[380px] rounded-2xl border border-zinc-700 bg-zinc-950/95 p-4 shadow-2xl backdrop-blur">
+    <div className="absolute right-3 top-3 z-20 w-[min(92vw,380px)] rounded-sm border border-[#3d424b] bg-[#0f1012]/95 p-4 shadow-2xl backdrop-blur">
       <div className="mb-2 flex items-center justify-between">
         <span className="text-[13px] font-semibold text-zinc-100">Keyboard shortcuts</span>
         <button type="button" onClick={onClose} className="text-zinc-500 hover:text-zinc-200" aria-label="Close shortcuts">

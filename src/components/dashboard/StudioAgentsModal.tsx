@@ -172,6 +172,15 @@ export const StudioAgentsModal: React.FC<{
     feedEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [agentEntries.length, running]);
 
+  useEffect(() => {
+    if (!open || running) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, running, onClose]);
+
   if (!open || !digest) return null;
 
   const meta = AGENTS.find((a) => a.id === activeAgent) ?? AGENTS[0];
@@ -283,61 +292,70 @@ export const StudioAgentsModal: React.FC<{
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-      <div className="flex h-full max-h-[820px] w-full max-w-[1120px] flex-col overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950 shadow-2xl">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-2 backdrop-blur-sm sm:p-4"
+      onClick={(e) => {
+        if (!running && e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Studio Agents"
+        className="flex h-full max-h-[820px] w-full max-w-[1120px] flex-col overflow-hidden rounded-sm border border-[#282b31] bg-[#0f1012] shadow-2xl"
+      >
         {/* Header */}
-        <header className="flex flex-wrap items-center gap-3 border-b border-zinc-800 px-4 py-3">
+        <header className="flex flex-wrap items-center gap-2 border-b border-[#282b31] px-4 py-2.5 sm:gap-3 sm:py-3">
           <div className="flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-500/15 text-amber-400">
-              <Sparkles className="h-4 w-4" />
-            </div>
+            <Sparkles className="h-4 w-4 shrink-0" style={{ color: "var(--site-accent-text, #fbbf24)" }} />
             <div>
-              <div className="text-[14px] font-semibold text-zinc-100">
+              <div className="font-display text-sm font-semibold text-[#f4f2ec]">
                 Studio Agents
               </div>
-              <div className="text-[11px] text-zinc-400">
-                Works both with local/cloud AI and 100% offline deterministic rules
+              <div className="hidden text-[11px] text-[#8f8e87] sm:block">
+                AI-powered when connected, deterministic offline rules built in
               </div>
             </div>
           </div>
 
-          <div className="ml-auto flex flex-wrap items-center gap-3">
-            {/* Engine Status Pill */}
-            <div className="flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900/90 px-2.5 py-1 text-[11px]">
+          <div className="ml-auto flex flex-wrap items-center gap-2 sm:gap-3">
+            {/* Engine Status */}
+            <div className="hidden items-center gap-2 border border-[#282b31] bg-[#16181c] px-2.5 py-1 font-mono text-[10.5px] sm:flex">
               <Cpu
                 className={cn(
                   "h-3.5 w-3.5",
-                  aiConnected ? "text-emerald-400" : "text-zinc-400"
+                  aiConnected ? "text-emerald-400" : "text-[#8f8e87]"
                 )}
               />
               {checking ? (
-                <span className="text-zinc-400">Checking AI...</span>
+                <span className="text-[#8f8e87]">Checking AI...</span>
               ) : aiConnected ? (
                 <span className="text-emerald-300">
-                  AI Ready: {status?.provider === "ollama" ? "Ollama" : "API"} ·{" "}
+                  {status?.provider === "ollama" ? "Ollama" : "API"} ·{" "}
                   {status?.textModel || status?.visionModel}
                 </span>
               ) : (
-                <span className="text-zinc-300">Offline Deterministic Mode</span>
+                <span className="text-[#c8c6be]">Offline Mode</span>
               )}
               <button
                 type="button"
                 onClick={() => void refresh()}
                 title="Re-check AI engine"
-                className="text-zinc-400 hover:text-zinc-200 cursor-pointer"
+                className="text-[#8f8e87] hover:text-[#f4f2ec] cursor-pointer"
               >
                 <RefreshCw className={cn("h-3 w-3", checking && "animate-spin")} />
               </button>
               <Link
                 href="/settings#ai-engine"
-                className="text-amber-400 hover:text-amber-300 underline-offset-2 hover:underline"
+                className="underline-offset-2 hover:underline"
+                style={{ color: "var(--site-accent-text, #fbbf24)" }}
               >
                 Settings
               </Link>
             </div>
 
             {/* Use AI Toggle */}
-            <label className="flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900/70 px-2.5 py-1 text-[11px] text-zinc-200 cursor-pointer">
+            <label className="flex items-center gap-2 border border-[#282b31] bg-[#16181c] px-2.5 py-1 text-[11px] text-[#f4f2ec] cursor-pointer">
               <span>Use AI</span>
               <Switch
                 checked={useAi}
@@ -352,6 +370,7 @@ export const StudioAgentsModal: React.FC<{
               variant="ghost"
               size="icon-sm"
               onClick={onClose}
+              disabled={running}
               aria-label="Close Studio Agents"
             >
               <X className="h-4 w-4" />
@@ -362,7 +381,7 @@ export const StudioAgentsModal: React.FC<{
         {/* Body */}
         <div className="flex flex-1 min-h-0 flex-col md:flex-row">
           {/* Agent Selector Rail */}
-          <aside className="flex shrink-0 gap-1.5 overflow-x-auto border-b border-zinc-800 bg-zinc-950/60 p-3 md:w-64 md:flex-col md:border-b-0 md:border-r">
+          <aside className="flex shrink-0 gap-1 overflow-x-auto border-b border-[#282b31] bg-[#16181c]/50 p-2 md:w-64 md:flex-col md:gap-0 md:border-b-0 md:border-r md:p-0">
             {AGENTS.map((a) => {
               const Icon = a.icon;
               const active = a.id === activeAgent;
@@ -371,22 +390,29 @@ export const StudioAgentsModal: React.FC<{
                   key={a.id}
                   type="button"
                   onClick={() => setActiveAgent(a.id)}
-                  className={cn(
-                    "flex shrink-0 items-start gap-2.5 rounded-xl border p-2.5 text-left transition-colors cursor-pointer md:w-full",
+                  style={
                     active
-                      ? "border-amber-500/60 bg-amber-500/10 text-zinc-100"
-                      : "border-transparent bg-zinc-900/40 text-zinc-400 hover:border-zinc-800 hover:text-zinc-200"
+                      ? { borderColor: "var(--site-accent, #f59e0b)" }
+                      : undefined
+                  }
+                  className={cn(
+                    "flex shrink-0 items-start gap-2.5 border-b-2 px-3 py-2 text-left transition-colors cursor-pointer md:w-full md:border-b md:border-l-2 md:px-4 md:py-3",
+                    active
+                      ? "bg-[#0f1012] text-[#f4f2ec] md:border-b-[#282b31]"
+                      : "border-transparent text-[#8f8e87] hover:bg-[#16181c] hover:text-[#f4f2ec] md:border-b-[#282b31]"
                   )}
                 >
                   <Icon
-                    className={cn(
-                      "mt-0.5 h-4 w-4 shrink-0",
-                      active ? "text-amber-400" : "text-zinc-500"
-                    )}
+                    className="mt-0.5 h-4 w-4 shrink-0"
+                    style={
+                      active
+                        ? { color: "var(--site-accent-text, #fbbf24)" }
+                        : undefined
+                    }
                   />
                   <div className="min-w-0">
-                    <div className="text-xs font-semibold">{a.label}</div>
-                    <div className="hidden text-[10.5px] leading-snug text-zinc-400 md:block">
+                    <div className="whitespace-nowrap text-xs font-semibold">{a.label}</div>
+                    <div className="hidden text-[10.5px] leading-snug text-[#8f8e87] md:block">
                       {a.subtitle}
                     </div>
                   </div>
@@ -395,27 +421,27 @@ export const StudioAgentsModal: React.FC<{
             })}
 
             {/* Live Project Snapshot */}
-            <div className="mt-auto hidden rounded-xl border border-zinc-800/80 bg-zinc-900/40 p-3 text-[11px] text-zinc-400 md:block space-y-1.5">
-              <div className="font-semibold text-zinc-200 truncate">
+            <div className="mt-auto hidden border-t border-[#282b31] bg-[#0f1012] p-4 text-[11px] text-[#8f8e87] md:block space-y-1.5">
+              <div className="font-display font-semibold text-[#f4f2ec] truncate">
                 {digest.projectName}
               </div>
-              <div className="flex justify-between">
+              <div className="flex justify-between font-mono tabular-nums">
                 <span>Built-up</span>
-                <span className="text-zinc-200">{digest.builtUpSqFt} sq ft</span>
+                <span className="text-[#f4f2ec]">{digest.builtUpSqFt} sq ft</span>
               </div>
-              <div className="flex justify-between">
-                <span>Vastu score</span>
-                <span className="text-zinc-200">{digest.vastu.score}/100</span>
+              <div className="flex justify-between font-mono tabular-nums">
+                <span>Vastu</span>
+                <span className="text-[#f4f2ec]">{digest.vastu.score}/100</span>
               </div>
-              <div className="flex justify-between">
+              <div className="flex justify-between font-mono tabular-nums">
                 <span>Est. cost</span>
-                <span className="text-amber-300">
+                <span style={{ color: "var(--site-accent-text, #fbbf24)" }}>
                   {inrShort(digest.estimate.totalInr)}
                 </span>
               </div>
-              <div className="flex justify-between">
+              <div className="flex justify-between font-mono tabular-nums">
                 <span>Rate</span>
-                <span className="text-zinc-200">
+                <span className="text-[#f4f2ec]">
                   {inr(digest.estimate.perSqFtInr)}/sq ft
                 </span>
               </div>
@@ -426,11 +452,11 @@ export const StudioAgentsModal: React.FC<{
           <div className="flex flex-1 min-h-0 flex-col">
             {/* Styler One-Click Theme Presets */}
             {activeAgent === "styler" && (
-              <div className="border-b border-zinc-800/80 bg-zinc-900/30 px-4 py-2.5">
-                <div className="mb-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-zinc-400">
-                  Instant Deterministic Themes (No AI Required)
+              <div className="border-b border-[#282b31] bg-[#16181c]/40 px-4 py-2">
+                <div className="mb-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#8f8e87]">
+                  Instant Deterministic Themes (Offline)
                 </div>
-                <div className="flex flex-wrap gap-1.5">
+                <div className="flex flex-nowrap gap-1.5 overflow-x-auto pb-0.5 md:flex-wrap md:overflow-visible md:pb-0">
                   {STYLE_THEMES.map((theme) => {
                     const isDefault = theme.id === settings.agentsDefaultThemeId;
                     return (
@@ -440,18 +466,18 @@ export const StudioAgentsModal: React.FC<{
                         disabled={running}
                         onClick={() => void runPrompt(`Apply ${theme.name}`, true)}
                         className={cn(
-                          "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-medium hover:border-amber-500/60 hover:text-white cursor-pointer",
+                          "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-sm border px-2.5 py-1 text-[11px] font-medium hover:border-[var(--site-accent,#f59e0b)] hover:text-[#f4f2ec] cursor-pointer",
                           isDefault
-                            ? "border-amber-500/60 bg-amber-500/10 text-amber-100"
-                            : "border-zinc-700/80 bg-zinc-900 text-zinc-200"
+                            ? "border-[var(--site-accent,#f59e0b)] bg-[var(--site-accent-soft,rgba(245,158,11,0.12))] text-[#f4f2ec]"
+                            : "border-[#282b31] bg-[#16181c] text-[#c8c6be]"
                         )}
                       >
                         <span
-                          className="h-2.5 w-2.5 rounded-full border border-white/20"
+                          className="h-2.5 w-2.5 rounded-sm border border-white/20"
                           style={{ backgroundColor: theme.exterior.wallColor }}
                         />
                         {theme.name}
-                        {isDefault && <Star className="h-2.5 w-2.5 fill-amber-400 text-amber-400" />}
+                        {isDefault && <Star className="h-2.5 w-2.5 fill-current" style={{ color: "var(--site-accent-text, #fbbf24)" }} />}
                       </button>
                     );
                   })}
@@ -459,10 +485,10 @@ export const StudioAgentsModal: React.FC<{
               </div>
             )}
 
-            {/* Quick Prompt Chips */}
-            <div className="flex flex-wrap items-center gap-1.5 border-b border-zinc-800/80 px-4 py-2">
-              <span className="text-[10.5px] font-medium text-zinc-500 mr-1">
-                Try:
+            {/* Quick Prompt Strip (single-row scroll on mobile) */}
+            <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto border-b border-[#282b31] px-4 py-2 md:flex-wrap md:overflow-visible">
+              <span className="shrink-0 font-mono text-[10px] uppercase tracking-wider text-[#8f8e87] mr-1">
+                Try
               </span>
               {meta.quickPrompts.map((qp) => (
                 <button
@@ -470,7 +496,7 @@ export const StudioAgentsModal: React.FC<{
                   type="button"
                   disabled={running}
                   onClick={() => void runPrompt(qp)}
-                  className="rounded-full border border-zinc-800 bg-zinc-900/80 px-2.5 py-1 text-[11px] text-zinc-300 hover:border-amber-500/50 hover:text-white cursor-pointer disabled:opacity-50"
+                  className="shrink-0 whitespace-nowrap rounded-sm border border-[#282b31] bg-[#16181c] px-2.5 py-1 text-[11px] text-[#c8c6be] hover:border-[#3d424b] hover:text-[#f4f2ec] cursor-pointer disabled:opacity-50"
                 >
                   {qp}
                 </button>
@@ -483,25 +509,27 @@ export const StudioAgentsModal: React.FC<{
                       prev.filter((e) => e.agent !== activeAgent)
                     )
                   }
-                  className="ml-auto inline-flex items-center gap-1 text-[11px] text-zinc-500 hover:text-zinc-300 cursor-pointer"
+                  className="ml-auto inline-flex shrink-0 items-center gap-1 text-[11px] text-[#8f8e87] hover:text-[#f4f2ec] cursor-pointer"
                 >
                   <Trash2 className="h-3 w-3" /> Clear
                 </button>
               )}
             </div>
 
-            {/* Message Feed */}
+            {/* Command / Response Feed */}
             <div className="flex-1 overflow-y-auto p-4 space-y-4">
               {agentEntries.length === 0 ? (
                 <div className="flex h-full flex-col items-center justify-center text-center px-6 py-8">
-                  <meta.icon className="h-9 w-9 text-amber-400/70 mb-2.5" />
-                  <div className="text-sm font-semibold text-zinc-200">
+                  <meta.icon
+                    className="h-8 w-8 mb-2.5"
+                    style={{ color: "var(--site-accent-text, #fbbf24)" }}
+                  />
+                  <div className="font-display text-sm font-semibold text-[#f4f2ec]">
                     {meta.label}
                   </div>
-                  <p className="mt-1 max-w-md text-xs text-zinc-400">
-                    {meta.subtitle}. Pick a quick prompt above or type a request
-                    below — works in{" "}
-                    <span className="text-zinc-200 font-medium">
+                  <p className="mt-1 max-w-md text-xs text-[#8f8e87]">
+                    {meta.subtitle}. Pick a prompt above or type a command below — running in{" "}
+                    <span className="text-[#f4f2ec] font-medium">
                       {useAi ? "AI Mode" : "Offline Deterministic Mode"}
                     </span>
                     .
@@ -509,42 +537,47 @@ export const StudioAgentsModal: React.FC<{
                 </div>
               ) : (
                 agentEntries.map((entry) => (
-                  <div key={entry.id} className="space-y-2">
-                    {/* User Prompt Bubble */}
-                    <div className="flex justify-end">
-                      <div className="max-w-[80%] rounded-xl bg-amber-500/15 border border-amber-500/30 px-3.5 py-2 text-xs text-amber-100">
+                  <div key={entry.id} className="border border-[#282b31] bg-[#16181c]">
+                    {/* Command Header */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#282b31] bg-[#0f1012] px-3.5 py-2">
+                      <div className="text-xs font-medium text-[#f4f2ec]">
+                        <span
+                          className="mr-2 font-mono text-[10px] font-semibold uppercase"
+                          style={{ color: "var(--site-accent-text, #fbbf24)" }}
+                        >
+                          Prompt
+                        </span>
                         {entry.prompt}
                       </div>
+                      <span
+                        className={cn(
+                          "font-mono text-[10px] uppercase tracking-wider",
+                          entry.mode === "ai" ? "text-emerald-300" : "text-[#8f8e87]"
+                        )}
+                      >
+                        {entry.mode === "ai"
+                          ? `AI · ${entry.modelLabel ?? "Connected"}`
+                          : "Offline Rules"}
+                      </span>
                     </div>
 
-                    {/* Agent Response Card */}
-                    <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-3.5 space-y-2.5">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span
-                          className={cn(
-                            "inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium border",
-                            entry.mode === "ai"
-                              ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
-                              : "border-zinc-700 bg-zinc-800 text-zinc-300"
-                          )}
+                    {/* Response Body */}
+                    <div className="p-3.5 space-y-2.5">
+                      {entry.fallbackNote && (
+                        <div
+                          className="text-[11px]"
+                          style={{ color: "var(--site-accent-text, #fbbf24)" }}
                         >
-                          {entry.mode === "ai"
-                            ? `AI · ${entry.modelLabel ?? "Connected"}`
-                            : "Deterministic (No AI)"}
-                        </span>
-                        {entry.fallbackNote && (
-                          <span className="text-[10.5px] text-amber-300/90">
-                            {entry.fallbackNote}
-                          </span>
-                        )}
-                      </div>
+                          {entry.fallbackNote}
+                        </div>
+                      )}
 
-                      <p className="text-xs leading-relaxed text-zinc-100">
+                      <p className="text-xs leading-relaxed text-[#f4f2ec]">
                         {entry.response.summary}
                       </p>
 
                       {entry.response.bullets.length > 0 && (
-                        <ul className="space-y-1 pl-4 text-[11.5px] text-zinc-300 list-disc">
+                        <ul className="space-y-1 pl-4 text-[11.5px] text-[#c8c6be] list-disc">
                           {entry.response.bullets.map((b, i) => (
                             <li key={i}>{b}</li>
                           ))}
@@ -552,20 +585,28 @@ export const StudioAgentsModal: React.FC<{
                       )}
 
                       {entry.response.actions.length > 0 && (
-                        <div className="rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5 space-y-2">
+                        <div className="border-t border-[#282b31] pt-3 space-y-2">
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="text-[10.5px] font-semibold uppercase tracking-wider text-zinc-400">
+                            <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#8f8e87]">
                               Proposed 3D Changes ({entry.response.actions.length})
                             </span>
                             <Button
                               size="sm"
                               disabled={entry.applied}
                               onClick={() => handleApply(entry.id, entry.response)}
+                              style={
+                                !entry.applied
+                                  ? {
+                                      backgroundColor: "var(--site-accent, #f59e0b)",
+                                      color: "var(--site-accent-ink, #111214)",
+                                    }
+                                  : undefined
+                              }
                               className={cn(
-                                "h-7 px-3 text-[11px] font-semibold",
+                                "h-7 rounded-sm px-3 text-[11px] font-semibold",
                                 entry.applied
                                   ? "bg-emerald-600/20 text-emerald-300 border border-emerald-500/40"
-                                  : "bg-amber-500 text-zinc-950 hover:bg-amber-400"
+                                  : "hover:opacity-90"
                               )}
                             >
                               {entry.applied ? (
@@ -581,17 +622,17 @@ export const StudioAgentsModal: React.FC<{
                               )}
                             </Button>
                           </div>
-                          <div className="flex flex-wrap gap-1.5">
+                          <ul className="space-y-1 text-[11px] text-[#c8c6be]">
                             {entry.response.actions.map((act, idx) => (
-                              <span
-                                key={idx}
-                                className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-2 py-0.5 text-[11px] text-zinc-300"
-                              >
-                                <Check className="h-3 w-3 text-amber-400" />
+                              <li key={idx} className="flex items-center gap-1.5">
+                                <Check
+                                  className="h-3 w-3 shrink-0"
+                                  style={{ color: "var(--site-accent-text, #fbbf24)" }}
+                                />
                                 {describeAgentAction(act)}
-                              </span>
+                              </li>
                             ))}
-                          </div>
+                          </ul>
                         </div>
                       )}
                     </div>
@@ -600,8 +641,11 @@ export const StudioAgentsModal: React.FC<{
               )}
 
               {running && (
-                <div className="flex items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-900/60 px-3.5 py-2.5 text-xs text-zinc-300">
-                  <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-400" />
+                <div className="flex items-center gap-2 border border-[#282b31] bg-[#16181c] px-3.5 py-2.5 text-xs text-[#c8c6be]">
+                  <Loader2
+                    className="h-3.5 w-3.5 animate-spin"
+                    style={{ color: "var(--site-accent-text, #fbbf24)" }}
+                  />
                   Running {meta.label}...
                 </div>
               )}
@@ -614,20 +658,24 @@ export const StudioAgentsModal: React.FC<{
                 e.preventDefault();
                 void runPrompt(input);
               }}
-              className="flex items-center gap-2 border-t border-zinc-800 bg-zinc-950 p-3"
+              className="flex items-center gap-2 border-t border-[#282b31] bg-[#0f1012] p-3"
             >
               <input
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 placeholder={meta.placeholder}
                 disabled={running}
-                className="flex-1 rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-amber-500/70 focus:outline-none"
+                className="flex-1 min-w-0 rounded-sm border border-[#32363e] bg-[#121418] px-3 py-2 text-xs text-[#f4f2ec] placeholder:text-[#8a8a84] focus:border-[var(--site-accent,#f59e0b)] focus:outline-none"
               />
               <Button
                 type="submit"
                 size="sm"
                 disabled={running || !input.trim()}
-                className="h-8 bg-amber-500 px-3.5 text-xs font-semibold text-zinc-950 hover:bg-amber-400"
+                style={{
+                  backgroundColor: "var(--site-accent, #f59e0b)",
+                  color: "var(--site-accent-ink, #111214)",
+                }}
+                className="h-8 shrink-0 rounded-sm px-3.5 text-xs font-semibold hover:opacity-90"
               >
                 <Send className="h-3.5 w-3.5" />
                 Run

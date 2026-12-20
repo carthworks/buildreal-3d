@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { useBuildingStore } from "@/store/useBuildingStore";
 import { useSettingsStore } from "@/store/useSettingsStore";
+import { buildExportFileBase } from "@/lib/exportFilename";
 import { renderVideo, VideoNotSupportedError } from "@/lib/video/renderVideo";
 import {
   VIDEO_FORMATS,
@@ -86,20 +87,31 @@ const Segmented = <T extends string | number>({
   onChange: (v: T) => void;
   disabled?: boolean;
 }) => (
-  <div className="grid gap-1 rounded-md border border-zinc-800 bg-zinc-900/60 p-1" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
-    {options.map((o) => (
-      <button
-        key={String(o.id)}
-        type="button"
-        disabled={disabled}
-        onClick={() => onChange(o.id)}
-        className={`rounded px-2 py-1.5 text-xs font-medium transition-colors cursor-pointer disabled:cursor-not-allowed ${
-          value === o.id ? "bg-amber-500 text-zinc-950" : "text-zinc-300 hover:bg-zinc-800"
-        }`}
-      >
-        {o.label}
-      </button>
-    ))}
+  <div className="grid gap-1 rounded-sm border border-[#282b31] bg-[#16181c] p-0.5" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
+    {options.map((o) => {
+      const active = value === o.id;
+      return (
+        <button
+          key={String(o.id)}
+          type="button"
+          disabled={disabled}
+          onClick={() => onChange(o.id)}
+          style={
+            active
+              ? {
+                  backgroundColor: "var(--site-accent, #f59e0b)",
+                  color: "var(--site-accent-ink, #111214)",
+                }
+              : undefined
+          }
+          className={`rounded-sm px-2 py-1.5 font-mono text-xs font-medium tabular-nums transition-colors cursor-pointer disabled:cursor-not-allowed ${
+            active ? "font-semibold" : "text-[#c8c6be] hover:bg-[#1d2026]"
+          }`}
+        >
+          {o.label}
+        </button>
+      );
+    })}
   </div>
 );
 
@@ -140,6 +152,18 @@ export const VideoExportModal: React.FC<{ open: boolean; onClose: () => void }> 
   const formatSpec = VIDEO_FORMATS.find((f) => f.id === prefs.format) ?? VIDEO_FORMATS[0];
   const rendering = phase.kind === "rendering";
   const missingContact = !settings.phone && !settings.email && !settings.website;
+
+  useEffect(() => {
+    if (!open || rendering) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setPhase({ kind: "setup" });
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, rendering, onClose]);
 
   if (!open) return null;
 
@@ -185,8 +209,7 @@ export const VideoExportModal: React.FC<{ open: boolean; onClose: () => void }> 
         },
         controller.signal
       );
-      const slug = (project.name || "buildreal").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-      const filename = `${slug}-${prefs.format}-${prefs.lengthSec}s.mp4`;
+      const filename = `${buildExportFileBase(settings, project.name, `${prefs.format}-${prefs.lengthSec}s`)}.mp4`;
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
@@ -231,13 +254,23 @@ export const VideoExportModal: React.FC<{ open: boolean; onClose: () => void }> 
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-      <div className="w-full max-w-4xl max-h-[92vh] overflow-y-auto rounded-xl border border-zinc-700/80 bg-zinc-950 shadow-2xl">
-        <div className="flex items-center justify-between border-b border-zinc-800 px-4 py-3">
-          <div className="flex items-center gap-2">
-            <Film className="h-4 w-4 text-amber-400" />
-            <h2 className="text-sm font-semibold text-zinc-100">Video &amp; Reels</h2>
-            <span className="text-[11px] text-zinc-500">Drone shots and day-to-night clips, saved as MP4</span>
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-2 sm:p-4"
+      onClick={(e) => {
+        if (!rendering && e.target === e.currentTarget) close();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Video and Reels"
+        className="w-full max-w-4xl max-h-[92dvh] overflow-y-auto rounded-sm border border-[#282b31] bg-[#0f1012] shadow-2xl"
+      >
+        <div className="flex items-center justify-between border-b border-[#282b31] px-4 py-3">
+          <div className="flex min-w-0 items-center gap-2">
+            <Film className="h-4 w-4 shrink-0" style={{ color: "var(--site-accent-text, #fbbf24)" }} />
+            <h2 className="font-display text-sm font-semibold text-[#f4f2ec]">Video &amp; Reels</h2>
+            <span className="hidden truncate text-[11px] text-[#8f8e87] sm:inline">Drone shots and day-to-night clips, saved as MP4</span>
           </div>
           <Button variant="ghost" size="icon-sm" onClick={close} disabled={rendering} aria-label="Close">
             <X className="h-4 w-4" />

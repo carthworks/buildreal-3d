@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import {
   CloudSun,
   Moon,
@@ -26,13 +26,16 @@ import { cn, mToFt } from "@/lib/utils";
 
 interface RightSidebarProps {
   mobileOpen?: boolean;
+  desktopCollapsed?: boolean;
   onClose?: () => void;
 }
 
 export const RightSidebar: React.FC<RightSidebarProps> = ({
   mobileOpen = false,
+  desktopCollapsed = false,
   onClose,
 }) => {
+  const [panelTab, setPanelTab] = useState<"scene" | "inspector">("scene");
   const project = useBuildingStore((s) => s.project);
   const view = useBuildingStore((s) => s.view);
   const setView = useBuildingStore((s) => s.setView);
@@ -55,13 +58,19 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
     ? project.floors.find((f) => f.id === selectedObject.floorId)
     : null;
 
+  useEffect(() => {
+    if (selectedObject) {
+      setPanelTab("inspector");
+    }
+  }, [selectedObject]);
+
   const renderInspector = () => {
     if (!selectedObject || !selectedFloor) {
       return (
-        <div className="rounded-lg border border-zinc-800/80 bg-zinc-900/40 p-3 text-center">
-          <SlidersHorizontal className="h-5 w-5 text-zinc-500 mx-auto mb-1.5" />
-          <p className="text-xs font-medium text-zinc-300">No Object Selected</p>
-          <p className="text-[11px] text-zinc-500 mt-0.5">
+        <div className="border-t border-[#282b31] pt-6 text-center">
+          <SlidersHorizontal className="h-5 w-5 text-[#8f8e87] mx-auto mb-2" />
+          <p className="text-xs font-medium text-[#f4f2ec]">No Object Selected</p>
+          <p className="text-[11px] leading-relaxed text-[#8f8e87] mt-1">
             Click any wall, door, window, room, furniture item, staircase, or vehicle in the 3D viewport to edit its properties.
           </p>
         </div>
@@ -604,174 +613,241 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
   return (
     <aside
       className={cn(
-        "h-full w-72 max-w-[88vw] shrink-0 flex-col border-l border-zinc-800/90 bg-zinc-950/95 overflow-y-auto p-3 space-y-4 select-none lg:w-64 lg:max-w-none",
+        "h-full w-72 max-w-[88vw] shrink-0 flex-col border-l border-[#282b31] bg-[#0f1012] overflow-y-auto select-none lg:w-64 lg:max-w-none",
         mobileOpen
           ? "flex absolute inset-y-0 right-0 z-40 shadow-2xl lg:static lg:z-auto lg:shadow-none"
-          : "hidden lg:flex"
+          : "hidden",
+        !desktopCollapsed && "lg:flex",
+        desktopCollapsed && !mobileOpen && "lg:hidden"
       )}
     >
-      <div className="flex items-center justify-between border-b border-zinc-800 pb-2 lg:hidden">
-        <span className="text-xs font-semibold uppercase tracking-wider text-zinc-200">
-          Inspector &amp; Lighting
+      <div className="flex items-center justify-between border-b border-[#282b31] px-3 py-2 lg:hidden">
+        <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#f4f2ec]">
+          Scene &amp; Inspector
         </span>
         <button
           type="button"
           onClick={onClose}
           aria-label="Close inspector panel"
-          className="inline-flex h-8 w-8 items-center justify-center rounded-md text-zinc-400 hover:bg-zinc-800 hover:text-white cursor-pointer"
+          className="inline-flex h-8 w-8 items-center justify-center rounded-sm text-[#8f8e87] hover:bg-[#1d2026] hover:text-[#f4f2ec] cursor-pointer"
         >
           <X className="h-4 w-4" />
         </button>
       </div>
-      {/* Object Properties Section */}
-      <div className="space-y-2.5">
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-100">
-          Object Inspector
-        </h3>
-        {renderInspector()}
+
+      {/* 2-Tab Workbench Switcher */}
+      <div
+        role="tablist"
+        aria-label="Right sidebar panels"
+        className="grid shrink-0 grid-cols-2 border-b border-[#282b31] bg-[#16181c]"
+      >
+        {(
+          [
+            { id: "scene", label: "Scene" },
+            { id: "inspector", label: "Inspector" },
+          ] as const
+        ).map((t) => {
+          const active = panelTab === t.id;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setPanelTab(t.id)}
+              style={active ? { borderBottomColor: "var(--site-accent, #f59e0b)" } : undefined}
+              className={cn(
+                "flex h-9 items-center justify-center gap-1.5 border-b-2 text-[11px] font-mono uppercase tracking-wider transition-colors cursor-pointer",
+                active
+                  ? "bg-[#0f1012] font-semibold text-[#f4f2ec]"
+                  : "border-transparent text-[#8f8e87] hover:text-[#f4f2ec]"
+              )}
+            >
+              {t.label}
+              {t.id === "inspector" && selectedObject && (
+                <span
+                  className="h-1.5 w-1.5 rounded-full"
+                  style={{ backgroundColor: "var(--site-accent, #f59e0b)" }}
+                />
+              )}
+            </button>
+          );
+        })}
       </div>
 
-      <Separator />
+      <div className="flex-1 overflow-y-auto p-3 space-y-4">
+        {panelTab === "inspector" ? (
+          <div className="space-y-2.5">{renderInspector()}</div>
+        ) : (
+          <>
+            {/* Lighting & Atmosphere Controls */}
+            <div className="space-y-3">
+              <h3 className="font-mono text-[10.5px] font-semibold uppercase tracking-wider text-[#f4f2ec]">
+                Lighting &amp; Atmosphere
+              </h3>
 
-      {/* Lighting & Atmosphere Controls */}
-      <div className="space-y-3">
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-100">
-          Lighting &amp; Atmosphere
-        </h3>
+              <div className="grid grid-cols-4 gap-1">
+                {(
+                  [
+                    { id: "day", label: "Day", icon: Sun },
+                    { id: "evening", label: "Even", icon: CloudSun },
+                    { id: "sunset", label: "Dusk", icon: Sunset },
+                    { id: "night", label: "Night", icon: Moon },
+                  ] as { id: LightingPreset; label: string; icon: React.ElementType }[]
+                ).map((mode) => {
+                  const Icon = mode.icon;
+                  const active = project.lighting.preset === mode.id;
+                  return (
+                    <button
+                      key={mode.id}
+                      onClick={() => setLightingPreset(mode.id)}
+                      style={
+                        active
+                          ? {
+                              backgroundColor: "var(--site-accent, #f59e0b)",
+                              color: "var(--site-accent-ink, #111214)",
+                            }
+                          : undefined
+                      }
+                      className={`flex flex-col items-center gap-0.5 rounded-sm py-1.5 text-[10px] font-medium transition-colors cursor-pointer ${
+                        active ? "font-semibold" : "bg-[#16181c] text-[#c8c6be] hover:bg-[#1d2026]"
+                      }`}
+                    >
+                      <Icon className="h-3.5 w-3.5" />
+                      {mode.label}
+                    </button>
+                  );
+                })}
+              </div>
 
-        <div className="grid grid-cols-4 gap-1">
-          {(
-            [
-              { id: "day", label: "Day", icon: Sun },
-              { id: "evening", label: "Even", icon: CloudSun },
-              { id: "sunset", label: "Dusk", icon: Sunset },
-              { id: "night", label: "Night", icon: Moon },
-            ] as { id: LightingPreset; label: string; icon: React.ElementType }[]
-          ).map((mode) => {
-            const Icon = mode.icon;
-            const active = project.lighting.preset === mode.id;
-            return (
-              <button
-                key={mode.id}
-                onClick={() => setLightingPreset(mode.id)}
-                className={`flex flex-col items-center gap-0.5 rounded-md py-1.5 text-[10px] font-medium transition-colors cursor-pointer ${
-                  active
-                    ? "bg-amber-500 text-zinc-950"
-                    : "bg-zinc-900 text-zinc-300 hover:bg-zinc-800"
-                }`}
-              >
-                <Icon className="h-3.5 w-3.5" />
-                {mode.label}
-              </button>
-            );
-          })}
-        </div>
+              <div className="space-y-2">
+                <div className="flex justify-between">
+                  <Label>Sun Azimuth</Label>
+                  <span
+                    className="text-[10.5px] font-mono tabular-nums"
+                    style={{ color: "var(--site-accent-text, #fbbf24)" }}
+                  >
+                    {project.lighting.sunAzimuth}°
+                  </span>
+                </div>
+                <Slider
+                  value={[project.lighting.sunAzimuth]}
+                  min={0}
+                  max={360}
+                  step={2}
+                  onValueChange={([v]) => updateLighting({ sunAzimuth: v })}
+                />
+              </div>
 
-        <div className="space-y-2">
-          <div className="flex justify-between">
-            <Label>Sun Azimuth</Label>
-            <span className="text-[10px] font-mono text-amber-400">
-              {project.lighting.sunAzimuth}°
-            </span>
-          </div>
-          <Slider
-            value={[project.lighting.sunAzimuth]}
-            min={0}
-            max={360}
-            step={2}
-            onValueChange={([v]) => updateLighting({ sunAzimuth: v })}
-          />
-        </div>
+              <div className="space-y-2">
+                <div className="flex justify-between">
+                  <Label>Sun Elevation</Label>
+                  <span
+                    className="text-[10.5px] font-mono tabular-nums"
+                    style={{ color: "var(--site-accent-text, #fbbf24)" }}
+                  >
+                    {project.lighting.sunElevation}°
+                  </span>
+                </div>
+                <Slider
+                  value={[project.lighting.sunElevation]}
+                  min={5}
+                  max={85}
+                  step={1}
+                  onValueChange={([v]) => updateLighting({ sunElevation: v })}
+                />
+              </div>
 
-        <div className="space-y-2">
-          <div className="flex justify-between">
-            <Label>Sun Elevation</Label>
-            <span className="text-[10px] font-mono text-amber-400">
-              {project.lighting.sunElevation}°
-            </span>
-          </div>
-          <Slider
-            value={[project.lighting.sunElevation]}
-            min={5}
-            max={85}
-            step={1}
-            onValueChange={([v]) => updateLighting({ sunElevation: v })}
-          />
-        </div>
+              <div className="flex items-center justify-between pt-1">
+                <Label className="text-[#c8c6be]">Interior LED Lights</Label>
+                <Switch
+                  checked={project.lighting.interiorLightsOn}
+                  onCheckedChange={(checked) =>
+                    updateLighting({ interiorLightsOn: checked })
+                  }
+                />
+              </div>
 
-        <div className="flex items-center justify-between pt-1">
-          <Label className="text-zinc-300">Interior LED Lights</Label>
-          <Switch
-            checked={project.lighting.interiorLightsOn}
-            onCheckedChange={(checked) =>
-              updateLighting({ interiorLightsOn: checked })
-            }
-          />
-        </div>
-
-        <div className="flex items-center justify-between">
-          <Label className="text-zinc-300">Outdoor &amp; Car Lights</Label>
-          <Switch
-            checked={project.lighting.exteriorLightsOn}
-            onCheckedChange={(checked) =>
-              updateLighting({ exteriorLightsOn: checked })
-            }
-          />
-        </div>
-      </div>
-
-      <Separator />
-
-      {/* Section Cut & Rendering Quality */}
-      <div className="space-y-3">
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-100">
-          Section Cut &amp; Quality
-        </h3>
-
-        <div className="flex items-center justify-between">
-          <Label className="text-zinc-300">Enable Section Cut</Label>
-          <Switch
-            checked={view.sectionCutEnabled}
-            onCheckedChange={(checked) => setView({ sectionCutEnabled: checked })}
-          />
-        </div>
-
-        {view.sectionCutEnabled && (
-          <div className="space-y-1.5">
-            <div className="flex justify-between">
-              <Label>Cut Elevation</Label>
-              <span className="text-[10px] font-mono text-amber-400">
-                {mToFt(view.sectionCutHeight).toFixed(1)} ft
-              </span>
+              <div className="flex items-center justify-between">
+                <Label className="text-[#c8c6be]">Outdoor &amp; Car Lights</Label>
+                <Switch
+                  checked={project.lighting.exteriorLightsOn}
+                  onCheckedChange={(checked) =>
+                    updateLighting({ exteriorLightsOn: checked })
+                  }
+                />
+              </div>
             </div>
-            <Slider
-              value={[view.sectionCutHeight]}
-              min={0.5}
-              max={10}
-              step={0.1}
-              onValueChange={([v]) => setView({ sectionCutHeight: v })}
-            />
-          </div>
-        )}
 
-        <div className="space-y-1.5">
-          <Label>Rendering Quality</Label>
-          <div className="grid grid-cols-4 gap-1">
-            {(["low", "medium", "high", "ultra"] as RenderQuality[]).map((q) => (
-              <button
-                key={q}
-                onClick={() => setView({ renderQuality: q })}
-                className={`rounded py-1 text-[10px] font-medium capitalize cursor-pointer ${
-                  view.renderQuality === q
-                    ? "bg-amber-500 text-zinc-950"
-                    : "bg-zinc-900 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
-                }`}
-              >
-                {q}
-              </button>
-            ))}
-          </div>
-        </div>
+            <Separator />
+
+            {/* Section Cut & Rendering Quality */}
+            <div className="space-y-3">
+              <h3 className="font-mono text-[10.5px] font-semibold uppercase tracking-wider text-[#f4f2ec]">
+                Section Cut &amp; Quality
+              </h3>
+
+              <div className="flex items-center justify-between">
+                <Label className="text-[#c8c6be]">Enable Section Cut</Label>
+                <Switch
+                  checked={view.sectionCutEnabled}
+                  onCheckedChange={(checked) => setView({ sectionCutEnabled: checked })}
+                />
+              </div>
+
+              {view.sectionCutEnabled && (
+                <div className="space-y-1.5">
+                  <div className="flex justify-between">
+                    <Label>Cut Elevation</Label>
+                    <span
+                      className="text-[10.5px] font-mono tabular-nums"
+                      style={{ color: "var(--site-accent-text, #fbbf24)" }}
+                    >
+                      {mToFt(view.sectionCutHeight).toFixed(1)} ft
+                    </span>
+                  </div>
+                  <Slider
+                    value={[view.sectionCutHeight]}
+                    min={0.5}
+                    max={10}
+                    step={0.1}
+                    onValueChange={([v]) => setView({ sectionCutHeight: v })}
+                  />
+                </div>
+              )}
+
+              <div className="space-y-1.5">
+                <Label>Rendering Quality</Label>
+                <div className="grid grid-cols-4 gap-1">
+                  {(["low", "medium", "high", "ultra"] as RenderQuality[]).map((q) => {
+                    const active = view.renderQuality === q;
+                    return (
+                      <button
+                        key={q}
+                        onClick={() => setView({ renderQuality: q })}
+                        style={
+                          active
+                            ? {
+                                backgroundColor: "var(--site-accent, #f59e0b)",
+                                color: "var(--site-accent-ink, #111214)",
+                              }
+                            : undefined
+                        }
+                        className={`rounded-sm py-1 text-[10px] font-medium capitalize cursor-pointer ${
+                          active
+                            ? "font-semibold"
+                            : "bg-[#16181c] text-[#8f8e87] hover:bg-[#1d2026] hover:text-[#f4f2ec]"
+                        }`}
+                      >
+                        {q}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </>
+        )}
       </div>
     </aside>
   );

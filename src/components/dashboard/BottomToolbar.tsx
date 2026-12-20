@@ -49,25 +49,34 @@ export const BottomToolbar: React.FC = () => {
   );
 
   return (
-    <footer className="flex h-10 shrink-0 items-center justify-between gap-2 border-t border-zinc-800/90 bg-zinc-950/95 px-2 sm:px-3 text-[11px] select-none">
+    <footer className="flex h-10 shrink-0 items-center justify-between gap-2 border-t border-[#282b31] bg-[#0f1012]/95 px-2 sm:px-3 text-[11px] select-none">
       {/* Camera Presets */}
       <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
-        <Compass className="h-3.5 w-3.5 shrink-0 text-amber-400 mr-1 hidden sm:block" />
-        {CAMERA_PRESETS.map((preset) => (
-          <button
-            key={preset.id}
-            onClick={() => triggerCameraPreset(preset.id)}
-            className={`shrink-0 min-h-[30px] sm:min-h-0 rounded px-2.5 sm:px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
-              view.cameraMode === "orbit" && view.cameraPreset === preset.id
-                ? "bg-amber-500 text-zinc-950"
-                : "text-zinc-300 hover:bg-zinc-800 hover:text-white"
-            }`}
-          >
-            {preset.label}
-          </button>
-        ))}
+        <Compass className="h-3.5 w-3.5 shrink-0 mr-1 hidden sm:block" style={{ color: "var(--site-accent-text, #fbbf24)" }} />
+        {CAMERA_PRESETS.map((preset) => {
+          const active = view.cameraMode === "orbit" && view.cameraPreset === preset.id;
+          return (
+            <button
+              key={preset.id}
+              onClick={() => triggerCameraPreset(preset.id)}
+              style={
+                active
+                  ? {
+                      backgroundColor: "var(--site-accent, #f59e0b)",
+                      color: "var(--site-accent-ink, #111214)",
+                    }
+                  : undefined
+              }
+              className={`shrink-0 min-h-[30px] sm:min-h-0 rounded-sm px-2.5 sm:px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
+                active ? "font-semibold" : "text-[#c8c6be] hover:bg-[#1d2026] hover:text-[#f4f2ec]"
+              }`}
+            >
+              {preset.label}
+            </button>
+          );
+        })}
 
-        <div className="h-4 w-px shrink-0 bg-zinc-800 mx-1" />
+        <div className="h-4 w-px shrink-0 bg-[#282b31] mx-1" />
 
         {/* Zoom Controls */}
         <Button
@@ -89,13 +98,13 @@ export const BottomToolbar: React.FC = () => {
           <ZoomOut className="h-3.5 w-3.5" />
         </Button>
 
-        <div className="h-4 w-px shrink-0 bg-zinc-800 mx-1" />
+        <div className="h-4 w-px shrink-0 bg-[#282b31] mx-1" />
 
         {/* Measurement & Overlay Tools */}
         <Button
           variant={view.measureMode ? "default" : "ghost"}
           size="sm"
-          className="shrink-0"
+          className="shrink-0 rounded-sm"
           onClick={() => setView({ measureMode: !view.measureMode })}
           title="Measure 3D Distance"
         >
@@ -120,7 +129,7 @@ export const BottomToolbar: React.FC = () => {
           size="sm"
           onClick={() => setView({ showRoomLabels: !view.showRoomLabels })}
           title="Toggle Room Labels"
-          className="hidden shrink-0 lg:inline-flex"
+          className="hidden shrink-0 rounded-sm lg:inline-flex"
         >
           <Tag className="h-3.5 w-3.5" />
           Labels
@@ -131,7 +140,7 @@ export const BottomToolbar: React.FC = () => {
           size="sm"
           onClick={() => setView({ showGrid: !view.showGrid })}
           title="Toggle Site Grid"
-          className="hidden shrink-0 lg:inline-flex"
+          className="hidden shrink-0 rounded-sm lg:inline-flex"
         >
           <Grid className="h-3.5 w-3.5" />
           Grid
@@ -139,14 +148,14 @@ export const BottomToolbar: React.FC = () => {
       </div>
 
       {/* Live Rendering Status */}
-      <div className="flex shrink-0 items-center gap-3 text-zinc-400">
-        <span className="hidden 2xl:inline truncate max-w-[240px] text-zinc-400 border-r border-zinc-800 pr-3">
+      <div className="flex shrink-0 items-center gap-3 text-[#8f8e87]">
+        <span className="hidden 2xl:inline truncate max-w-[240px] text-[#8f8e87] border-r border-[#282b31] pr-3">
           {creditText}
         </span>
-        <span className="hidden xl:inline truncate max-w-[280px] text-zinc-300">
+        <span className="hidden xl:inline truncate max-w-[280px] text-[#c8c6be]">
           {statusMessage}
         </span>
-        <div className="hidden md:flex items-center gap-2 font-mono text-[10px] text-zinc-500">
+        <div className="hidden md:flex items-center gap-2 font-mono tabular-nums text-[10px] text-[#8f8e87]">
           <span>{project.floors.length}F</span>
           <span>•</span>
           <span>{totalWalls}W</span>
@@ -155,7 +164,7 @@ export const BottomToolbar: React.FC = () => {
           <span>•</span>
           <span>{totalFurniture}Obj</span>
         </div>
-        <span className="hidden sm:inline-flex items-center gap-1 rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-medium text-emerald-400 border border-emerald-500/30">
+        <span className="hidden sm:inline-flex items-center gap-1 rounded-sm bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[10px] font-medium text-emerald-300 border border-emerald-500/30">
           <Eye className="h-3 w-3" />
           PBR {view.renderQuality.toUpperCase()}
         </span>

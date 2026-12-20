@@ -8,6 +8,7 @@ import { RightSidebar } from "@/components/dashboard/RightSidebar";
 import { BottomToolbar } from "@/components/dashboard/BottomToolbar";
 import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
 import { ToastContainer, useToastStore } from "@/components/ui/ToastProvider";
+import { getSiteThemeStyle } from "@/lib/siteTheme";
 import { useBuildingStore } from "@/store/useBuildingStore";
 import { useSettingsStore } from "@/store/useSettingsStore";
 
@@ -17,22 +18,23 @@ const HouseViewport = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="relative flex h-full w-full flex-col items-center justify-center overflow-hidden bg-[#0f131a] p-8">
-        <div className="animate-shimmer h-64 w-full max-w-2xl rounded-2xl border border-zinc-800/80 bg-zinc-900/50 p-6">
-          <div className="flex items-center justify-between">
-            <div className="h-3.5 w-36 rounded bg-zinc-800" />
-            <div className="h-3 w-20 rounded bg-zinc-800/70" />
+      <div className="drafting-grid-bg relative flex h-full w-full flex-col items-center justify-center overflow-hidden bg-[#0f1012] p-8">
+        <div className="relative h-52 w-full max-w-md border border-[#282b31] bg-[#16181c]/70">
+          <div className="absolute inset-x-0 top-1/2 h-px bg-[#282b31]" />
+          <div className="absolute inset-y-0 left-1/2 w-px bg-[#282b31]" />
+          <div className="absolute left-3 top-2.5 font-mono text-[10px] uppercase tracking-[0.14em] text-[#8f8e87]">
+            3D Viewport
           </div>
-          <div className="mt-6 grid grid-cols-3 gap-3">
-            <div className="h-28 rounded-xl bg-zinc-800/60" />
-            <div className="h-28 rounded-xl bg-zinc-800/45" />
-            <div className="h-28 rounded-xl bg-zinc-800/60" />
+          <div className="absolute bottom-2.5 right-3 font-mono text-[10px] text-[#8f8e87]">
+            WebGL
           </div>
-          <div className="mt-5 h-3 w-48 rounded bg-zinc-800/70" />
         </div>
-        <div className="mt-4 flex items-center gap-2 rounded-full border border-zinc-800 bg-zinc-900/90 px-3.5 py-1.5 text-xs font-medium text-zinc-300 shadow-lg">
-          <span className="h-2 w-2 animate-pulse rounded-full bg-amber-400" />
-          Initializing BuildReal 3D WebGL Engine...
+        <div className="mt-4 flex items-center gap-2 border border-[#282b31] bg-[#16181c] px-3.5 py-1.5 font-mono text-[11px] uppercase tracking-wider text-[#c8c6be]">
+          <span
+            className="h-2 w-2 animate-pulse rounded-full"
+            style={{ backgroundColor: "var(--site-accent, #f59e0b)" }}
+          />
+          Initializing 3D Workbench...
         </div>
       </div>
     ),
@@ -101,6 +103,7 @@ export const BuildRealStudio: React.FC = () => {
   const undo = useBuildingStore((s) => s.undo);
   const redo = useBuildingStore((s) => s.redo);
   const setStatusMessage = useBuildingStore((s) => s.setStatusMessage);
+  const setActiveSidebarTab = useBuildingStore((s) => s.setActiveSidebarTab);
   const startFromScratch = useBuildingStore((s) => s.startFromScratch);
   const loadSampleProject = useBuildingStore((s) => s.loadSampleProject);
   const hydrateSettings = useSettingsStore((s) => s.hydrateSettings);
@@ -108,6 +111,7 @@ export const BuildRealStudio: React.FC = () => {
   const showWelcomeOnFirstVisit = useSettingsStore(
     (s) => s.settings.showWelcomeOnFirstVisit
   );
+  const brandColor = useSettingsStore((s) => s.settings.brandColor);
   const pageTitle = useSettingsStore((s) => s.settings.pageTitle);
   const pushToast = useToastStore((s) => s.push);
 
@@ -128,6 +132,8 @@ export const BuildRealStudio: React.FC = () => {
   const [showVideo, setShowVideo] = useState(false);
   const [showWelcome, setShowWelcome] = useState(false);
   const [mobilePanel, setMobilePanel] = useState<"left" | "right" | null>(null);
+  const [leftCollapsed, setLeftCollapsed] = useState(false);
+  const [rightCollapsed, setRightCollapsed] = useState(false);
 
   const launchHandledRef = useRef(false);
 
@@ -250,8 +256,28 @@ export const BuildRealStudio: React.FC = () => {
     saveRef.current = () => void handleQuickSave();
   });
 
+  const handleToggleLeftPanel = () => {
+    if (typeof window !== "undefined" && window.innerWidth < 1024) {
+      setMobilePanel((p) => (p === "left" ? null : "left"));
+    } else {
+      setLeftCollapsed((c) => !c);
+    }
+  };
+
+  const handleToggleRightPanel = () => {
+    if (typeof window !== "undefined" && window.innerWidth < 1024) {
+      setMobilePanel((p) => (p === "right" ? null : "right"));
+    } else {
+      setRightCollapsed((c) => !c);
+    }
+  };
+
   return (
-    <div className="flex h-dvh w-screen flex-col overflow-hidden bg-zinc-950 text-zinc-100">
+    <div
+      data-site-theme="dark"
+      style={getSiteThemeStyle(brandColor, "dark")}
+      className="flex h-dvh w-screen flex-col overflow-hidden bg-[#0f1012] text-[#f4f2ec]"
+    >
       <TopToolbar
         onOpenProjects={() => setShowProjects(true)}
         onOpenExport={() => setShowExport(true)}
@@ -261,12 +287,10 @@ export const BuildRealStudio: React.FC = () => {
         onOpenWelcome={() => setShowWelcome(true)}
         onQuickSave={handleQuickSave}
         mobilePanel={mobilePanel}
-        onToggleLeftPanel={() =>
-          setMobilePanel((p) => (p === "left" ? null : "left"))
-        }
-        onToggleRightPanel={() =>
-          setMobilePanel((p) => (p === "right" ? null : "right"))
-        }
+        leftCollapsed={leftCollapsed}
+        rightCollapsed={rightCollapsed}
+        onToggleLeftPanel={handleToggleLeftPanel}
+        onToggleRightPanel={handleToggleRightPanel}
       />
 
       <div className="relative flex flex-1 min-h-0 overflow-hidden">
@@ -280,15 +304,31 @@ export const BuildRealStudio: React.FC = () => {
         )}
         <LeftSidebar
           mobileOpen={mobilePanel === "left"}
+          desktopCollapsed={leftCollapsed}
           onClose={() => setMobilePanel(null)}
         />
         <main className="relative flex-1 min-w-0 h-full">
           <ErrorBoundary label="3D WebGL Viewport">
-            <HouseViewport />
+            <HouseViewport
+              onOpenUploadPanel={() => {
+                setActiveSidebarTab("upload");
+                setLeftCollapsed(false);
+                if (typeof window !== "undefined" && window.innerWidth < 1024) {
+                  setMobilePanel("left");
+                }
+              }}
+              onOpenInspector={() => {
+                setRightCollapsed(false);
+                if (typeof window !== "undefined" && window.innerWidth < 1024) {
+                  setMobilePanel("right");
+                }
+              }}
+            />
           </ErrorBoundary>
         </main>
         <RightSidebar
           mobileOpen={mobilePanel === "right"}
+          desktopCollapsed={rightCollapsed}
           onClose={() => setMobilePanel(null)}
         />
       </div>

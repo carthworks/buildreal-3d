@@ -34,6 +34,7 @@ import { useBuildingStore } from "@/store/useBuildingStore";
 import { useSettingsStore } from "@/store/useSettingsStore";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, type MenuItem } from "@/components/ui/menu";
+import { buildExportFileBase } from "@/lib/exportFilename";
 import { exportHighResPNG } from "@/lib/exportManager";
 import { cn } from "@/lib/utils";
 
@@ -46,11 +47,13 @@ interface TopToolbarProps {
   onOpenWelcome?: () => void;
   onQuickSave: () => Promise<void>;
   mobilePanel?: "left" | "right" | null;
+  leftCollapsed?: boolean;
+  rightCollapsed?: boolean;
   onToggleLeftPanel?: () => void;
   onToggleRightPanel?: () => void;
 }
 
-const Divider = () => <div className="mx-1 h-5 w-px shrink-0 bg-zinc-800" aria-hidden="true" />;
+const Divider = () => <div className="mx-1 h-5 w-px shrink-0 bg-[#282b31]" aria-hidden="true" />;
 
 /** One button inside a joined group of view tools. */
 const ToolButton: React.FC<{
@@ -66,9 +69,17 @@ const ToolButton: React.FC<{
     title={title}
     aria-label={label}
     aria-pressed={active}
+    style={
+      active
+        ? {
+            backgroundColor: "var(--site-accent, #f59e0b)",
+            color: "var(--site-accent-ink, #111214)",
+          }
+        : undefined
+    }
     className={cn(
-      "inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[11.5px] font-medium transition-colors cursor-pointer",
-      active ? "bg-amber-500 text-zinc-950" : "text-zinc-300 hover:bg-zinc-800 hover:text-white"
+      "inline-flex h-8 items-center gap-1.5 rounded-sm px-2.5 text-[11.5px] font-medium transition-colors cursor-pointer",
+      active ? "font-semibold" : "text-[#c8c6be] hover:bg-[#1d2026] hover:text-[#f4f2ec]"
     )}
   >
     <Icon className="h-3.5 w-3.5" />
@@ -85,6 +96,8 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
   onOpenWelcome,
   onQuickSave,
   mobilePanel = null,
+  leftCollapsed = false,
+  rightCollapsed = false,
   onToggleLeftPanel,
   onToggleRightPanel,
 }) => {
@@ -118,7 +131,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
   };
 
   const handleRenderCapture = async () => {
-    const ok = await exportHighResPNG(`${project.name.toLowerCase().replace(/\s+/g, "-")}-render`);
+    const ok = await exportHighResPNG(buildExportFileBase(settings, project.name, "render"));
     setStatusMessage(ok ? "Exported branded high-resolution PNG render" : "3D viewport not ready yet");
   };
 
@@ -203,24 +216,30 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
   ];
 
   return (
-    <header className="flex h-12 shrink-0 items-center gap-2 border-b border-zinc-800/90 bg-zinc-950/95 px-3 select-none">
+    <header className="flex h-12 shrink-0 items-center gap-2 border-b border-[#282b31] bg-[#0f1012]/95 px-3 select-none">
       {/* 1 · Brand, project, history */}
       <div className="flex min-w-0 items-center gap-1">
         <Link
           href="/"
-          className="flex shrink-0 items-center gap-2 rounded-md pr-1.5 py-0.5 transition-opacity hover:opacity-85"
+          className="flex shrink-0 items-center gap-2 rounded-sm pr-1.5 py-0.5 transition-opacity hover:opacity-85"
           title="BuildReal 3D Home & Latest Updates"
         >
           {settings.logoDataUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={settings.logoDataUrl} alt={settings.brandName} className="h-7 w-7 rounded-md border border-zinc-700 object-cover" />
+            <img src={settings.logoDataUrl} alt={settings.brandName} className="h-7 w-7 rounded-sm border border-[#3d424b] object-cover" />
           ) : (
-            <div className="flex h-7 w-7 items-center justify-center rounded-md text-zinc-950 shadow" style={{ backgroundColor: accent }}>
+            <div
+              className="flex h-7 w-7 items-center justify-center rounded-sm"
+              style={{
+                backgroundColor: "var(--site-accent, #f59e0b)",
+                color: "var(--site-accent-ink, #111214)",
+              }}
+            >
               <Building2 className="h-4 w-4 stroke-[2.4]" />
             </div>
           )}
-          <span className="hidden whitespace-nowrap text-xs font-bold tracking-tight text-zinc-100 2xl:inline">
-            {settings.brandName || "BuildReal"} <span style={{ color: accent }}>{settings.brandAccentText}</span>
+          <span className="hidden whitespace-nowrap font-display text-xs font-bold tracking-tight text-[#f4f2ec] 2xl:inline">
+            {settings.brandName || "BuildReal"} <span style={{ color: "var(--site-accent-text, #fbbf24)" }}>{settings.brandAccentText}</span>
           </span>
         </Link>
 
@@ -228,14 +247,16 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
           <button
             type="button"
             onClick={onToggleLeftPanel}
-            title="Design tools"
+            title={leftCollapsed ? "Show design tools" : "Toggle design tools"}
             aria-label="Toggle design tools"
-            aria-pressed={mobilePanel === "left"}
+            aria-pressed={mobilePanel === "left" || !leftCollapsed}
             className={cn(
-              "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border transition-colors cursor-pointer lg:hidden",
+              "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-sm border transition-colors cursor-pointer",
               mobilePanel === "left"
-                ? "border-amber-500/60 bg-amber-500 text-zinc-950"
-                : "border-zinc-800 bg-zinc-900/90 text-zinc-300 hover:bg-zinc-800 hover:text-white"
+                ? "border-[var(--site-accent,#f59e0b)] bg-[var(--site-accent,#f59e0b)] text-[var(--site-accent-ink,#111214)]"
+                : !leftCollapsed
+                  ? "border-[#282b31] bg-[#16181c] text-[#c8c6be] hover:bg-[#1d2026] hover:text-[#f4f2ec] lg:text-[var(--site-accent-text,#fbbf24)]"
+                  : "border-[#282b31] bg-[#16181c] text-[#8f8e87] hover:bg-[#1d2026] hover:text-[#f4f2ec]"
             )}
           >
             <PanelLeft className="h-4 w-4" />
@@ -255,23 +276,23 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
               if (e.key === "Enter") commitName();
               if (e.key === "Escape") setEditingName(false);
             }}
-            className="h-8 w-40 sm:w-52 rounded-md border border-amber-500/70 bg-zinc-900 px-2 text-xs font-medium text-zinc-100 outline-none"
+            className="h-8 w-40 sm:w-52 rounded-sm border border-[var(--site-accent,#f59e0b)] bg-[#16181c] px-2 text-xs font-medium text-[#f4f2ec] outline-none"
           />
         ) : (
           <DropdownMenu
             title="Project: rename, open, save, clear"
             items={projectItems}
-            trigger={<span className="max-w-[96px] sm:max-w-[160px] xl:max-w-[180px] truncate font-semibold">{project.name}</span>}
+            trigger={<span className="max-w-[96px] sm:max-w-[160px] xl:max-w-[180px] truncate font-display font-semibold">{project.name}</span>}
           />
         )}
 
-        <Button variant="ghost" size="icon-sm" className="hidden sm:inline-flex" onClick={() => void onQuickSave()} title="Save (Ctrl+S)" aria-label="Save">
+        <Button variant="ghost" size="icon" className="hidden sm:inline-flex" onClick={() => void onQuickSave()} title="Save (Ctrl+S)" aria-label="Save">
           <Save className="h-3.5 w-3.5" />
         </Button>
-        <Button variant="ghost" size="icon-sm" className="hidden sm:inline-flex" disabled={historyLen === 0} onClick={undo} title="Undo (Ctrl+Z)" aria-label="Undo">
+        <Button variant="ghost" size="icon" className="hidden sm:inline-flex" disabled={historyLen === 0} onClick={undo} title="Undo (Ctrl+Z)" aria-label="Undo">
           <Undo2 className="h-3.5 w-3.5" />
         </Button>
-        <Button variant="ghost" size="icon-sm" className="hidden sm:inline-flex" disabled={futureLen === 0} onClick={redo} title="Redo (Ctrl+Y)" aria-label="Redo">
+        <Button variant="ghost" size="icon" className="hidden sm:inline-flex" disabled={futureLen === 0} onClick={redo} title="Redo (Ctrl+Y)" aria-label="Redo">
           <Redo2 className="h-3.5 w-3.5" />
         </Button>
       </div>
@@ -281,10 +302,10 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
         <DropdownMenu
           title="Which floors to show"
           items={floorItems}
-          className="border border-zinc-800 bg-zinc-900/90"
+          className="rounded-sm border border-[#282b31] bg-[#16181c]"
           trigger={
             <>
-              <Layers className="h-3.5 w-3.5 text-amber-400" />
+              <Layers className="h-3.5 w-3.5" style={{ color: "var(--site-accent-text, #fbbf24)" }} />
               <span className="hidden whitespace-nowrap sm:inline">{floorLabel}</span>
             </>
           }
@@ -295,11 +316,11 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
             title="View tools"
             items={viewToolItems}
             showChevron={false}
-            className="w-8 justify-center border border-zinc-800 bg-zinc-900/90 px-0"
-            trigger={<SlidersHorizontal className="h-3.5 w-3.5 text-zinc-200" />}
+            className="w-8 justify-center rounded-sm border border-[#282b31] bg-[#16181c] px-0"
+            trigger={<SlidersHorizontal className="h-3.5 w-3.5 text-[#c8c6be]" />}
           />
         </div>
-        <div className="hidden items-center gap-0.5 rounded-lg border border-zinc-800 bg-zinc-900/90 p-0.5 md:flex" role="group" aria-label="View tools">
+        <div className="hidden items-center gap-0.5 rounded-sm border border-[#282b31] bg-[#16181c] md:flex" role="group" aria-label="View tools">
           <ToolButton icon={PenSquare} label="2D Plan" title="Edit the 2D floor plan" onClick={() => setShow2DEditor(true)} />
           <ToolButton
             icon={Footprints}
@@ -328,24 +349,36 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
       {/* 3 · Analyse and share */}
       <div className="flex shrink-0 items-center gap-1.5">
         {onOpenAgents && settings.agentsShowToolbarButton !== false && (
-          <Button variant="outline" size="sm" onClick={onOpenAgents} title="Studio Agents (Design Copilot, Styler, Vastu & BOQ — AI or offline)">
-            <Sparkles className="h-3.5 w-3.5 text-amber-400" />
+          <Button
+            variant="outline"
+            size="default"
+            onClick={onOpenAgents}
+            className="rounded-sm border-[#282b31] bg-[#16181c] text-[#f4f2ec] hover:bg-[#1d2026]"
+            title="Studio Agents (Design Copilot, Styler, Vastu & BOQ — AI or offline)"
+          >
+            <Sparkles className="h-3.5 w-3.5" style={{ color: "var(--site-accent-text, #fbbf24)" }} />
             <span className="hidden xl:inline">Agents</span>
           </Button>
         )}
         {onOpenAnalysis && (
-          <Button variant="outline" size="sm" onClick={onOpenAnalysis} title="Cost estimate (BOQ) and Vastu check">
-            <Calculator className="h-3.5 w-3.5 text-amber-400" />
+          <Button
+            variant="outline"
+            size="default"
+            onClick={onOpenAnalysis}
+            className="rounded-sm border-[#282b31] bg-[#16181c] text-[#f4f2ec] hover:bg-[#1d2026]"
+            title="Cost estimate (BOQ) and Vastu check"
+          >
+            <Calculator className="h-3.5 w-3.5" style={{ color: "var(--site-accent-text, #fbbf24)" }} />
             <span className="hidden xl:inline">Estimate &amp; Vastu</span>
           </Button>
         )}
 
-        <div className="flex items-center overflow-hidden rounded-md border border-zinc-700" role="group" aria-label="Share">
+        <div className="flex items-center overflow-hidden rounded-sm border border-[#3d424b]" role="group" aria-label="Share">
           <button
             type="button"
             onClick={onOpenExport}
             title="Drawing set, DXF, presentation PDF and 3D models"
-            className="inline-flex h-8 items-center gap-1.5 px-2.5 text-xs font-medium text-zinc-200 hover:bg-zinc-800 cursor-pointer"
+            className="inline-flex h-8 items-center gap-1.5 bg-[#16181c] px-2.5 text-xs font-medium text-[#f4f2ec] hover:bg-[#1d2026] cursor-pointer"
           >
             <Download className="h-3.5 w-3.5" />
             <span className="hidden lg:inline">Export</span>
@@ -355,7 +388,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
               type="button"
               onClick={onOpenVideo}
               title="Drone orbit and day-to-night videos for Reels, Shorts and YouTube"
-              className="inline-flex h-8 items-center gap-1.5 border-l border-zinc-700 px-2.5 text-xs font-medium text-zinc-200 hover:bg-zinc-800 cursor-pointer"
+              className="inline-flex h-8 items-center gap-1.5 border-l border-[#3d424b] bg-[#16181c] px-2.5 text-xs font-medium text-[#f4f2ec] hover:bg-[#1d2026] cursor-pointer"
             >
               <Film className="h-3.5 w-3.5" />
               <span className="hidden lg:inline">Video</span>
@@ -365,7 +398,11 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
             type="button"
             onClick={handleRenderCapture}
             title="Save a high-resolution PNG of the current view"
-            className="inline-flex h-8 items-center gap-1.5 bg-amber-500 px-3 text-xs font-semibold text-zinc-950 hover:bg-amber-400 cursor-pointer"
+            style={{
+              backgroundColor: "var(--site-accent, #f59e0b)",
+              color: "var(--site-accent-ink, #111214)",
+            }}
+            className="inline-flex h-8 items-center gap-1.5 px-3 text-xs font-semibold transition-opacity hover:opacity-90 cursor-pointer"
           >
             <Camera className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">Render</span>
@@ -378,14 +415,16 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
           <button
             type="button"
             onClick={onToggleRightPanel}
-            title="Inspector & lighting"
+            title={rightCollapsed ? "Show inspector & lighting" : "Toggle inspector & lighting"}
             aria-label="Toggle inspector and lighting"
-            aria-pressed={mobilePanel === "right"}
+            aria-pressed={mobilePanel === "right" || !rightCollapsed}
             className={cn(
-              "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border transition-colors cursor-pointer lg:hidden",
+              "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-sm border transition-colors cursor-pointer",
               mobilePanel === "right"
-                ? "border-amber-500/60 bg-amber-500 text-zinc-950"
-                : "border-zinc-800 bg-zinc-900/90 text-zinc-300 hover:bg-zinc-800 hover:text-white"
+                ? "border-[var(--site-accent,#f59e0b)] bg-[var(--site-accent,#f59e0b)] text-[var(--site-accent-ink,#111214)]"
+                : !rightCollapsed
+                  ? "border-[#282b31] bg-[#16181c] text-[#c8c6be] hover:bg-[#1d2026] hover:text-[#f4f2ec] lg:text-[var(--site-accent-text,#fbbf24)]"
+                  : "border-[#282b31] bg-[#16181c] text-[#8f8e87] hover:bg-[#1d2026] hover:text-[#f4f2ec]"
             )}
           >
             <PanelRight className="h-4 w-4" />
@@ -397,11 +436,11 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
           title="Help"
           items={helpItems}
           showChevron={false}
-          className="w-8 justify-center px-0"
+          className="w-8 justify-center rounded-sm px-0"
           trigger={<HelpCircle className="h-4 w-4" />}
         />
         <Link href="/settings" title="Brand, designer, page and AI settings" aria-label="Settings" className="hidden sm:inline-flex">
-          <Button variant="ghost" size="icon-sm">
+          <Button variant="ghost" size="icon">
             <Settings className="h-4 w-4" />
           </Button>
         </Link>
