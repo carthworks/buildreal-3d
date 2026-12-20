@@ -27,16 +27,23 @@ import { projectToDxf } from "@/lib/drawings/dxf";
 import { downloadBlob } from "@/lib/drawings/pdf";
 import { buildExportFileBase } from "@/lib/exportFilename";
 import {
+  captureHighResPNG,
   exportBrandedPresentationPDF,
   exportBuildingGLTF,
   exportBuildingOBJ,
-  exportHighResPNG,
 } from "@/lib/exportManager";
+import type { ShareableMedia } from "@/lib/shareMedia";
 
-export const ExportModal: React.FC<{ open: boolean; onClose: () => void; onOpenVideo?: () => void }> = ({
+export const ExportModal: React.FC<{
+  open: boolean;
+  onClose: () => void;
+  onOpenVideo?: () => void;
+  onRenderedImage?: (media: ShareableMedia) => void;
+}> = ({
   open,
   onClose,
   onOpenVideo,
+  onRenderedImage,
 }) => {
   const project = useBuildingStore((s) => s.project);
   const activeFloorIndex = useBuildingStore((s) => s.view.activeFloorIndex);
@@ -153,7 +160,29 @@ export const ExportModal: React.FC<{ open: boolean; onClose: () => void; onOpenV
               type="button"
               disabled={busy}
               onClick={() =>
-                run("High-Resolution PNG", () => exportHighResPNG(fileBase("render"), { includePlan }))
+                run("High-Resolution PNG", async () => {
+                  const captured = await captureHighResPNG(fileBase("render"), { includePlan });
+                  if (!captured) return false;
+                  const a = document.createElement("a");
+                  a.href = captured.url;
+                  a.download = captured.filename;
+                  document.body.appendChild(a);
+                  a.click();
+                  document.body.removeChild(a);
+                  if (onRenderedImage) {
+                    onRenderedImage({
+                      kind: "image",
+                      blob: captured.blob,
+                      url: captured.url,
+                      filename: captured.filename,
+                      projectName: project.name,
+                      sizeBytes: captured.blob.size,
+                    });
+                  } else {
+                    setTimeout(() => URL.revokeObjectURL(captured.url), 1000);
+                  }
+                  return true;
+                })
               }
               className="flex w-full items-center gap-2.5 rounded-sm border border-[#282b31] bg-[#16181c] px-3 py-2 text-left text-xs font-medium text-[#f4f2ec] hover:bg-[#1d2026] disabled:opacity-45 cursor-pointer"
             >

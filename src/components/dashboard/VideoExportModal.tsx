@@ -2,11 +2,12 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Clapperboard, Download, Film, RotateCcw, X } from "lucide-react";
+import { Clapperboard, Film, RotateCcw, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { useBuildingStore } from "@/store/useBuildingStore";
 import { useSettingsStore } from "@/store/useSettingsStore";
+import { ShareMediaActions } from "@/components/dashboard/ShareMediaModal";
 import { buildExportFileBase } from "@/lib/exportFilename";
 import { renderVideo, VideoNotSupportedError } from "@/lib/video/renderVideo";
 import {
@@ -73,7 +74,7 @@ function formatTime(sec: number): string {
 type Phase =
   | { kind: "setup" }
   | { kind: "rendering"; frame: number; total: number; label: string; startedAt: number }
-  | { kind: "done"; url: string; sizeMb: number; filename: string; seconds: number }
+  | { kind: "done"; blob: Blob; url: string; sizeMb: number; filename: string; seconds: number }
   | { kind: "error"; message: string };
 
 const Segmented = <T extends string | number>({
@@ -218,7 +219,7 @@ export const VideoExportModal: React.FC<{ open: boolean; onClose: () => void }> 
       a.click();
       a.remove();
       const seconds = (performance.now() - startedAt) / 1000;
-      setPhase({ kind: "done", url, sizeMb: blob.size / 1_048_576, filename, seconds });
+      setPhase({ kind: "done", blob, url, sizeMb: blob.size / 1_048_576, filename, seconds });
       setStatusMessage(`Video saved: ${filename}`);
     } catch (e) {
       if (e instanceof DOMException && e.name === "AbortError") {
@@ -471,16 +472,21 @@ export const VideoExportModal: React.FC<{ open: boolean; onClose: () => void }> 
             )}
 
             {phase.kind === "done" && (
-              <div className="space-y-2">
+              <div className="space-y-3">
                 <p className="text-[11.5px] text-emerald-300">
                   Saved {phase.filename} · {phase.sizeMb.toFixed(1)} MB · rendered in {formatTime(phase.seconds)}
                 </p>
-                <a href={phase.url} download={phase.filename} className="block">
-                  <Button className="w-full">
-                    <Download className="h-4 w-4" />
-                    Download again
-                  </Button>
-                </a>
+                <ShareMediaActions
+                  compact
+                  media={{
+                    kind: "video",
+                    blob: phase.blob,
+                    url: phase.url,
+                    filename: phase.filename,
+                    projectName: title.trim() || project.name,
+                    sizeBytes: phase.blob.size,
+                  }}
+                />
                 <Button variant="outline" className="w-full" onClick={() => setPhase({ kind: "setup" })}>
                   <RotateCcw className="h-4 w-4" />
                   Render another

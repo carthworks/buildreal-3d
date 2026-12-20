@@ -35,7 +35,8 @@ import { useSettingsStore } from "@/store/useSettingsStore";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, type MenuItem } from "@/components/ui/menu";
 import { buildExportFileBase } from "@/lib/exportFilename";
-import { exportHighResPNG } from "@/lib/exportManager";
+import { captureHighResPNG } from "@/lib/exportManager";
+import type { ShareableMedia } from "@/lib/shareMedia";
 import { cn } from "@/lib/utils";
 
 interface TopToolbarProps {
@@ -46,6 +47,7 @@ interface TopToolbarProps {
   onOpenVideo?: () => void;
   onOpenWelcome?: () => void;
   onQuickSave: () => Promise<void>;
+  onRenderedImage?: (media: ShareableMedia) => void;
   mobilePanel?: "left" | "right" | null;
   leftCollapsed?: boolean;
   rightCollapsed?: boolean;
@@ -95,6 +97,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
   onOpenAgents,
   onOpenWelcome,
   onQuickSave,
+  onRenderedImage,
   mobilePanel = null,
   leftCollapsed = false,
   rightCollapsed = false,
@@ -131,8 +134,30 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
   };
 
   const handleRenderCapture = async () => {
-    const ok = await exportHighResPNG(buildExportFileBase(settings, project.name, "render"));
-    setStatusMessage(ok ? "Exported branded high-resolution PNG render" : "3D viewport not ready yet");
+    const captured = await captureHighResPNG(buildExportFileBase(settings, project.name, "render"));
+    if (!captured) {
+      setStatusMessage("3D viewport not ready yet");
+      return;
+    }
+    const a = document.createElement("a");
+    a.href = captured.url;
+    a.download = captured.filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setStatusMessage(`Exported ${captured.filename}`);
+    if (onRenderedImage) {
+      onRenderedImage({
+        kind: "image",
+        blob: captured.blob,
+        url: captured.url,
+        filename: captured.filename,
+        projectName: project.name,
+        sizeBytes: captured.blob.size,
+      });
+    } else {
+      setTimeout(() => URL.revokeObjectURL(captured.url), 1000);
+    }
   };
 
   // Floors: one dropdown that scales to any number of floors.

@@ -138,16 +138,22 @@ function drawRoundedRect(
   ctx.closePath();
 }
 
-export async function exportHighResPNG(
+export interface CapturedPng {
+  blob: Blob;
+  url: string;
+  filename: string;
+}
+
+export async function captureHighResPNG(
   fileName: string,
   options: RenderExportOptions = {}
-): Promise<boolean> {
-  if (!activeHandles) return false;
+): Promise<CapturedPng | null> {
+  if (!activeHandles) return null;
   const rawDataUrl = activeHandles.captureScreenshot();
-  if (!rawDataUrl) return false;
+  if (!rawDataUrl) return null;
 
   const baseImg = await loadImage(rawDataUrl).catch(() => null);
-  if (!baseImg) return false;
+  if (!baseImg) return null;
 
   const w = baseImg.naturalWidth || 1280;
   const h = baseImg.naturalHeight || 720;
@@ -156,7 +162,7 @@ export async function exportHighResPNG(
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext("2d");
-  if (!ctx) return false;
+  if (!ctx) return null;
 
   ctx.drawImage(baseImg, 0, 0, w, h);
 
@@ -354,21 +360,42 @@ export async function exportHighResPNG(
     }
   }
 
-  let outUrl: string;
+  let blob: Blob | null = null;
   try {
-    outUrl = canvas.toDataURL("image/png", 1.0);
+    blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob((b) => resolve(b), "image/png", 1.0)
+    );
   } catch {
-    // Fallback if a cross-origin logo tainted the canvas
-    ctx.drawImage(baseImg, 0, 0, w, h);
-    outUrl = canvas.toDataURL("image/png", 1.0);
+    blob = null;
   }
 
+  if (!blob) {
+    // Fallback if a cross-origin logo tainted the canvas
+    ctx.drawImage(baseImg, 0, 0, w, h);
+    blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob((b) => resolve(b), "image/png", 1.0)
+    );
+  }
+
+  if (!blob) return null;
+  const filename = `${fileName}.png`;
+  const url = URL.createObjectURL(blob);
+  return { blob, url, filename };
+}
+
+export async function exportHighResPNG(
+  fileName: string,
+  options: RenderExportOptions = {}
+): Promise<boolean> {
+  const captured = await captureHighResPNG(fileName, options);
+  if (!captured) return false;
   const a = document.createElement("a");
-  a.href = outUrl;
-  a.download = `${fileName}.png`;
+  a.href = captured.url;
+  a.download = captured.filename;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(captured.url), 1000);
   return true;
 }
 

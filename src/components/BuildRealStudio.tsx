@@ -8,6 +8,7 @@ import { RightSidebar } from "@/components/dashboard/RightSidebar";
 import { BottomToolbar } from "@/components/dashboard/BottomToolbar";
 import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
 import { ToastContainer, useToastStore } from "@/components/ui/ToastProvider";
+import type { ShareableMedia } from "@/lib/shareMedia";
 import { getSiteThemeStyle } from "@/lib/siteTheme";
 import { useBuildingStore } from "@/store/useBuildingStore";
 import { useSettingsStore } from "@/store/useSettingsStore";
@@ -41,58 +42,95 @@ const HouseViewport = dynamic(
   }
 );
 
+async function retryImport<T>(loader: () => Promise<T>): Promise<T> {
+  try {
+    return await loader();
+  } catch (err) {
+    await new Promise((r) => setTimeout(r, 300));
+    try {
+      return await loader();
+    } catch {
+      throw err;
+    }
+  }
+}
+
 const FloorPlanEditorModal = dynamic(
   () =>
-    import("@/components/editor/FloorPlanEditorModal").then(
-      (mod) => mod.FloorPlanEditorModal
+    retryImport(() =>
+      import("@/components/editor/FloorPlanEditorModal").then(
+        (mod) => mod.FloorPlanEditorModal
+      )
     ),
   { ssr: false }
 );
 
 const ExportModal = dynamic(
   () =>
-    import("@/components/dashboard/ProjectExportModals").then(
-      (mod) => mod.ExportModal
+    retryImport(() =>
+      import("@/components/dashboard/ProjectExportModals").then(
+        (mod) => mod.ExportModal
+      )
     ),
   { ssr: false }
 );
 
 const ProjectsModal = dynamic(
   () =>
-    import("@/components/dashboard/ProjectExportModals").then(
-      (mod) => mod.ProjectsModal
+    retryImport(() =>
+      import("@/components/dashboard/ProjectExportModals").then(
+        (mod) => mod.ProjectsModal
+      )
     ),
   { ssr: false }
 );
 
 const VideoExportModal = dynamic(
   () =>
-    import("@/components/dashboard/VideoExportModal").then(
-      (mod) => mod.VideoExportModal
+    retryImport(() =>
+      import("@/components/dashboard/VideoExportModal").then(
+        (mod) => mod.VideoExportModal
+      )
     ),
   { ssr: false }
 );
 
 const AnalysisModal = dynamic(
   () =>
-    import("@/components/analysis/AnalysisModal").then(
-      (mod) => mod.AnalysisModal
+    retryImport(() =>
+      import("@/components/analysis/AnalysisModal").then(
+        (mod) => mod.AnalysisModal
+      )
     ),
   { ssr: false }
 );
 
 const StudioAgentsModal = dynamic(
   () =>
-    import("@/components/dashboard/StudioAgentsModal").then(
-      (mod) => mod.StudioAgentsModal
+    retryImport(() =>
+      import("@/components/dashboard/StudioAgentsModal").then(
+        (mod) => mod.StudioAgentsModal
+      )
     ),
   { ssr: false }
 );
 
 const WelcomeSlideModal = dynamic(
   () =>
-    import("@/components/dashboard/WelcomeSlideModal").then(
-      (mod) => mod.WelcomeSlideModal
+    retryImport(() =>
+      import("@/components/dashboard/WelcomeSlideModal").then(
+        (mod) => mod.WelcomeSlideModal
+      )
+    ),
+  { ssr: false }
+);
+
+const ShareMediaModal = dynamic(
+  () =>
+    retryImport(() =>
+      import("@/components/dashboard/ShareMediaModal").then(
+        (mod) => mod.ShareMediaModal
+      )
     ),
   { ssr: false }
 );
@@ -100,6 +138,7 @@ const WelcomeSlideModal = dynamic(
 export const BuildRealStudio: React.FC = () => {
   const project = useBuildingStore((s) => s.project);
   const show2DEditor = useBuildingStore((s) => s.show2DEditor);
+  const setShow2DEditor = useBuildingStore((s) => s.setShow2DEditor);
   const undo = useBuildingStore((s) => s.undo);
   const redo = useBuildingStore((s) => s.redo);
   const setStatusMessage = useBuildingStore((s) => s.setStatusMessage);
@@ -131,7 +170,31 @@ export const BuildRealStudio: React.FC = () => {
   const [showAgents, setShowAgents] = useState(false);
   const [showVideo, setShowVideo] = useState(false);
   const [showWelcome, setShowWelcome] = useState(false);
+  const [sharedMedia, setSharedMedia] = useState<ShareableMedia | null>(null);
   const [mobilePanel, setMobilePanel] = useState<"left" | "right" | null>(null);
+
+  const handleOpenShareMedia = (next: ShareableMedia) => {
+    setSharedMedia((prev) => {
+      if (prev) URL.revokeObjectURL(prev.url);
+      return next;
+    });
+  };
+
+  const handleCloseShareMedia = () => {
+    setSharedMedia((prev) => {
+      if (prev) URL.revokeObjectURL(prev.url);
+      return null;
+    });
+  };
+
+  useEffect(() => {
+    return () => {
+      setSharedMedia((prev) => {
+        if (prev) URL.revokeObjectURL(prev.url);
+        return null;
+      });
+    };
+  }, []);
   const [leftCollapsed, setLeftCollapsed] = useState(false);
   const [rightCollapsed, setRightCollapsed] = useState(false);
 
@@ -286,6 +349,7 @@ export const BuildRealStudio: React.FC = () => {
         onOpenVideo={() => setShowVideo(true)}
         onOpenWelcome={() => setShowWelcome(true)}
         onQuickSave={handleQuickSave}
+        onRenderedImage={handleOpenShareMedia}
         mobilePanel={mobilePanel}
         leftCollapsed={leftCollapsed}
         rightCollapsed={rightCollapsed}
@@ -337,52 +401,106 @@ export const BuildRealStudio: React.FC = () => {
 
       {/* Code-split Modals (loaded on demand) */}
       {show2DEditor && (
-        <ErrorBoundary label="2D Floor Plan Editor">
+        <ErrorBoundary
+          modal
+          label="2D Floor Plan Editor"
+          onClose={() => setShow2DEditor(false)}
+        >
           <FloorPlanEditorModal />
         </ErrorBoundary>
       )}
       {showExport && (
-        <ExportModal
-          open={showExport}
+        <ErrorBoundary
+          modal
+          label="Export Dialog"
           onClose={() => setShowExport(false)}
-          onOpenVideo={() => {
-            setShowExport(false);
-            setShowVideo(true);
-          }}
-        />
+        >
+          <ExportModal
+            open={showExport}
+            onClose={() => setShowExport(false)}
+            onOpenVideo={() => {
+              setShowExport(false);
+              setShowVideo(true);
+            }}
+            onRenderedImage={handleOpenShareMedia}
+          />
+        </ErrorBoundary>
       )}
       {showVideo && (
-        <VideoExportModal
-          open={showVideo}
+        <ErrorBoundary
+          modal
+          label="Video & Reels"
           onClose={() => setShowVideo(false)}
-        />
+        >
+          <VideoExportModal
+            open={showVideo}
+            onClose={() => setShowVideo(false)}
+          />
+        </ErrorBoundary>
       )}
       {showAnalysis && (
-        <AnalysisModal
-          open={showAnalysis}
+        <ErrorBoundary
+          modal
+          label="Estimate & Vastu"
           onClose={() => setShowAnalysis(false)}
-        />
+        >
+          <AnalysisModal
+            open={showAnalysis}
+            onClose={() => setShowAnalysis(false)}
+          />
+        </ErrorBoundary>
       )}
       {showAgents && (
-        <StudioAgentsModal
-          open={showAgents}
+        <ErrorBoundary
+          modal
+          label="Studio Agents"
           onClose={() => setShowAgents(false)}
-        />
+        >
+          <StudioAgentsModal
+            open={showAgents}
+            onClose={() => setShowAgents(false)}
+          />
+        </ErrorBoundary>
       )}
       {showProjects && (
-        <ProjectsModal
-          open={showProjects}
+        <ErrorBoundary
+          modal
+          label="Project Manager"
           onClose={() => setShowProjects(false)}
-          onSaveCurrent={handleQuickSave}
-        />
+        >
+          <ProjectsModal
+            open={showProjects}
+            onClose={() => setShowProjects(false)}
+            onSaveCurrent={handleQuickSave}
+          />
+        </ErrorBoundary>
       )}
       {showWelcome && (
-        <WelcomeSlideModal
-          open={showWelcome}
+        <ErrorBoundary
+          modal
+          label="Welcome Tour"
           onClose={handleCloseWelcome}
-          onStartFromScratch={() => startFromScratch(true)}
-          onLoadSampleVilla={() => loadSampleProject("villa")}
-        />
+        >
+          <WelcomeSlideModal
+            open={showWelcome}
+            onClose={handleCloseWelcome}
+            onStartFromScratch={() => startFromScratch(true)}
+            onLoadSampleVilla={() => loadSampleProject("villa")}
+          />
+        </ErrorBoundary>
+      )}
+
+      {sharedMedia && (
+        <ErrorBoundary
+          modal
+          label="Share Render"
+          onClose={handleCloseShareMedia}
+        >
+          <ShareMediaModal
+            media={sharedMedia}
+            onClose={handleCloseShareMedia}
+          />
+        </ErrorBoundary>
       )}
 
       <ToastContainer />
