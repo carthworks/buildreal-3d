@@ -49,15 +49,15 @@ export const BottomToolbar: React.FC = () => {
   );
 
   return (
-    <footer className="flex h-10 shrink-0 items-center justify-between border-t border-zinc-800/90 bg-zinc-950/95 px-3 text-[11px] select-none">
+    <footer className="flex h-10 shrink-0 items-center justify-between gap-2 border-t border-zinc-800/90 bg-zinc-950/95 px-2 sm:px-3 text-[11px] select-none">
       {/* Camera Presets */}
-      <div className="flex items-center gap-1">
-        <Compass className="h-3.5 w-3.5 text-amber-400 mr-1 hidden sm:block" />
+      <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
+        <Compass className="h-3.5 w-3.5 shrink-0 text-amber-400 mr-1 hidden sm:block" />
         {CAMERA_PRESETS.map((preset) => (
           <button
             key={preset.id}
             onClick={() => triggerCameraPreset(preset.id)}
-            className={`rounded px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
+            className={`shrink-0 min-h-[30px] sm:min-h-0 rounded px-2.5 sm:px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
               view.cameraMode === "orbit" && view.cameraPreset === preset.id
                 ? "bg-amber-500 text-zinc-950"
                 : "text-zinc-300 hover:bg-zinc-800 hover:text-white"
@@ -67,12 +67,13 @@ export const BottomToolbar: React.FC = () => {
           </button>
         ))}
 
-        <div className="h-4 w-px bg-zinc-800 mx-1" />
+        <div className="h-4 w-px shrink-0 bg-zinc-800 mx-1" />
 
         {/* Zoom Controls */}
         <Button
           variant="ghost"
           size="icon-sm"
+          className="shrink-0"
           onClick={() => triggerZoom(1)}
           title="Zoom In"
         >
@@ -81,18 +82,20 @@ export const BottomToolbar: React.FC = () => {
         <Button
           variant="ghost"
           size="icon-sm"
+          className="shrink-0"
           onClick={() => triggerZoom(-1)}
           title="Zoom Out"
         >
           <ZoomOut className="h-3.5 w-3.5" />
         </Button>
 
-        <div className="h-4 w-px bg-zinc-800 mx-1" />
+        <div className="h-4 w-px shrink-0 bg-zinc-800 mx-1" />
 
         {/* Measurement & Overlay Tools */}
         <Button
           variant={view.measureMode ? "default" : "ghost"}
           size="sm"
+          className="shrink-0"
           onClick={() => setView({ measureMode: !view.measureMode })}
           title="Measure 3D Distance"
         >
@@ -104,6 +107,7 @@ export const BottomToolbar: React.FC = () => {
           <Button
             variant="ghost"
             size="icon-sm"
+            className="shrink-0"
             onClick={clearMeasurements}
             title="Clear Measurements"
           >
@@ -116,7 +120,7 @@ export const BottomToolbar: React.FC = () => {
           size="sm"
           onClick={() => setView({ showRoomLabels: !view.showRoomLabels })}
           title="Toggle Room Labels"
-          className="hidden lg:inline-flex"
+          className="hidden shrink-0 lg:inline-flex"
         >
           <Tag className="h-3.5 w-3.5" />
           Labels
@@ -127,7 +131,7 @@ export const BottomToolbar: React.FC = () => {
           size="sm"
           onClick={() => setView({ showGrid: !view.showGrid })}
           title="Toggle Site Grid"
-          className="hidden lg:inline-flex"
+          className="hidden shrink-0 lg:inline-flex"
         >
           <Grid className="h-3.5 w-3.5" />
           Grid
@@ -135,7 +139,7 @@ export const BottomToolbar: React.FC = () => {
       </div>
 
       {/* Live Rendering Status */}
-      <div className="flex items-center gap-3 text-zinc-400 truncate">
+      <div className="flex shrink-0 items-center gap-3 text-zinc-400">
         <span className="hidden 2xl:inline truncate max-w-[240px] text-zinc-400 border-r border-zinc-800 pr-3">
           {creditText}
         </span>
@@ -151,7 +155,7 @@ export const BottomToolbar: React.FC = () => {
           <span>•</span>
           <span>{totalFurniture}Obj</span>
         </div>
-        <span className="inline-flex items-center gap-1 rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-medium text-emerald-400 border border-emerald-500/30">
+        <span className="hidden sm:inline-flex items-center gap-1 rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-medium text-emerald-400 border border-emerald-500/30">
           <Eye className="h-3 w-3" />
           PBR {view.renderQuality.toUpperCase()}
         </span>

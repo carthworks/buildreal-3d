@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   BookOpen,
   Box,
@@ -16,6 +17,8 @@ import {
   HelpCircle,
   Home,
   Layers,
+  PanelLeft,
+  PanelRight,
   PencilLine,
   PenSquare,
   Presentation,
@@ -23,6 +26,7 @@ import {
   Save,
   Scissors,
   Settings,
+  SlidersHorizontal,
   Sparkles,
   Undo2,
 } from "lucide-react";
@@ -41,6 +45,9 @@ interface TopToolbarProps {
   onOpenVideo?: () => void;
   onOpenWelcome?: () => void;
   onQuickSave: () => Promise<void>;
+  mobilePanel?: "left" | "right" | null;
+  onToggleLeftPanel?: () => void;
+  onToggleRightPanel?: () => void;
 }
 
 const Divider = () => <div className="mx-1 h-5 w-px shrink-0 bg-zinc-800" aria-hidden="true" />;
@@ -77,7 +84,11 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
   onOpenAgents,
   onOpenWelcome,
   onQuickSave,
+  mobilePanel = null,
+  onToggleLeftPanel,
+  onToggleRightPanel,
 }) => {
+  const router = useRouter();
   const project = useBuildingStore((s) => s.project);
   const historyLen = useBuildingStore((s) => s.history.length);
   const futureLen = useBuildingStore((s) => s.future.length);
@@ -143,6 +154,9 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
     { label: "Open projects…", icon: FolderOpen, onSelect: onOpenProjects },
     { label: "Save", icon: Save, shortcut: "Ctrl+S", onSelect: () => void onQuickSave() },
     { type: "divider" },
+    { label: "Undo", icon: Undo2, shortcut: "Ctrl+Z", disabled: historyLen === 0, onSelect: undo },
+    { label: "Redo", icon: Redo2, shortcut: "Ctrl+Y", disabled: futureLen === 0, onSelect: redo },
+    { type: "divider" },
     {
       label: "Clear to empty plot",
       hint: "Removes every floor. Ctrl+Z brings it back.",
@@ -152,9 +166,39 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
     },
   ];
 
+  const viewToolItems: MenuItem[] = [
+    { type: "label", label: "View tools" },
+    { label: "2D Plan", icon: PenSquare, onSelect: () => setShow2DEditor(true) },
+    {
+      label: "Walkthrough",
+      icon: Footprints,
+      checked: view.cameraMode === "walkthrough",
+      onSelect: () => setView({ cameraMode: view.cameraMode === "walkthrough" ? "orbit" : "walkthrough" }),
+    },
+    {
+      label: "Section Cut",
+      icon: Scissors,
+      checked: view.sectionCutEnabled,
+      onSelect: () => setView({ sectionCutEnabled: !view.sectionCutEnabled }),
+    },
+    {
+      label: view.projection === "perspective" ? "Orthographic View" : "Perspective View",
+      icon: Box,
+      checked: view.projection === "orthographic",
+      onSelect: () => setView({ projection: view.projection === "perspective" ? "orthographic" : "perspective" }),
+    },
+  ];
+
+  const navigateAway = (href: string) => {
+    if (historyLen > 0 && !window.confirm("Leave 3D Studio? Unsaved changes may be lost.")) {
+      return;
+    }
+    router.push(href);
+  };
+
   const helpItems: MenuItem[] = [
-    { label: "Home & updates", icon: Home, onSelect: () => (window.location.href = "/") },
-    { label: "How-to guide", icon: BookOpen, onSelect: () => (window.location.href = "/how-to") },
+    { label: "Home & updates", icon: Home, onSelect: () => navigateAway("/") },
+    { label: "How-to guide", icon: BookOpen, onSelect: () => navigateAway("/how-to") },
     ...(onOpenWelcome ? [{ label: "Welcome tour", icon: Presentation, onSelect: onOpenWelcome } as MenuItem] : []),
   ];
 
@@ -180,6 +224,24 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
           </span>
         </Link>
 
+        {onToggleLeftPanel && (
+          <button
+            type="button"
+            onClick={onToggleLeftPanel}
+            title="Design tools"
+            aria-label="Toggle design tools"
+            aria-pressed={mobilePanel === "left"}
+            className={cn(
+              "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border transition-colors cursor-pointer lg:hidden",
+              mobilePanel === "left"
+                ? "border-amber-500/60 bg-amber-500 text-zinc-950"
+                : "border-zinc-800 bg-zinc-900/90 text-zinc-300 hover:bg-zinc-800 hover:text-white"
+            )}
+          >
+            <PanelLeft className="h-4 w-4" />
+          </button>
+        )}
+
         <Divider />
 
         {editingName ? (
@@ -193,29 +255,29 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
               if (e.key === "Enter") commitName();
               if (e.key === "Escape") setEditingName(false);
             }}
-            className="h-8 w-52 rounded-md border border-amber-500/70 bg-zinc-900 px-2 text-xs font-medium text-zinc-100 outline-none"
+            className="h-8 w-40 sm:w-52 rounded-md border border-amber-500/70 bg-zinc-900 px-2 text-xs font-medium text-zinc-100 outline-none"
           />
         ) : (
           <DropdownMenu
             title="Project: rename, open, save, clear"
             items={projectItems}
-            trigger={<span className="max-w-[180px] truncate font-semibold">{project.name}</span>}
+            trigger={<span className="max-w-[96px] sm:max-w-[160px] xl:max-w-[180px] truncate font-semibold">{project.name}</span>}
           />
         )}
 
-        <Button variant="ghost" size="icon-sm" onClick={() => void onQuickSave()} title="Save (Ctrl+S)" aria-label="Save">
+        <Button variant="ghost" size="icon-sm" className="hidden sm:inline-flex" onClick={() => void onQuickSave()} title="Save (Ctrl+S)" aria-label="Save">
           <Save className="h-3.5 w-3.5" />
         </Button>
-        <Button variant="ghost" size="icon-sm" disabled={historyLen === 0} onClick={undo} title="Undo (Ctrl+Z)" aria-label="Undo">
+        <Button variant="ghost" size="icon-sm" className="hidden sm:inline-flex" disabled={historyLen === 0} onClick={undo} title="Undo (Ctrl+Z)" aria-label="Undo">
           <Undo2 className="h-3.5 w-3.5" />
         </Button>
-        <Button variant="ghost" size="icon-sm" disabled={futureLen === 0} onClick={redo} title="Redo (Ctrl+Y)" aria-label="Redo">
+        <Button variant="ghost" size="icon-sm" className="hidden sm:inline-flex" disabled={futureLen === 0} onClick={redo} title="Redo (Ctrl+Y)" aria-label="Redo">
           <Redo2 className="h-3.5 w-3.5" />
         </Button>
       </div>
 
       {/* 2 · View: floors and view tools, centred */}
-      <div className="flex flex-1 items-center justify-center gap-2">
+      <div className="flex flex-1 items-center justify-center gap-1.5 sm:gap-2">
         <DropdownMenu
           title="Which floors to show"
           items={floorItems}
@@ -227,6 +289,16 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
             </>
           }
         />
+        <div className="md:hidden">
+          <DropdownMenu
+            ariaLabel="View tools"
+            title="View tools"
+            items={viewToolItems}
+            showChevron={false}
+            className="w-8 justify-center border border-zinc-800 bg-zinc-900/90 px-0"
+            trigger={<SlidersHorizontal className="h-3.5 w-3.5 text-zinc-200" />}
+          />
+        </div>
         <div className="hidden items-center gap-0.5 rounded-lg border border-zinc-800 bg-zinc-900/90 p-0.5 md:flex" role="group" aria-label="View tools">
           <ToolButton icon={PenSquare} label="2D Plan" title="Edit the 2D floor plan" onClick={() => setShow2DEditor(true)} />
           <ToolButton
@@ -302,6 +374,23 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
 
         {/* 4 · Help and settings */}
         <Divider />
+        {onToggleRightPanel && (
+          <button
+            type="button"
+            onClick={onToggleRightPanel}
+            title="Inspector & lighting"
+            aria-label="Toggle inspector and lighting"
+            aria-pressed={mobilePanel === "right"}
+            className={cn(
+              "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border transition-colors cursor-pointer lg:hidden",
+              mobilePanel === "right"
+                ? "border-amber-500/60 bg-amber-500 text-zinc-950"
+                : "border-zinc-800 bg-zinc-900/90 text-zinc-300 hover:bg-zinc-800 hover:text-white"
+            )}
+          >
+            <PanelRight className="h-4 w-4" />
+          </button>
+        )}
         <DropdownMenu
           align="right"
           ariaLabel="Help"
@@ -311,7 +400,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
           className="w-8 justify-center px-0"
           trigger={<HelpCircle className="h-4 w-4" />}
         />
-        <Link href="/settings" title="Brand, designer, page and AI settings" aria-label="Settings">
+        <Link href="/settings" title="Brand, designer, page and AI settings" aria-label="Settings" className="hidden sm:inline-flex">
           <Button variant="ghost" size="icon-sm">
             <Settings className="h-4 w-4" />
           </Button>

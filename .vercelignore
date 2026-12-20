@@ -1,5 +1,7 @@
 .data/
 .agents/
+.github/
+.vscode/
 .tmp-tests/
 .editor-preview/
 Claude outputs/
@@ -8,6 +10,13 @@ outcoimg-plans/
 docs/
 sample-plans/
 tests/
+.env
+.env.*
+!.env.example
+*.tsbuildinfo
+AGENTS.md
 AUDIT_REPORT.md
+CHANGELOG.md
+README.md
 ai_implemention.md
 prompt.txt

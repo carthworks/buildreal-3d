@@ -2,6 +2,101 @@
 
 @theme inline {
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-display: var(--font-space-grotesk), var(--font-inter), ui-sans-serif, sans-serif;
+  --font-mono: var(--font-ibm-plex-mono), ui-monospace, SFMono-Regular, monospace;
+}
+
+/* Scoped architectural themes for /, /how-to, and /settings (leaves /studio CAD shell untouched) */
+[data-site-theme="dark"] {
+  --site-bg: #0f1012;
+  --site-surface: #16181c;
+  --site-elevated: #1d2026;
+  --site-header: rgba(15, 16, 18, 0.92);
+  --site-ink: #f4f2ec;
+  --site-body: #c8c6be;
+  --site-muted: #8f8e87;
+  --site-border: #282b31;
+  --site-border-strong: #3d424b;
+  --site-grid: rgba(244, 242, 236, 0.04);
+  --site-accent: #f59e0b;
+  --site-accent-ink: #111214;
+  --site-accent-text: #fbbf24;
+  --site-accent-soft: rgba(245, 158, 11, 0.12);
+  --site-input-bg: #121418;
+  --site-input-border: #32363e;
+  --site-input-ink: #f4f2ec;
+  --site-input-placeholder: #8a8a84;
+  --site-success-bg: rgba(16, 185, 129, 0.12);
+  --site-success-border: rgba(16, 185, 129, 0.34);
+  --site-success-ink: #6ee7b7;
+  --site-danger-ink: #fca5a5;
+  color-scheme: dark;
+}
+
+[data-site-theme="light"] {
+  --site-bg: #f6f3ec;
+  --site-surface: #fbf9f4;
+  --site-elevated: #ede8dc;
+  --site-header: rgba(246, 243, 236, 0.94);
+  --site-ink: #181715;
+  --site-body: #3f3d37;
+  --site-muted: #666259;
+  --site-border: #dcd6c8;
+  --site-border-strong: #bfb7a6;
+  --site-grid: rgba(24, 23, 21, 0.045);
+  --site-accent: #f59e0b;
+  --site-accent-ink: #111214;
+  --site-accent-text: #9a5500;
+  --site-accent-soft: rgba(217, 119, 6, 0.11);
+  --site-input-bg: #ffffff;
+  --site-input-border: #c9c2b2;
+  --site-input-ink: #181715;
+  --site-input-placeholder: #6b665c;
+  --site-success-bg: rgba(5, 150, 105, 0.1);
+  --site-success-border: rgba(5, 150, 105, 0.32);
+  --site-success-ink: #047857;
+  --site-danger-ink: #b91c1c;
+  color-scheme: light;
+}
+
+[data-site-theme="medium"] {
+  --site-bg: #1c2430;
+  --site-surface: #242e3d;
+  --site-elevated: #2d394b;
+  --site-header: rgba(28, 36, 48, 0.93);
+  --site-ink: #f3f5f8;
+  --site-body: #d2d9e4;
+  --site-muted: #99a7bc;
+  --site-border: #39475c;
+  --site-border-strong: #526580;
+  --site-grid: rgba(243, 245, 248, 0.045);
+  --site-accent: #f59e0b;
+  --site-accent-ink: #111214;
+  --site-accent-text: #fcd34d;
+  --site-accent-soft: rgba(251, 191, 36, 0.14);
+  --site-input-bg: #171f2a;
+  --site-input-border: #45566f;
+  --site-input-ink: #f3f5f8;
+  --site-input-placeholder: #98a8bf;
+  --site-success-bg: rgba(52, 211, 153, 0.14);
+  --site-success-border: rgba(52, 211, 153, 0.36);
+  --site-success-ink: #6ee7b7;
+  --site-danger-ink: #fca5a5;
+  color-scheme: dark;
+}
+
+.drafting-grid-bg {
+  background-image:
+    linear-gradient(to right, var(--site-grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--site-grid) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+[data-site-theme] a:focus-visible,
+[data-site-theme] button:focus-visible,
+[data-site-theme] select:focus-visible {
+  outline: 2px solid var(--site-accent);
+  outline-offset: 2px;
 }
 
 @keyframes shimmer {
@@ -61,14 +156,27 @@
 
   html,
   body {
-    height: 100%;
+    min-height: 100%;
     margin: 0;
     padding: 0;
-    overflow: hidden;
     background-color: hsl(var(--background));
     color: hsl(var(--foreground));
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
     -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    overflow-x: clip;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto !important;
+  }
+
+  .animate-shimmer::after {
+    animation: none;
   }
 }
 

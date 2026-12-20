@@ -127,6 +127,7 @@ export const BuildRealStudio: React.FC = () => {
   const [showAgents, setShowAgents] = useState(false);
   const [showVideo, setShowVideo] = useState(false);
   const [showWelcome, setShowWelcome] = useState(false);
+  const [mobilePanel, setMobilePanel] = useState<"left" | "right" | null>(null);
 
   const launchHandledRef = useRef(false);
 
@@ -136,6 +137,7 @@ export const BuildRealStudio: React.FC = () => {
     const params = new URLSearchParams(window.location.search);
     const panel = params.get("panel");
     const mode = params.get("mode");
+    const sample = params.get("sample");
     const forceWelcome = params.get("welcome") === "1";
 
     if (panel === "agents") {
@@ -144,11 +146,18 @@ export const BuildRealStudio: React.FC = () => {
       setShowAnalysis(true);
     }
 
-    if (mode === "scratch") {
+    if (sample === "villa" || sample === "bungalow") {
+      loadSampleProject(sample);
+    } else if (mode === "scratch") {
       startFromScratch(true);
     }
 
-    const hasDeepLink = panel === "agents" || panel === "analysis" || mode === "scratch";
+    const hasDeepLink =
+      panel === "agents" ||
+      panel === "analysis" ||
+      mode === "scratch" ||
+      sample === "villa" ||
+      sample === "bungalow";
     const seen = localStorage.getItem("buildreal_welcome_seen") === "true";
     if (forceWelcome || (!seen && !hasDeepLink && showWelcomeOnFirstVisit !== false)) {
       setShowWelcome(true);
@@ -189,6 +198,8 @@ export const BuildRealStudio: React.FC = () => {
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
         saveRef.current();
+      } else if (e.key === "Escape") {
+        setMobilePanel(null);
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -240,7 +251,7 @@ export const BuildRealStudio: React.FC = () => {
   });
 
   return (
-    <div className="flex h-screen w-screen flex-col overflow-hidden bg-zinc-950 text-zinc-100">
+    <div className="flex h-dvh w-screen flex-col overflow-hidden bg-zinc-950 text-zinc-100">
       <TopToolbar
         onOpenProjects={() => setShowProjects(true)}
         onOpenExport={() => setShowExport(true)}
@@ -249,16 +260,37 @@ export const BuildRealStudio: React.FC = () => {
         onOpenVideo={() => setShowVideo(true)}
         onOpenWelcome={() => setShowWelcome(true)}
         onQuickSave={handleQuickSave}
+        mobilePanel={mobilePanel}
+        onToggleLeftPanel={() =>
+          setMobilePanel((p) => (p === "left" ? null : "left"))
+        }
+        onToggleRightPanel={() =>
+          setMobilePanel((p) => (p === "right" ? null : "right"))
+        }
       />
 
-      <div className="flex flex-1 min-h-0 overflow-hidden">
-        <LeftSidebar />
+      <div className="relative flex flex-1 min-h-0 overflow-hidden">
+        {mobilePanel !== null && (
+          <button
+            type="button"
+            aria-label="Close open side panel"
+            onClick={() => setMobilePanel(null)}
+            className="absolute inset-0 z-30 bg-black/55 backdrop-blur-[1px] lg:hidden"
+          />
+        )}
+        <LeftSidebar
+          mobileOpen={mobilePanel === "left"}
+          onClose={() => setMobilePanel(null)}
+        />
         <main className="relative flex-1 min-w-0 h-full">
           <ErrorBoundary label="3D WebGL Viewport">
             <HouseViewport />
           </ErrorBoundary>
         </main>
-        <RightSidebar />
+        <RightSidebar
+          mobileOpen={mobilePanel === "right"}
+          onClose={() => setMobilePanel(null)}
+        />
       </div>
 
       <BottomToolbar />

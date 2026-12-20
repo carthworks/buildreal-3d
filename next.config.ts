@@ -16,6 +16,22 @@ const nextConfig: NextConfig = {
   images: {
     unoptimized: true,
   },
+  outputFileTracingExcludes: {
+    "/api/**": [
+      "./.data/**",
+      "./.agents/**",
+      "./.editor-preview/**",
+      "./.tmp-tests/**",
+      "./Claude outputs/**",
+      "./docs/**",
+      "./icoming-plans/**",
+      "./outcoimg-plans/**",
+      "./public/images/**",
+      "./public/sample-plans/**",
+      "./sample-plans/**",
+      "./tests/**",
+    ],
+  },
   async headers() {
     return [
       {

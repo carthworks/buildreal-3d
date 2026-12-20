@@ -22,6 +22,7 @@ import {
   Trash2,
   Trees,
   Upload,
+  X,
 } from "lucide-react";
 import { LeftSidebarTab, useBuildingStore } from "@/store/useBuildingStore";
 import {
@@ -42,7 +43,7 @@ import { Button } from "@/components/ui/button";
 import { Badge, Input, Label, Separator } from "@/components/ui/primitives";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
-import { ftToM, inToM, mToFt } from "@/lib/utils";
+import { cn, ftToM, inToM, mToFt } from "@/lib/utils";
 
 const NAV_TABS: { id: LeftSidebarTab; label: string; icon: React.ElementType }[] = [
   { id: "upload", label: "Upload", icon: Upload },
@@ -152,7 +153,15 @@ const CLEAR_FLOOR_PLANS = [
   },
 ];
 
-export const LeftSidebar: React.FC = () => {
+interface LeftSidebarProps {
+  mobileOpen?: boolean;
+  onClose?: () => void;
+}
+
+export const LeftSidebar: React.FC<LeftSidebarProps> = ({
+  mobileOpen = false,
+  onClose,
+}) => {
   const activeTab = useBuildingStore((s) => s.activeSidebarTab);
   const setActiveTab = useBuildingStore((s) => s.setActiveSidebarTab);
   const project = useBuildingStore((s) => s.project);
@@ -267,9 +276,18 @@ export const LeftSidebar: React.FC = () => {
   };
 
   const hasParkingOnFloor = activeFloor.rooms.some((r) => r.type === "parking");
+  const activeTabLabel =
+    NAV_TABS.find((t) => t.id === activeTab)?.label ?? "Tools";
 
   return (
-    <aside className="flex h-full shrink-0 border-r border-zinc-800/90 bg-zinc-950/95 select-none">
+    <aside
+      className={cn(
+        "h-full shrink-0 border-r border-zinc-800/90 bg-zinc-950/95 select-none",
+        mobileOpen
+          ? "flex absolute inset-y-0 left-0 z-40 max-w-[92vw] shadow-2xl lg:static lg:z-auto lg:max-w-none lg:shadow-none"
+          : "hidden lg:flex"
+      )}
+    >
       {/* Slim Vertical CAD Tool Rail */}
       <nav className="flex w-14 flex-col items-center gap-1 border-r border-zinc-800/80 bg-zinc-950 py-2">
         {NAV_TABS.map((tab) => {
@@ -296,7 +314,20 @@ export const LeftSidebar: React.FC = () => {
       </nav>
 
       {/* Active Tool Panel */}
-      <div className="w-64 overflow-y-auto p-3 space-y-4">
+      <div className="w-64 max-w-[calc(92vw-3.5rem)] overflow-y-auto p-3 space-y-4 lg:max-w-none">
+        <div className="flex items-center justify-between border-b border-zinc-800 pb-2 lg:hidden">
+          <span className="text-xs font-semibold uppercase tracking-wider text-zinc-200">
+            {activeTabLabel}
+          </span>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close tools panel"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-zinc-400 hover:bg-zinc-800 hover:text-white cursor-pointer"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
         {/* 1. FLOOR PLAN UPLOAD */}
         {activeTab === "upload" && (
           <div className="space-y-3">

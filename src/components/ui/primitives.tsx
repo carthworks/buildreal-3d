@@ -10,7 +10,7 @@ export const Input = React.forwardRef<
   <input
     type={type}
     className={cn(
-      "flex h-7 w-full rounded border border-zinc-700/80 bg-zinc-900/90 px-2 py-1 text-xs text-zinc-100 shadow-sm transition-colors file:border-0 file:bg-transparent file:text-xs file:font-medium placeholder:text-zinc-500 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-amber-500 disabled:cursor-not-allowed disabled:opacity-50",
+      "flex h-8 w-full rounded border border-[var(--site-input-border,rgba(63,63,70,0.8))] bg-[var(--site-input-bg,rgba(24,24,27,0.9))] px-2.5 py-1 text-xs text-[var(--site-input-ink,#f4f4f5)] shadow-sm transition-colors file:border-0 file:bg-transparent file:text-xs file:font-medium placeholder:text-[var(--site-input-placeholder,#71717a)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--site-accent,#f59e0b)] disabled:cursor-not-allowed disabled:opacity-50",
       className
     )}
     ref={ref}
@@ -26,7 +26,7 @@ export const Label = React.forwardRef<
   <label
     ref={ref}
     className={cn(
-      "text-[11px] font-medium leading-none text-zinc-400 peer-disabled:cursor-not-allowed peer-disabled:opacity-70",
+      "text-[11px] font-medium leading-none text-[var(--site-muted,#a1a1aa)] peer-disabled:cursor-not-allowed peer-disabled:opacity-70",
       className
     )}
     {...props}
@@ -35,7 +35,7 @@ export const Label = React.forwardRef<
 Label.displayName = "Label";
 
 export const Separator = ({ className }: { className?: string }) => (
-  <div className={cn("h-px w-full bg-zinc-800/90", className)} />
+  <div className={cn("h-px w-full bg-[var(--site-border,rgba(39,39,42,0.9))]", className)} />
 );
 
 export const Badge = ({
@@ -47,7 +47,7 @@ export const Badge = ({
 }) => (
   <span
     className={cn(
-      "inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium bg-zinc-800 text-zinc-300 border border-zinc-700/60",
+      "inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium bg-[var(--site-elevated,#27272a)] text-[var(--site-body,#d4d4d8)] border border-[var(--site-border,rgba(63,63,70,0.6))]",
       className
     )}
   >

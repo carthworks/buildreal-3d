@@ -32,5 +32,5 @@ Always-on context for **BuildReal 3D** (`01-demo`), a local-first architectural 
 
 ## Workspace Customizations Index
 - **Skills (`.agents/skills/`):** `buildreal-domain-testing`, `buildreal-3d-materials`, `fullstack-refactor-and-audit`, `nextjs-performance`, `vibe-ui-delight`
-- **Custom Agents (`.agents/agents/`):** `three-perf-auditor`, `ai-schema-guard`, `domain-qa-runner`
+- **Custom Agents (`.agents/agents/`):** `three-perf-auditor`, `ai-schema-guard`, `domain-qa-runner`, `security-auditor`
 - **Safety Hook (`.agents/hooks.json`):** `buildreal-safety-guard` (`PreToolUse` guard protecting `.data/ai-settings.json` and `.data/`)

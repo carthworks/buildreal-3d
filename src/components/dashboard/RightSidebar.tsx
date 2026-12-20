@@ -9,6 +9,7 @@ import {
   Sunset,
   Trash2,
   SlidersHorizontal,
+  X,
 } from "lucide-react";
 import { useBuildingStore } from "@/store/useBuildingStore";
 import {
@@ -21,9 +22,17 @@ import { Button } from "@/components/ui/button";
 import { Badge, Input, Label, Separator } from "@/components/ui/primitives";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
-import { mToFt } from "@/lib/utils";
+import { cn, mToFt } from "@/lib/utils";
 
-export const RightSidebar: React.FC = () => {
+interface RightSidebarProps {
+  mobileOpen?: boolean;
+  onClose?: () => void;
+}
+
+export const RightSidebar: React.FC<RightSidebarProps> = ({
+  mobileOpen = false,
+  onClose,
+}) => {
   const project = useBuildingStore((s) => s.project);
   const view = useBuildingStore((s) => s.view);
   const setView = useBuildingStore((s) => s.setView);
@@ -593,7 +602,27 @@ export const RightSidebar: React.FC = () => {
   };
 
   return (
-    <aside className="flex h-full w-64 shrink-0 flex-col border-l border-zinc-800/90 bg-zinc-950/95 overflow-y-auto p-3 space-y-4 select-none">
+    <aside
+      className={cn(
+        "h-full w-72 max-w-[88vw] shrink-0 flex-col border-l border-zinc-800/90 bg-zinc-950/95 overflow-y-auto p-3 space-y-4 select-none lg:w-64 lg:max-w-none",
+        mobileOpen
+          ? "flex absolute inset-y-0 right-0 z-40 shadow-2xl lg:static lg:z-auto lg:shadow-none"
+          : "hidden lg:flex"
+      )}
+    >
+      <div className="flex items-center justify-between border-b border-zinc-800 pb-2 lg:hidden">
+        <span className="text-xs font-semibold uppercase tracking-wider text-zinc-200">
+          Inspector &amp; Lighting
+        </span>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close inspector panel"
+          className="inline-flex h-8 w-8 items-center justify-center rounded-md text-zinc-400 hover:bg-zinc-800 hover:text-white cursor-pointer"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
       {/* Object Properties Section */}
       <div className="space-y-2.5">
         <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-100">

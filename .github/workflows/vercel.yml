@@ -1,0 +1,52 @@
+name: Vercel Deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+env:
+  VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+  VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+  VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+
+jobs:
+  verify-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck & core tests
+        run: |
+          npm run typecheck
+          npm run test:editor
+          npm run test:agents
+          npm run test:estimate
+          npm run test:storage
+
+      - name: Install Vercel CLI
+        if: ${{ env.VERCEL_TOKEN != '' }}
+        run: npm install -g vercel@41
+
+      - name: Pull, build & deploy (production)
+        if: ${{ env.VERCEL_TOKEN != '' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        run: |
+          vercel pull --yes --environment=production
+          vercel build --prod
+          vercel deploy --prebuilt --prod
+
+      - name: Pull, build & deploy (preview)
+        if: ${{ env.VERCEL_TOKEN != '' && github.event_name == 'pull_request' }}
+        run: |
+          vercel pull --yes --environment=preview
+          vercel build
+          vercel deploy --prebuilt

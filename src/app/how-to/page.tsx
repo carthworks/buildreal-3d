@@ -11,6 +11,7 @@ import {
   ChevronDown,
   ChevronUp,
   Compass,
+  Contrast,
   Cpu,
   Download,
   DraftingCompass,
@@ -23,6 +24,7 @@ import {
   Layers,
   LayoutDashboard,
   LifeBuoy,
+  Moon,
   Palette,
   Presentation,
   Ruler,
@@ -35,8 +37,14 @@ import {
   Upload,
   X,
 } from "lucide-react";
+import {
+  getSiteThemeStyle,
+  NEXT_SITE_THEME,
+  normalizeHomeTheme,
+  SITE_THEME_META,
+} from "@/lib/siteTheme";
 import { useSettingsStore } from "@/store/useSettingsStore";
-import { Button } from "@/components/ui/button";
+import type { HomeTheme } from "@/types/settings";
 
 /* ------------------------------------------------------------------ */
 /* Content                                                             */
@@ -457,8 +465,14 @@ function matches(text: string, query: string): boolean {
   return words.every((w) => text.includes(w));
 }
 
+const THEME_ICONS: Record<HomeTheme, React.ComponentType<{ className?: string }>> = {
+  light: Sun,
+  medium: Contrast,
+  dark: Moon,
+};
+
 const Kbd: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <kbd className="shrink-0 rounded border border-zinc-700 bg-zinc-900 px-2 py-0.5 font-mono text-[10.5px] font-semibold text-amber-400">
+  <kbd className="inline-block shrink-0 border border-[var(--site-border-strong)] bg-[var(--site-surface)] px-2 py-0.5 font-mono text-[11px] font-medium text-[var(--site-ink)]">
     {children}
   </kbd>
 );
@@ -470,6 +484,7 @@ const Kbd: React.FC<{ children: React.ReactNode }> = ({ children }) => (
 export default function HowToPage() {
   const settings = useSettingsStore((s) => s.settings);
   const hydrateSettings = useSettingsStore((s) => s.hydrateSettings);
+  const saveSettings = useSettingsStore((s) => s.saveSettings);
   const [openFaq, setOpenFaq] = useState<number | null>(null);
   const [query, setQuery] = useState("");
   const [activeId, setActiveId] = useState<string>(CHAPTERS[0].sections[0].id);
@@ -478,6 +493,9 @@ export default function HowToPage() {
     hydrateSettings();
   }, [hydrateSettings]);
 
+  const theme = normalizeHomeTheme(settings.homeTheme);
+  const nextTheme = NEXT_SITE_THEME[theme];
+  const ThemeIcon = THEME_ICONS[theme];
   const accent = settings.brandColor || "#f59e0b";
   const searching = query.trim().length > 0;
 
@@ -500,17 +518,29 @@ export default function HowToPage() {
     return { view: filter(VIEW_SHORTCUTS), editor: filter(EDITOR_SHORTCUTS) };
   }, [query, searching]);
 
+  // Enable smooth anchor scrolling on the document unless reduced motion is preferred.
+  useEffect(() => {
+    const prefersReduced =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const html = document.documentElement;
+    if (!prefersReduced) {
+      html.classList.add("scroll-smooth");
+    }
+    return () => {
+      html.classList.remove("scroll-smooth");
+    };
+  }, []);
+
   // Highlight the section being read in the contents panel.
   useEffect(() => {
-    const scroller = document.getElementById("howto-scroll");
-    if (!scroller) return;
     const ids = [...CHAPTERS.flatMap((c) => c.sections.map((s) => s.id)), "shortcuts", "troubleshooting"];
     const observer = new IntersectionObserver(
       (entries) => {
         const visible = entries.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
         if (visible[0]) setActiveId(visible[0].target.id);
       },
-      { root: scroller, rootMargin: "-80px 0px -60% 0px" }
+      { root: null, rootMargin: "-80px 0px -60% 0px" }
     );
     ids.forEach((id) => {
       const el = document.getElementById(id);
@@ -529,133 +559,218 @@ export default function HowToPage() {
     <a
       key={id}
       href={`#${id}`}
-      className={`block rounded-md px-2.5 py-1.5 text-[12px] leading-snug transition-colors ${sub ? "pl-4" : "font-semibold"} ${
-        activeId === id ? "bg-amber-500/10 text-amber-300" : "text-zinc-400 hover:bg-zinc-900 hover:text-zinc-100"
+      className={`block border-l-2 px-3 py-1.5 text-[12.5px] leading-snug transition-colors ${
+        sub ? "pl-4" : "font-semibold"
+      } ${
+        activeId === id
+          ? "border-[var(--site-accent)] bg-[var(--site-surface)] text-[var(--site-ink)] font-medium"
+          : "border-transparent text-[var(--site-muted)] hover:border-[var(--site-border-strong)] hover:text-[var(--site-ink)]"
       }`}
     >
       {label}
     </a>
   );
 
+  const handleJumpChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    const id = e.target.value;
+    if (!id) return;
+    const el = document.getElementById(id);
+    if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
   return (
-    <div id="howto-scroll" className="h-screen w-screen overflow-y-auto bg-zinc-950 text-zinc-100 scroll-smooth">
+    <div
+      id="howto-scroll"
+      data-site-theme={theme}
+      style={getSiteThemeStyle(accent, theme)}
+      className="min-h-dvh w-full overflow-x-clip bg-[var(--site-bg)] text-[var(--site-ink)] transition-colors duration-200"
+    >
       {/* Top bar */}
-      <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 bg-zinc-950/95 px-6 py-3 backdrop-blur-md">
-        <div className="flex items-center gap-3">
-          <Link href="/">
-            <Button variant="ghost" size="sm">
+      <header className="sticky top-0 z-20 border-b border-[var(--site-border)] bg-[var(--site-header)] backdrop-blur-md transition-colors duration-200">
+        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-5">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <Link href="/" className="flex shrink-0 items-center gap-2">
+              {settings.logoDataUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={settings.logoDataUrl}
+                  alt={settings.brandName}
+                  className="h-7 w-7 border border-[var(--site-border-strong)] object-cover"
+                />
+              ) : (
+                <div
+                  className="flex h-7 w-7 items-center justify-center"
+                  style={{
+                    backgroundColor: "var(--site-accent)",
+                    color: "var(--site-accent-ink)",
+                  }}
+                >
+                  <Building2 className="h-4 w-4 stroke-[2.4]" />
+                </div>
+              )}
+              <span className="hidden font-display text-sm font-bold text-[var(--site-ink)] sm:inline">
+                {settings.brandName || "BuildReal"}{" "}
+                <span style={{ color: "var(--site-accent-text)" }}>{settings.brandAccentText}</span>
+              </span>
+            </Link>
+            <span className="hidden h-4 w-px bg-[var(--site-border-strong)] sm:block" aria-hidden="true" />
+            <span className="truncate font-mono text-[11px] uppercase tracking-wider text-[var(--site-muted)]">
+              How-To Guide
+            </span>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void saveSettings({ homeTheme: nextTheme })}
+              title={`Palette: ${SITE_THEME_META[theme].shortLabel} (click for ${SITE_THEME_META[nextTheme].shortLabel})`}
+              aria-label={`Palette: ${SITE_THEME_META[theme].shortLabel}. Switch to ${SITE_THEME_META[nextTheme].shortLabel}`}
+              className="inline-flex h-8 items-center gap-1.5 border border-[var(--site-border)] bg-[var(--site-surface)] px-2.5 font-mono text-[11px] font-medium text-[var(--site-body)] transition-colors hover:border-[var(--site-border-strong)] hover:text-[var(--site-ink)] cursor-pointer"
+            >
+              <ThemeIcon className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">{SITE_THEME_META[theme].shortLabel}</span>
+            </button>
+            <Link
+              href="/"
+              className="hidden h-8 items-center gap-1.5 px-2.5 text-xs font-medium text-[var(--site-body)] transition-colors hover:text-[var(--site-ink)] md:inline-flex"
+            >
               <Home className="h-3.5 w-3.5" />
               Home
-            </Button>
-          </Link>
-          <Link href="/studio">
-            <Button variant="outline" size="sm">
-              <ArrowLeft className="h-3.5 w-3.5" />
-              Back to 3D Studio
-            </Button>
-          </Link>
-          <div className="hidden h-5 w-px bg-zinc-800 sm:block" />
-          <div className="flex items-center gap-2">
-            {settings.logoDataUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={settings.logoDataUrl} alt={settings.brandName} className="h-7 w-7 rounded-md border border-zinc-700 object-cover" />
-            ) : (
-              <div className="flex h-7 w-7 items-center justify-center rounded-md text-zinc-950 shadow" style={{ backgroundColor: accent }}>
-                <Building2 className="h-4 w-4 stroke-[2.4]" />
-              </div>
-            )}
-            <div>
-              <div className="text-xs font-bold text-zinc-100">
-                {settings.brandName || "BuildReal"} <span style={{ color: accent }}>{settings.brandAccentText}</span> — How-To Guide
-              </div>
-              <div className="text-[10px] text-zinc-400">From floor plan to 3D house, estimate, drawings and video</div>
-            </div>
-          </div>
-        </div>
-        <div className="flex items-center gap-2">
-          <Link href="/studio?welcome=1">
-            <Button variant="outline" size="sm">
-              <Presentation className="h-3.5 w-3.5" />
-              Welcome Slides
-            </Button>
-          </Link>
-          <Link href="/settings">
-            <Button variant="outline" size="sm">
+            </Link>
+            <Link
+              href="/settings"
+              className="hidden h-8 items-center gap-1.5 border border-[var(--site-border)] bg-[var(--site-surface)] px-2.5 text-xs font-medium text-[var(--site-body)] transition-colors hover:border-[var(--site-border-strong)] hover:text-[var(--site-ink)] sm:inline-flex"
+            >
               <Settings className="h-3.5 w-3.5" />
               Settings
-            </Button>
-          </Link>
+            </Link>
+            <Link
+              href="/studio"
+              className="inline-flex h-8 items-center gap-1.5 px-3 text-xs font-semibold transition-opacity hover:opacity-90"
+              style={{
+                backgroundColor: "var(--site-accent)",
+                color: "var(--site-accent-ink)",
+              }}
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              Studio
+            </Link>
+          </div>
+        </div>
+
+        {/* Mobile Chapter Jump Selector */}
+        <div className="border-t border-[var(--site-border)] bg-[var(--site-surface)] px-5 py-2 lg:hidden">
+          <label className="flex items-center gap-2 text-xs">
+            <span className="shrink-0 font-mono text-[10.5px] uppercase tracking-wider text-[var(--site-muted)]">
+              Jump to
+            </span>
+            <select
+              aria-label="Jump to guide chapter"
+              value={activeId}
+              onChange={handleJumpChange}
+              className="h-9 min-w-0 flex-1 border border-[var(--site-input-border)] bg-[var(--site-input-bg)] px-2.5 text-xs text-[var(--site-input-ink)] outline-none focus:border-[var(--site-accent)]"
+            >
+              {CHAPTERS.map((c, ci) => (
+                <optgroup key={c.id} label={`${ci + 1}. ${c.title}`}>
+                  {c.sections.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {numbers.get(s.id)} {s.title}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+              <optgroup label="Reference">
+                <option value="shortcuts">Keyboard shortcuts</option>
+                <option value="troubleshooting">Troubleshooting &amp; FAQ</option>
+              </optgroup>
+            </select>
+          </label>
         </div>
       </header>
 
-      <div className="mx-auto flex max-w-6xl gap-8 px-6 py-8">
-        {/* Contents */}
+      <div className="mx-auto flex max-w-6xl gap-12 px-5 py-10">
+        {/* Contents Rail */}
         <aside className="hidden w-60 shrink-0 lg:block">
-          <nav className="sticky top-20 max-h-[calc(100vh-6rem)] space-y-4 overflow-y-auto pb-6" aria-label="Guide contents">
+          <nav
+            className="sticky top-20 max-h-[calc(100vh-6rem)] space-y-5 overflow-y-auto pb-8"
+            aria-label="Guide contents"
+          >
             {CHAPTERS.map((c, ci) => (
               <div key={c.id} className="space-y-0.5">
-                <div className="px-2.5 pb-1 text-[10.5px] font-semibold uppercase tracking-wider text-zinc-500">
-                  {ci + 1}. {c.title}
+                <div className="px-3 pb-1 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--site-muted)]">
+                  0{ci + 1} · {c.title}
                 </div>
                 {c.sections.map((s) => navLink(s.id, `${numbers.get(s.id)} ${s.title}`, true))}
               </div>
             ))}
             <div className="space-y-0.5">
-              <div className="px-2.5 pb-1 text-[10.5px] font-semibold uppercase tracking-wider text-zinc-500">Reference</div>
+              <div className="px-3 pb-1 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--site-muted)]">
+                Reference
+              </div>
               {navLink("shortcuts", "Keyboard shortcuts", true)}
               {navLink("troubleshooting", "Troubleshooting & FAQ", true)}
             </div>
           </nav>
         </aside>
 
-        <main className="min-w-0 flex-1 space-y-10">
-          {/* Intro + search */}
-          <section className="space-y-4 rounded-2xl border border-zinc-800 bg-gradient-to-br from-zinc-900 via-zinc-950 to-zinc-900 p-6 sm:p-8">
-            <div
-              className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-semibold uppercase tracking-wider"
-              style={{ color: accent, borderColor: `${accent}55`, backgroundColor: `${accent}18` }}
-            >
+        <main className="min-w-0 max-w-3xl flex-1 space-y-14">
+          {/* Editorial Intro + Search */}
+          <section className="space-y-5 border-b border-[var(--site-border-strong)] pb-10">
+            <div className="inline-flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--site-accent-text)]">
               <BookOpen className="h-3.5 w-3.5" />
-              User guide
+              User Manual
             </div>
-            <h1 className="text-2xl font-bold tracking-tight text-zinc-100 sm:text-3xl">How to use BuildReal 3D</h1>
-            <p className="max-w-3xl text-sm leading-relaxed text-zinc-400">
-              The guide follows the way a project goes: set up once, create the plan, build the 3D house, check cost and
-              Vastu, then share renders, drawings and videos. New here? Start with <a href="#quick-start" className="text-amber-400 underline-offset-2 hover:underline">Your first house in five minutes</a>.
+            <h1 className="font-display text-3xl font-bold tracking-tight text-[var(--site-ink)] sm:text-4xl">
+              How to use BuildReal 3D
+            </h1>
+            <p className="text-[15.5px] leading-7 text-[var(--site-body)]">
+              This guide follows the sequence of a real project: configure studio details once,
+              create or import a floor plan, model in 3D, check cost and Vastu, then export drawings
+              and reels. New here? Start with{" "}
+              <a
+                href="#quick-start"
+                className="font-medium underline underline-offset-4 transition-opacity hover:opacity-80"
+                style={{ color: "var(--site-accent-text)" }}
+              >
+                Your first house in five minutes
+              </a>
+              .
             </p>
-            <label className="relative block max-w-md">
+            <label className="relative block max-w-md pt-1">
               <span className="sr-only">Search the guide</span>
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
+              <Search className="pointer-events-none absolute left-3 top-1/2 mt-0.5 h-4 w-4 -translate-y-1/2 text-[var(--site-muted)]" />
               <input
                 type="text"
                 inputMode="search"
                 enterKeyHint="search"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search the guide, e.g. scale, DXF, reel"
-                className="w-full rounded-lg border border-zinc-700 bg-zinc-950 py-2 pl-9 pr-9 text-sm text-zinc-100 outline-none placeholder:text-zinc-600 focus:border-amber-500"
+                placeholder="Search the guide (e.g. scale, DXF, reel)"
+                className="h-10 w-full border border-[var(--site-input-border)] bg-[var(--site-input-bg)] pl-9 pr-9 text-sm text-[var(--site-input-ink)] outline-none placeholder:text-[var(--site-input-placeholder)] focus:border-[var(--site-accent)]"
               />
               {searching && (
                 <button
                   type="button"
                   onClick={() => setQuery("")}
                   aria-label="Clear search"
-                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-zinc-500 hover:text-zinc-200 cursor-pointer"
+                  className="absolute right-2 top-1/2 mt-0.5 -translate-y-1/2 p-1 text-[var(--site-muted)] hover:text-[var(--site-ink)] cursor-pointer"
                 >
-                  <X className="h-3.5 w-3.5" />
+                  <X className="h-4 w-4" />
                 </button>
               )}
             </label>
             {!searching && (
-              <div className="grid gap-2 pt-1 sm:grid-cols-2 xl:grid-cols-5">
+              <div className="grid gap-x-6 gap-y-2 border-t border-[var(--site-border)] pt-5 sm:grid-cols-2 lg:grid-cols-3">
                 {CHAPTERS.map((c, ci) => (
                   <a
                     key={c.id}
                     href={`#${c.sections[0].id}`}
-                    className="rounded-lg border border-zinc-800 bg-zinc-900/70 px-3 py-2.5 transition-colors hover:border-amber-500/60"
+                    className="group flex items-baseline gap-2 py-1 text-sm text-[var(--site-body)] transition-colors hover:text-[var(--site-ink)]"
                   >
-                    <div className="font-mono text-[10px] font-semibold text-zinc-500">CHAPTER {ci + 1}</div>
-                    <div className="text-xs font-semibold text-zinc-100">{c.title}</div>
+                    <span className="font-mono text-[11px] font-semibold text-[var(--site-accent-text)]">
+                      0{ci + 1}
+                    </span>
+                    <span className="group-hover:underline underline-offset-4">{c.title}</span>
                   </a>
                 ))}
               </div>
@@ -663,8 +778,8 @@ export default function HowToPage() {
           </section>
 
           {nothingFound && (
-            <p className="rounded-lg border border-zinc-800 bg-zinc-900/50 px-4 py-6 text-center text-sm text-zinc-400">
-              Nothing matches “{query}”. Try a shorter word, such as “wall”, “export” or “north”.
+            <p className="border-l-2 border-[var(--site-accent)] bg-[var(--site-surface)] px-4 py-4 text-sm text-[var(--site-body)]">
+              Nothing matches “{query}”. Try a shorter word such as “wall”, “export”, or “north”.
             </p>
           )}
 
@@ -672,113 +787,169 @@ export default function HowToPage() {
           {visibleChapters.map((c) => {
             const chapterNo = CHAPTERS.findIndex((x) => x.id === c.id) + 1;
             return (
-              <section key={c.id} id={c.id} className="space-y-4 scroll-mt-20">
-                <div className="border-b border-zinc-800 pb-2">
-                  <div className="font-mono text-[10.5px] font-semibold text-zinc-500">CHAPTER {chapterNo}</div>
-                  <h2 className="text-lg font-bold text-zinc-100">{c.title}</h2>
-                  <p className="text-xs text-zinc-400">{c.description}</p>
-                </div>
-                {c.sections.map((s) => {
-                  const Icon = s.icon;
-                  return (
-                    <article key={s.id} id={s.id} className="scroll-mt-20 space-y-3 rounded-xl border border-zinc-800 bg-zinc-900/45 p-5">
-                      <div className="flex items-center gap-3">
-                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-zinc-950 shadow" style={{ backgroundColor: accent }}>
-                          <Icon className="h-4 w-4" />
-                        </div>
-                        <div>
-                          <div className="font-mono text-[10px] font-semibold text-zinc-500">{numbers.get(s.id)}</div>
-                          <h3 className="text-sm font-bold text-zinc-100">{s.title}</h3>
-                        </div>
-                      </div>
-                      <p className="text-xs leading-relaxed text-zinc-400">{s.summary}</p>
-                      <ol className="space-y-2">
-                        {s.steps.map((st, idx) => (
-                          <li key={idx} className="flex items-start gap-2 text-xs leading-relaxed text-zinc-200">
-                            <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded bg-zinc-800 font-mono text-[10px] font-bold text-amber-400">
-                              {idx + 1}
-                            </span>
-                            <span>{st}</span>
-                          </li>
-                        ))}
-                      </ol>
-                      {(s.tips?.length || s.note) && (
-                        <div className="grid gap-2 pt-1 sm:grid-cols-2">
-                          {s.tips?.map((t, i) => (
-                            <div key={i} className="rounded-lg border border-zinc-800 bg-zinc-950/70 px-3 py-2 text-[11px] leading-relaxed text-zinc-400">
-                              <strong className="text-amber-400">Tip:</strong> {t}
+              <section key={c.id} id={c.id} className="space-y-8 scroll-mt-24">
+                <header className="border-b border-[var(--site-border-strong)] pb-3">
+                  <div className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--site-accent-text)]">
+                    Chapter 0{chapterNo}
+                  </div>
+                  <h2 className="mt-1 font-display text-2xl font-bold tracking-tight text-[var(--site-ink)]">
+                    {c.title}
+                  </h2>
+                  <p className="mt-1 text-[15px] text-[var(--site-muted)]">{c.description}</p>
+                </header>
+
+                <div className="space-y-10">
+                  {c.sections.map((s, sIdx) => {
+                    const Icon = s.icon;
+                    return (
+                      <article
+                        key={s.id}
+                        id={s.id}
+                        className={`scroll-mt-24 space-y-4 ${
+                          sIdx > 0 ? "border-t border-[var(--site-border)] pt-8" : ""
+                        }`}
+                      >
+                        <div className="flex items-start gap-3">
+                          <Icon className="mt-1 h-4.5 w-4.5 shrink-0 text-[var(--site-accent-text)]" />
+                          <div>
+                            <div className="font-mono text-[11px] font-medium text-[var(--site-muted)]">
+                              {numbers.get(s.id)}
                             </div>
+                            <h3 className="font-display text-lg font-semibold text-[var(--site-ink)]">
+                              {s.title}
+                            </h3>
+                          </div>
+                        </div>
+
+                        <p className="text-[15px] leading-7 text-[var(--site-body)]">{s.summary}</p>
+
+                        <ol className="space-y-2.5 pl-1">
+                          {s.steps.map((st, idx) => (
+                            <li
+                              key={idx}
+                              className="flex items-baseline gap-3 text-[15px] leading-7 text-[var(--site-body)]"
+                            >
+                              <span className="shrink-0 font-mono text-xs font-semibold tabular-nums text-[var(--site-accent-text)]">
+                                {idx + 1}.
+                              </span>
+                              <span>{st}</span>
+                            </li>
                           ))}
-                          {s.note && (
-                            <div className="rounded-lg border border-sky-900/60 bg-sky-950/30 px-3 py-2 text-[11px] leading-relaxed text-sky-100/80">
-                              <strong className="text-sky-300">Good to know:</strong> {s.note}
-                            </div>
-                          )}
-                        </div>
-                      )}
-                    </article>
-                  );
-                })}
+                        </ol>
+
+                        {(s.tips?.length || s.note) && (
+                          <div className="space-y-2.5 pt-2">
+                            {s.tips?.map((t, i) => (
+                              <div
+                                key={i}
+                                className="border-l-2 border-[var(--site-accent)] bg-[var(--site-surface)] px-4 py-2.5 text-[13.5px] leading-relaxed text-[var(--site-body)]"
+                              >
+                                <strong className="font-mono text-[11px] uppercase tracking-wider text-[var(--site-accent-text)]">
+                                  Tip ·{" "}
+                                </strong>
+                                {t}
+                              </div>
+                            ))}
+                            {s.note && (
+                              <div className="border-l-2 border-[var(--site-border-strong)] bg-[var(--site-surface)] px-4 py-2.5 text-[13.5px] leading-relaxed text-[var(--site-body)]">
+                                <strong className="font-mono text-[11px] uppercase tracking-wider text-[var(--site-ink)]">
+                                  Note ·{" "}
+                                </strong>
+                                {s.note}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </article>
+                    );
+                  })}
+                </div>
               </section>
             );
           })}
 
-          {/* Shortcuts */}
+          {/* Shortcuts Reference Tables */}
           {visibleShortcuts.view.length + visibleShortcuts.editor.length > 0 && (
-            <section id="shortcuts" className="scroll-mt-20 space-y-4">
-              <div className="border-b border-zinc-800 pb-2">
-                <div className="font-mono text-[10.5px] font-semibold text-zinc-500">REFERENCE</div>
-                <h2 className="flex items-center gap-2 text-lg font-bold text-zinc-100">
-                  <Keyboard className="h-4 w-4 text-amber-400" />
+            <section id="shortcuts" className="scroll-mt-24 space-y-6">
+              <header className="border-b border-[var(--site-border-strong)] pb-3">
+                <div className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--site-accent-text)]">
+                  Reference
+                </div>
+                <h2 className="mt-1 flex items-center gap-2 font-display text-2xl font-bold text-[var(--site-ink)]">
+                  <Keyboard className="h-5 w-5 text-[var(--site-accent-text)]" />
                   Keyboard shortcuts
                 </h2>
-              </div>
-              <div className="grid gap-4 md:grid-cols-2">
+              </header>
+
+              <div className="space-y-8">
                 {[
-                  { title: "3D studio", list: visibleShortcuts.view },
-                  { title: "2D editor", list: visibleShortcuts.editor },
+                  { title: "3D Studio", list: visibleShortcuts.view },
+                  { title: "2D Floor Plan Editor", list: visibleShortcuts.editor },
                 ]
                   .filter((g) => g.list.length > 0)
                   .map((g) => (
-                    <div key={g.title} className="space-y-2 rounded-xl border border-zinc-800 bg-zinc-900/45 p-4">
-                      <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">{g.title}</h3>
-                      {g.list.map((sc) => (
-                        <div key={sc.keys} className="flex items-center justify-between gap-3 rounded-lg border border-zinc-800/80 bg-zinc-950/70 px-3 py-2">
-                          <span className="text-xs text-zinc-300">{sc.action}</span>
-                          <Kbd>{sc.keys}</Kbd>
-                        </div>
-                      ))}
+                    <div key={g.title} className="space-y-2">
+                      <h3 className="font-mono text-xs font-semibold uppercase tracking-wider text-[var(--site-muted)]">
+                        {g.title}
+                      </h3>
+                      <div className="overflow-x-auto border-t border-[var(--site-border-strong)]">
+                        <table className="w-full text-left text-sm">
+                          <tbody className="divide-y divide-[var(--site-border)]">
+                            {g.list.map((sc) => (
+                              <tr key={sc.keys}>
+                                <td className="py-2.5 pr-4 text-[var(--site-body)]">
+                                  {sc.action}
+                                </td>
+                                <td className="py-2.5 text-right whitespace-nowrap">
+                                  <Kbd>{sc.keys}</Kbd>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
                     </div>
                   ))}
               </div>
             </section>
           )}
 
-          {/* Troubleshooting */}
+          {/* Troubleshooting & FAQ */}
           {visibleFaqs.length > 0 && (
-            <section id="troubleshooting" className="scroll-mt-20 space-y-4">
-              <div className="border-b border-zinc-800 pb-2">
-                <div className="font-mono text-[10.5px] font-semibold text-zinc-500">REFERENCE</div>
-                <h2 className="flex items-center gap-2 text-lg font-bold text-zinc-100">
-                  <LifeBuoy className="h-4 w-4 text-amber-400" />
+            <section id="troubleshooting" className="scroll-mt-24 space-y-5">
+              <header className="border-b border-[var(--site-border-strong)] pb-3">
+                <div className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--site-accent-text)]">
+                  Reference
+                </div>
+                <h2 className="mt-1 flex items-center gap-2 font-display text-2xl font-bold text-[var(--site-ink)]">
+                  <LifeBuoy className="h-5 w-5 text-[var(--site-accent-text)]" />
                   Troubleshooting &amp; FAQ
                 </h2>
-              </div>
-              <div className="space-y-2">
+              </header>
+
+              <div className="divide-y divide-[var(--site-border)] border-y border-[var(--site-border-strong)]">
                 {visibleFaqs.map((faq) => {
                   const isOpen = searching || openFaq === faq.i;
                   return (
-                    <div key={faq.i} className="overflow-hidden rounded-lg border border-zinc-800 bg-zinc-900/45">
+                    <div key={faq.i}>
                       <button
                         type="button"
                         aria-expanded={isOpen}
                         onClick={() => setOpenFaq(openFaq === faq.i ? null : faq.i)}
-                        className="flex w-full items-center justify-between px-4 py-3 text-left text-xs font-semibold text-zinc-100 hover:bg-zinc-900/60 cursor-pointer"
+                        className="flex min-h-[48px] w-full items-center justify-between gap-4 py-3 text-left text-[15px] font-medium text-[var(--site-ink)] transition-colors hover:text-[var(--site-accent-text)] cursor-pointer"
                       >
                         <span>{faq.q}</span>
-                        {isOpen ? <ChevronUp className="h-4 w-4 shrink-0 text-amber-400" /> : <ChevronDown className="h-4 w-4 shrink-0 text-zinc-500" />}
+                        {isOpen ? (
+                          <ChevronUp className="h-4 w-4 shrink-0 text-[var(--site-accent-text)]" />
+                        ) : (
+                          <ChevronDown className="h-4 w-4 shrink-0 text-[var(--site-muted)]" />
+                        )}
                       </button>
-                      {isOpen && <div className="border-t border-zinc-800/80 px-4 py-3 text-xs leading-relaxed text-zinc-400">{faq.a}</div>}
+                      {isOpen && (
+                        <div className="pb-4 pr-8 text-[14.5px] leading-7 text-[var(--site-body)]">
+                          {faq.a}
+                        </div>
+                      )}
                     </div>
                   );
                 })}
@@ -787,23 +958,30 @@ export default function HowToPage() {
           )}
 
           {/* Footer */}
-          <footer className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-zinc-800 bg-zinc-900/60 px-6 py-4">
-            <div className="text-xs text-zinc-400">
-              <strong className="text-zinc-200">{settings.firmName || `${settings.brandName} ${settings.brandAccentText}`}</strong> • Designed by{" "}
-              {settings.designerName || "Principal Architect"}
+          <footer className="flex flex-wrap items-center justify-between gap-4 border-t border-[var(--site-border-strong)] pt-6 text-xs text-[var(--site-muted)]">
+            <div>
+              <strong className="text-[var(--site-ink)]">
+                {settings.firmName || `${settings.brandName} ${settings.brandAccentText}`}
+              </strong>{" "}
+              · Designed by {settings.designerName || "Principal Architect"}
             </div>
-            <div className="flex items-center gap-2">
-              <Link href="/studio?welcome=1">
-                <Button variant="outline" size="sm">
-                  <Presentation className="h-3.5 w-3.5" />
-                  Replay Welcome Slides
-                </Button>
+            <div className="flex items-center gap-4">
+              <Link
+                href="/studio?welcome=1"
+                className="inline-flex items-center gap-1.5 transition-colors hover:text-[var(--site-ink)]"
+              >
+                <Presentation className="h-3.5 w-3.5" />
+                Welcome Tour
               </Link>
-              <Link href="/studio">
-                <Button size="sm">
-                  <Sun className="h-3.5 w-3.5" />
-                  Open 3D Studio
-                </Button>
+              <Link
+                href="/studio"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold"
+                style={{
+                  backgroundColor: "var(--site-accent)",
+                  color: "var(--site-accent-ink)",
+                }}
+              >
+                Open 3D Studio
               </Link>
             </div>
           </footer>

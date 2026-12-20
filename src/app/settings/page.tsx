@@ -36,6 +36,7 @@ import { Switch } from "@/components/ui/switch";
 import { APP_VERSION, RELEASE_DATE, RELEASE_UPDATES } from "@/data/releaseUpdates";
 import { STYLE_THEMES } from "@/lib/ai/agentFallback";
 import { useAiStatus } from "@/lib/ai/useAiStatus";
+import { getSiteThemeStyle, normalizeHomeTheme, SITE_THEME_META } from "@/lib/siteTheme";
 import { cn } from "@/lib/utils";
 import { useSettingsStore } from "@/store/useSettingsStore";
 import {
@@ -89,12 +90,37 @@ const AGENT_TAB_OPTIONS: {
   id: AgentsDefaultTab;
   label: string;
   desc: string;
+  samplePrompt: string;
   icon: React.ComponentType<{ className?: string }>;
 }[] = [
-  { id: "design", label: "Design Copilot", desc: "Prompt-to-House & edits", icon: Wand2 },
-  { id: "styler", label: "Styler", desc: "Themes & room finishes", icon: Palette },
-  { id: "vastu", label: "Vastu & Audit", desc: "Compass & daylight check", icon: Compass },
-  { id: "boq", label: "BOQ Advisor", desc: "Cost & ₹ savings", icon: IndianRupee },
+  {
+    id: "design",
+    label: "Design Copilot",
+    desc: "Prompt-to-House & edits",
+    samplePrompt: "Create a 30×40 East-facing 3BHK with car parking and utility",
+    icon: Wand2,
+  },
+  {
+    id: "styler",
+    label: "Styler",
+    desc: "Themes & room finishes",
+    samplePrompt: "Warm plaster facade with teak accents and evening dusk lighting",
+    icon: Palette,
+  },
+  {
+    id: "vastu",
+    label: "Vastu & Audit",
+    desc: "Compass & daylight check",
+    samplePrompt: "Check entrance bearing, Brahmasthan, and windowless rooms",
+    icon: Compass,
+  },
+  {
+    id: "boq",
+    label: "BOQ Advisor",
+    desc: "Cost & ₹ savings",
+    samplePrompt: "Summarize ₹/sq ft cost drivers and flooring swap savings",
+    icon: IndianRupee,
+  },
 ];
 
 type SettingsTab = "brand" | "designer" | "page" | "agents" | "ai" | "updates";
@@ -136,7 +162,7 @@ const TABS: {
   {
     id: "page",
     label: "Page & Display",
-    subtitle: "Titles, watermarks, scroll",
+    subtitle: "Titles, palette, watermarks",
     hash: "page",
     icon: FileText,
     fields: [
@@ -174,7 +200,7 @@ const TABS: {
   {
     id: "updates",
     label: "Updates & What's New",
-    subtitle: "v2.4 changelog & banners",
+    subtitle: `v${APP_VERSION} changelog & banners`,
     hash: "updates",
     badge: "v2.4",
     icon: Sparkles,
@@ -275,6 +301,8 @@ export default function SettingsPage() {
       live.firmName ? ` • ${live.firmName}` : ""
     }`;
 
+  const activeTheme: HomeTheme = normalizeHomeTheme(live.homeTheme ?? settings.homeTheme);
+  const accent = live.brandColor || "#f59e0b";
   const aiConnected = Boolean(aiStatus?.enabled && aiStatus?.connected);
   const selectedTheme =
     STYLE_THEMES.find((t) => t.id === live.agentsDefaultThemeId) ?? STYLE_THEMES[0];
@@ -282,44 +310,59 @@ export default function SettingsPage() {
     AGENT_TAB_OPTIONS.find((a) => a.id === live.agentsDefaultTab) ??
     AGENT_TAB_OPTIONS[0];
   const showBrandPreview = tab === "brand" || tab === "designer" || tab === "page";
+  const smoothScroll = live.enableSmoothScroll !== false;
+
+  useEffect(() => {
+    const prefersReduced =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const html = document.documentElement;
+    if (smoothScroll && !prefersReduced) {
+      html.classList.add("scroll-smooth");
+    } else {
+      html.classList.remove("scroll-smooth");
+    }
+    return () => {
+      html.classList.remove("scroll-smooth");
+    };
+  }, [smoothScroll]);
 
   return (
     <div
-      className={cn(
-        "h-screen w-screen overflow-y-auto overflow-x-hidden bg-zinc-950 text-zinc-100",
-        live.enableSmoothScroll !== false && "scroll-smooth"
-      )}
+      data-site-theme={activeTheme}
+      style={getSiteThemeStyle(accent, activeTheme)}
+      className="min-h-dvh w-full overflow-x-clip bg-[var(--site-bg)] text-[var(--site-ink)] transition-colors duration-200"
     >
       {/* Sticky Header */}
-      <header className="sticky top-0 z-20 border-b border-zinc-800 bg-zinc-950/95 backdrop-blur-md">
+      <header className="sticky top-0 z-20 border-b border-[var(--site-border)] bg-[var(--site-header)] backdrop-blur-md transition-colors duration-200">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-5 py-3">
           <div className="flex flex-wrap items-center gap-2">
-            <Link href="/">
-              <Button variant="ghost" size="sm">
-                <Home className="h-3.5 w-3.5" />
-                Home
-              </Button>
+            <Link
+              href="/"
+              className="inline-flex h-8 items-center gap-1.5 px-2 text-xs font-medium text-[var(--site-body)] transition-colors hover:text-[var(--site-ink)]"
+            >
+              <Home className="h-3.5 w-3.5" />
+              Home
             </Link>
-            <Link href="/studio">
-              <Button variant="outline" size="sm">
-                <ArrowLeft className="h-3.5 w-3.5" />
-                Back to 3D Studio
-              </Button>
+            <Link
+              href="/studio"
+              className="inline-flex h-8 items-center gap-1.5 border border-[var(--site-border-strong)] bg-[var(--site-surface)] px-2.5 text-xs font-medium text-[var(--site-ink)] transition-colors hover:bg-[var(--site-elevated)]"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              3D Studio
             </Link>
-            <Link href="/how-to" className="hidden sm:inline-flex">
-              <Button variant="ghost" size="sm">
-                <BookOpen className="h-3.5 w-3.5" />
-                How-To
-              </Button>
+            <Link
+              href="/how-to"
+              className="hidden h-8 items-center gap-1.5 px-2 text-xs font-medium text-[var(--site-body)] transition-colors hover:text-[var(--site-ink)] sm:inline-flex"
+            >
+              <BookOpen className="h-3.5 w-3.5" />
+              How-To
             </Link>
-            <div className="hidden h-5 w-px bg-zinc-800 md:block" />
+            <div className="hidden h-4 w-px bg-[var(--site-border-strong)] md:block" />
             <div className="hidden md:block">
-              <h1 className="text-sm font-semibold text-zinc-100">
-                Settings · BuildReal 3D v{APP_VERSION}
+              <h1 className="font-display text-sm font-bold text-[var(--site-ink)]">
+                Settings <span className="font-mono text-[11px] font-normal text-[var(--site-muted)]">v{APP_VERSION}</span>
               </h1>
-              <p className="text-[11px] text-zinc-400">
-                Studio branding, Studio Agents defaults, AI engine &amp; updates
-              </p>
             </div>
           </div>
 
@@ -328,62 +371,69 @@ export default function SettingsPage() {
               type="button"
               onClick={() => setTab("ai")}
               className={cn(
-                "hidden items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] transition-colors cursor-pointer sm:inline-flex",
+                "hidden items-center gap-1.5 border px-2.5 py-1 font-mono text-[11px] transition-colors cursor-pointer sm:inline-flex",
                 aiConnected
-                  ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/15"
-                  : "border-zinc-800 bg-zinc-900 text-zinc-300 hover:border-zinc-700"
+                  ? "border-[var(--site-success-border)] bg-[var(--site-success-bg)] text-[var(--site-success-ink)]"
+                  : "border-[var(--site-border)] bg-[var(--site-surface)] text-[var(--site-muted)] hover:border-[var(--site-border-strong)] hover:text-[var(--site-ink)]"
               )}
               title="Jump to AI Engine settings"
             >
-              <Cpu
-                className={cn(
-                  "h-3.5 w-3.5",
-                  aiConnected ? "text-emerald-400" : "text-zinc-400"
-                )}
-              />
+              <Cpu className="h-3.5 w-3.5" />
               {aiChecking
                 ? "Checking AI..."
                 : aiConnected
-                ? `AI Ready (${aiStatus?.provider === "ollama" ? "Ollama" : "API"})`
-                : "Offline Mode"}
+                  ? `AI Ready (${aiStatus?.provider === "ollama" ? "Ollama" : "API"})`
+                  : "Offline Mode"}
             </button>
 
             <div className={cn("flex items-center gap-2", tab === "ai" && "hidden")}>
               {form.formState.isDirty && !savedNotice && (
-                <span className="text-[11px] text-amber-300">Unsaved changes</span>
-              )}
-              {savedNotice && (
-                <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/15 px-2.5 py-1 text-xs font-medium text-emerald-300">
-                  <CheckCircle2 className="h-3.5 w-3.5" />
-                  Settings Saved
+                <span className="font-mono text-[10.5px] text-[var(--site-accent-text)]">
+                  Unsaved
                 </span>
               )}
-              <Button variant="outline" size="sm" onClick={handleReset} disabled={isSaving}>
-                <RotateCcw className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Reset Defaults</span>
-              </Button>
+              {savedNotice && (
+                <span className="inline-flex items-center gap-1 border border-[var(--site-success-border)] bg-[var(--site-success-bg)] px-2.5 py-1 text-xs font-medium text-[var(--site-success-ink)]">
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  Saved
+                </span>
+              )}
               <Button
+                variant="outline"
                 size="sm"
+                onClick={handleReset}
+                disabled={isSaving}
+                className="rounded-none border-[var(--site-border-strong)] bg-[var(--site-surface)] text-[var(--site-ink)] hover:bg-[var(--site-elevated)]"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Reset</span>
+              </Button>
+              <button
+                type="button"
                 onClick={form.handleSubmit(onSubmit, onInvalid)}
                 disabled={isSaving}
-                className="bg-amber-500 font-semibold text-zinc-950 hover:bg-amber-400"
+                className="inline-flex h-8 items-center gap-1.5 px-3.5 text-xs font-semibold transition-opacity hover:opacity-90 disabled:opacity-50 cursor-pointer"
+                style={{
+                  backgroundColor: "var(--site-accent)",
+                  color: "var(--site-accent-ink)",
+                }}
               >
                 <Save className="h-3.5 w-3.5" />
                 {isSaving ? "Saving..." : "Save Settings"}
-              </Button>
+              </button>
             </div>
           </div>
         </div>
       </header>
 
       {/* Main Layout: Sidebar + Content */}
-      <main className="mx-auto grid max-w-7xl grid-cols-1 gap-6 px-5 py-6 lg:grid-cols-12">
+      <main className="mx-auto grid max-w-7xl grid-cols-1 gap-6 px-5 py-7 lg:grid-cols-12">
         {/* Left Navigation Rail */}
         <aside className="lg:col-span-3">
           <nav
             role="tablist"
             aria-label="Settings sections"
-            className="flex gap-1.5 overflow-x-auto pb-2 lg:sticky lg:top-20 lg:flex-col lg:overflow-visible lg:pb-0"
+            className="flex gap-1 overflow-x-auto border-b border-[var(--site-border)] pb-2 lg:sticky lg:top-20 lg:flex-col lg:gap-0 lg:overflow-visible lg:border-b-0 lg:pb-0"
           >
             {TABS.map((t) => {
               const Icon = t.icon;
@@ -397,34 +447,34 @@ export default function SettingsPage() {
                   aria-selected={active}
                   onClick={() => setTab(t.id)}
                   className={cn(
-                    "flex shrink-0 items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors cursor-pointer lg:w-full",
+                    "flex min-h-[42px] shrink-0 items-center gap-3 border-b-2 px-3 py-2 text-left transition-colors cursor-pointer lg:w-full lg:border-b lg:border-l-2 lg:py-3",
                     active
-                      ? "border-amber-500/60 bg-amber-500/10 text-zinc-100"
-                      : "border-zinc-800/70 bg-zinc-900/40 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200"
+                      ? "border-[var(--site-accent)] bg-[var(--site-surface)] text-[var(--site-ink)] lg:border-b-[var(--site-border)] lg:border-l-[var(--site-accent)]"
+                      : "border-transparent text-[var(--site-muted)] hover:bg-[var(--site-surface)]/60 hover:text-[var(--site-ink)] lg:border-b-[var(--site-border)]"
                   )}
                 >
                   <Icon
                     className={cn(
                       "h-4 w-4 shrink-0",
-                      active ? "text-amber-400" : "text-zinc-500"
+                      active ? "text-[var(--site-accent-text)]" : "text-[var(--site-muted)]"
                     )}
                   />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2 text-xs font-semibold">
-                      <span className="truncate">{t.label}</span>
+                      <span className="truncate whitespace-nowrap">{t.label}</span>
                       {t.badge && (
-                        <span className="rounded-full border border-amber-500/40 bg-amber-500/15 px-1.5 py-0.5 text-[9.5px] font-semibold text-amber-300">
+                        <span className="border border-[var(--site-accent)]/40 bg-[var(--site-accent-soft)] px-1.5 py-0.5 font-mono text-[9.5px] font-semibold text-[var(--site-accent-text)]">
                           {t.badge}
                         </span>
                       )}
                       {hasError && (
                         <span
-                          className="h-1.5 w-1.5 rounded-full bg-red-400"
+                          className="h-1.5 w-1.5 rounded-full bg-red-500"
                           aria-label="has errors"
                         />
                       )}
                     </div>
-                    <div className="hidden text-[10.5px] text-zinc-400 lg:block">
+                    <div className="hidden text-[11px] text-[var(--site-muted)] lg:block">
                       {t.subtitle}
                     </div>
                   </div>
@@ -451,11 +501,11 @@ export default function SettingsPage() {
                 {/* 1. Brand & Identity */}
                 <section
                   hidden={tab !== "brand"}
-                  className="rounded-2xl border border-zinc-800 bg-zinc-900/50 p-5 space-y-4"
+                  className="border border-[var(--site-border)] bg-[var(--site-surface)] p-5 space-y-4"
                 >
                   <div className="flex items-center gap-2">
-                    <Palette className="h-4 w-4 text-amber-400" />
-                    <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-100">
+                    <Palette className="h-4 w-4 text-[var(--site-accent-text)]" />
+                    <h2 className="font-mono text-xs font-semibold uppercase tracking-wider text-[var(--site-ink)]">
                       Brand &amp; Identity
                     </h2>
                   </div>
@@ -466,7 +516,7 @@ export default function SettingsPage() {
                       <Label>Brand Name</Label>
                       <Input {...form.register("brandName")} placeholder="BuildReal" />
                       {form.formState.errors.brandName && (
-                        <p className="text-[10px] text-red-400">
+                        <p className="text-[11px] text-[var(--site-danger-ink)]">
                           {form.formState.errors.brandName.message}
                         </p>
                       )}
@@ -477,10 +527,7 @@ export default function SettingsPage() {
                     </div>
                     <div className="space-y-1">
                       <Label>Tagline / Subtitle</Label>
-                      <Input
-                        {...form.register("brandTagline")}
-                        placeholder="ArchViz Studio"
-                      />
+                      <Input {...form.register("brandTagline")} placeholder="ArchViz Studio" />
                     </div>
                   </div>
 
@@ -491,31 +538,27 @@ export default function SettingsPage() {
                         <button
                           type="button"
                           key={c}
-                          onClick={() =>
-                            form.setValue("brandColor", c, { shouldDirty: true })
-                          }
+                          aria-label={`Set brand color to ${c}`}
+                          onClick={() => form.setValue("brandColor", c, { shouldDirty: true })}
                           style={{ backgroundColor: c }}
-                          className={`h-6 w-6 rounded-full border-2 cursor-pointer transition-transform ${
+                          className={cn(
+                            "h-7 w-7 border-2 cursor-pointer transition-transform",
                             live.brandColor?.toLowerCase() === c.toLowerCase()
-                              ? "border-white scale-110"
-                              : "border-zinc-700"
-                          }`}
+                              ? "border-[var(--site-ink)] scale-110"
+                              : "border-[var(--site-border)]"
+                          )}
                         />
                       ))}
                       <input
                         type="color"
+                        aria-label="Custom brand color picker"
                         value={live.brandColor || "#f59e0b"}
                         onChange={(e) =>
-                          form.setValue("brandColor", e.target.value, {
-                            shouldDirty: true,
-                          })
+                          form.setValue("brandColor", e.target.value, { shouldDirty: true })
                         }
-                        className="h-7 w-10 rounded border border-zinc-700 bg-zinc-900 cursor-pointer"
+                        className="h-8 w-10 border border-[var(--site-input-border)] bg-[var(--site-input-bg)] cursor-pointer"
                       />
-                      <Input
-                        {...form.register("brandColor")}
-                        className="w-28 font-mono"
-                      />
+                      <Input {...form.register("brandColor")} className="w-28 font-mono" />
                     </div>
                   </div>
 
@@ -527,6 +570,7 @@ export default function SettingsPage() {
                         variant="outline"
                         size="sm"
                         onClick={() => logoInputRef.current?.click()}
+                        className="rounded-none border-[var(--site-border-strong)] bg-[var(--site-bg)] text-[var(--site-ink)] hover:bg-[var(--site-elevated)]"
                       >
                         <ImagePlus className="h-3.5 w-3.5" />
                         Upload Logo Image
@@ -536,11 +580,10 @@ export default function SettingsPage() {
                           type="button"
                           variant="ghost"
                           size="sm"
-                          onClick={() =>
-                            form.setValue("logoDataUrl", "", { shouldDirty: true })
-                          }
+                          onClick={() => form.setValue("logoDataUrl", "", { shouldDirty: true })}
+                          className="rounded-none text-[var(--site-danger-ink)] hover:bg-[var(--site-elevated)]"
                         >
-                          <Trash2 className="h-3.5 w-3.5 text-red-400" />
+                          <Trash2 className="h-3.5 w-3.5" />
                           Clear Logo
                         </Button>
                       )}
@@ -566,11 +609,11 @@ export default function SettingsPage() {
                 {/* 2. Designer & Architectural Firm Details */}
                 <section
                   hidden={tab !== "designer"}
-                  className="rounded-2xl border border-zinc-800 bg-zinc-900/50 p-5 space-y-4"
+                  className="border border-[var(--site-border)] bg-[var(--site-surface)] p-5 space-y-4"
                 >
                   <div className="flex items-center gap-2">
-                    <UserCheck className="h-4 w-4 text-amber-400" />
-                    <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-100">
+                    <UserCheck className="h-4 w-4 text-[var(--site-accent-text)]" />
+                    <h2 className="font-mono text-xs font-semibold uppercase tracking-wider text-[var(--site-ink)]">
                       Designer &amp; Architectural Firm Details
                     </h2>
                   </div>
@@ -584,7 +627,7 @@ export default function SettingsPage() {
                         placeholder="e.g. Ar. Karthik Sharma"
                       />
                       {form.formState.errors.designerName && (
-                        <p className="text-[10px] text-red-400">
+                        <p className="text-[11px] text-[var(--site-danger-ink)]">
                           {form.formState.errors.designerName.message}
                         </p>
                       )}
@@ -612,17 +655,11 @@ export default function SettingsPage() {
                     </div>
                     <div className="space-y-1">
                       <Label>Email</Label>
-                      <Input
-                        {...form.register("email")}
-                        placeholder="studio@example.com"
-                      />
+                      <Input {...form.register("email")} placeholder="studio@example.com" />
                     </div>
                     <div className="space-y-1">
                       <Label>Phone</Label>
-                      <Input
-                        {...form.register("phone")}
-                        placeholder="+91 98400 00000"
-                      />
+                      <Input {...form.register("phone")} placeholder="+91 98400 00000" />
                     </div>
                     <div className="space-y-1">
                       <Label>Website</Label>
@@ -633,10 +670,7 @@ export default function SettingsPage() {
                     </div>
                     <div className="space-y-1">
                       <Label>Studio Location / Address</Label>
-                      <Input
-                        {...form.register("location")}
-                        placeholder="Chennai / Bengaluru"
-                      />
+                      <Input {...form.register("location")} placeholder="Chennai / Bengaluru" />
                     </div>
                   </div>
                 </section>
@@ -644,17 +678,17 @@ export default function SettingsPage() {
                 {/* 3. Page Text & Display Controls */}
                 <section
                   hidden={tab !== "page"}
-                  className="rounded-2xl border border-zinc-800 bg-zinc-900/50 p-5 space-y-4"
+                  className="border border-[var(--site-border)] bg-[var(--site-surface)] p-5 space-y-5"
                 >
                   <div className="flex items-center gap-2">
-                    <FileText className="h-4 w-4 text-amber-400" />
-                    <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-100">
+                    <FileText className="h-4 w-4 text-[var(--site-accent-text)]" />
+                    <h2 className="font-mono text-xs font-semibold uppercase tracking-wider text-[var(--site-ink)]">
                       Page Text &amp; Display Controls
                     </h2>
                   </div>
                   <Separator />
 
-                  <div className="space-y-3">
+                  <div className="space-y-4">
                     <div className="space-y-1">
                       <Label>Browser Page Title (document.title)</Label>
                       <Input {...form.register("pageTitle")} />
@@ -670,69 +704,33 @@ export default function SettingsPage() {
                       />
                     </div>
 
-                    <div className="flex items-center justify-between gap-4 pt-1">
-                      <div>
-                        <Label className="text-zinc-200">
-                          Show Designer Watermark on 3D Viewport
-                        </Label>
-                        <p className="text-[11px] text-zinc-500">
-                          Displays a subtle top-left brand &amp; architect credit badge in the 3D scene and PNG renders.
-                        </p>
-                      </div>
-                      <Switch
-                        checked={live.showViewportWatermark}
-                        onCheckedChange={(v) =>
-                          form.setValue("showViewportWatermark", v, {
-                            shouldDirty: true,
-                          })
-                        }
-                      />
-                    </div>
-
-                    <div className="flex items-center justify-between gap-4 pt-1">
-                      <div>
-                        <Label className="text-zinc-200">
-                          Show Architectural Title Block on 2D Blueprints
-                        </Label>
-                        <p className="text-[11px] text-zinc-500">
-                          Prints brand, firm, designer name, and license stamp onto 2D floor plans and PNG exports.
-                        </p>
-                      </div>
-                      <Switch
-                        checked={live.showBlueprintTitleBlock}
-                        onCheckedChange={(v) =>
-                          form.setValue("showBlueprintTitleBlock", v, {
-                            shouldDirty: true,
-                          })
-                        }
-                      />
-                    </div>
-
                     <div className="space-y-2 pt-1">
                       <div>
-                        <Label className="text-zinc-200">Home Page Theme</Label>
-                        <p className="text-[11px] text-zinc-500">
-                          Choose the appearance of the Home landing page (Light, Medium, or Dark).
+                        <Label className="text-[var(--site-ink)]">
+                          Site Palette (Home, Guide &amp; Settings)
+                        </Label>
+                        <p className="mt-0.5 text-[11px] text-[var(--site-muted)]">
+                          Applies live across /, /how-to, and /settings. The 3D Studio canvas stays dark CAD.
                         </p>
                       </div>
                       <div
                         role="radiogroup"
                         aria-label="Home page theme"
-                        className="inline-flex w-full max-w-sm rounded-lg border border-zinc-800 bg-zinc-950/70 p-1 gap-1"
+                        className="grid gap-2 sm:grid-cols-3"
                       >
                         {(
                           [
-                            { id: "light", label: "Light", icon: Sun },
-                            { id: "medium", label: "Medium", icon: Contrast },
-                            { id: "dark", label: "Dark", icon: Moon },
+                            { id: "light", icon: Sun },
+                            { id: "medium", icon: Contrast },
+                            { id: "dark", icon: Moon },
                           ] as {
                             id: HomeTheme;
-                            label: string;
                             icon: React.ComponentType<{ className?: string }>;
                           }[]
                         ).map((opt) => {
                           const Icon = opt.icon;
                           const active = (live.homeTheme ?? "dark") === opt.id;
+                          const meta = SITE_THEME_META[opt.id];
                           return (
                             <button
                               key={opt.id}
@@ -740,40 +738,77 @@ export default function SettingsPage() {
                               role="radio"
                               aria-checked={active}
                               onClick={() =>
-                                form.setValue("homeTheme", opt.id, {
-                                  shouldDirty: true,
-                                })
+                                form.setValue("homeTheme", opt.id, { shouldDirty: true })
                               }
                               className={cn(
-                                "flex flex-1 items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
+                                "flex flex-col items-start gap-1 border p-3 text-left transition-colors cursor-pointer",
                                 active
-                                  ? "bg-amber-500 text-zinc-950 shadow-sm"
-                                  : "text-zinc-400 hover:bg-zinc-800/70 hover:text-zinc-100"
+                                  ? "border-[var(--site-accent)] bg-[var(--site-accent-soft)] text-[var(--site-ink)]"
+                                  : "border-[var(--site-border)] bg-[var(--site-bg)] text-[var(--site-body)] hover:border-[var(--site-border-strong)]"
                               )}
                             >
-                              <Icon className="h-3.5 w-3.5" />
-                              {opt.label}
+                              <div className="flex items-center gap-1.5 text-xs font-semibold">
+                                <Icon className="h-3.5 w-3.5 text-[var(--site-accent-text)]" />
+                                {meta.label}
+                              </div>
+                              <span className="text-[11px] text-[var(--site-muted)]">
+                                {meta.description}
+                              </span>
                             </button>
                           );
                         })}
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between gap-4 pt-1">
-                      <div>
-                        <Label className="text-zinc-200">Smooth Page Scrolling</Label>
-                        <p className="text-[11px] text-zinc-500">
-                          Enables smooth anchor transitions on the Home page and Settings.
-                        </p>
+                    <div className="space-y-3 border-t border-[var(--site-border)] pt-4">
+                      <div className="flex items-center justify-between gap-4">
+                        <div>
+                          <Label className="text-[var(--site-ink)]">
+                            Show Designer Watermark on 3D Viewport
+                          </Label>
+                          <p className="mt-0.5 text-[11px] text-[var(--site-muted)]">
+                            Displays a subtle top-left brand &amp; architect credit badge in the 3D scene and PNG renders.
+                          </p>
+                        </div>
+                        <Switch
+                          checked={live.showViewportWatermark}
+                          onCheckedChange={(v) =>
+                            form.setValue("showViewportWatermark", v, { shouldDirty: true })
+                          }
+                        />
                       </div>
-                      <Switch
-                        checked={live.enableSmoothScroll}
-                        onCheckedChange={(v) =>
-                          form.setValue("enableSmoothScroll", v, {
-                            shouldDirty: true,
-                          })
-                        }
-                      />
+
+                      <div className="flex items-center justify-between gap-4">
+                        <div>
+                          <Label className="text-[var(--site-ink)]">
+                            Show Architectural Title Block on 2D Blueprints
+                          </Label>
+                          <p className="mt-0.5 text-[11px] text-[var(--site-muted)]">
+                            Prints brand, firm, designer name, and license stamp onto 2D floor plans and PNG exports.
+                          </p>
+                        </div>
+                        <Switch
+                          checked={live.showBlueprintTitleBlock}
+                          onCheckedChange={(v) =>
+                            form.setValue("showBlueprintTitleBlock", v, { shouldDirty: true })
+                          }
+                        />
+                      </div>
+
+                      <div className="flex items-center justify-between gap-4">
+                        <div>
+                          <Label className="text-[var(--site-ink)]">Smooth Page Scrolling</Label>
+                          <p className="mt-0.5 text-[11px] text-[var(--site-muted)]">
+                            Enables smooth anchor transitions unless reduced motion is set in the OS.
+                          </p>
+                        </div>
+                        <Switch
+                          checked={live.enableSmoothScroll}
+                          onCheckedChange={(v) =>
+                            form.setValue("enableSmoothScroll", v, { shouldDirty: true })
+                          }
+                        />
+                      </div>
                     </div>
                   </div>
                 </section>
@@ -781,26 +816,26 @@ export default function SettingsPage() {
                 {/* 4. Studio Agents Preferences */}
                 <section
                   hidden={tab !== "agents"}
-                  className="rounded-2xl border border-zinc-800 bg-zinc-900/50 p-5 space-y-5"
+                  className="border border-[var(--site-border)] bg-[var(--site-surface)] p-5 space-y-5"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <Sparkles className="h-4 w-4 text-amber-400" />
-                      <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-100">
+                      <Sparkles className="h-4 w-4 text-[var(--site-accent-text)]" />
+                      <h2 className="font-mono text-xs font-semibold uppercase tracking-wider text-[var(--site-ink)]">
                         Studio Agents Behavior &amp; Defaults
                       </h2>
                     </div>
                     <button
                       type="button"
                       onClick={() => setTab("ai")}
-                      className="text-[11px] font-medium text-amber-400 hover:text-amber-300 cursor-pointer"
+                      className="text-[11px] font-medium hover:underline cursor-pointer"
+                      style={{ color: "var(--site-accent-text)" }}
                     >
                       AI Provider Settings →
                     </button>
                   </div>
                   <Separator />
 
-                  {/* Default Execution Mode */}
                   <div className="space-y-2">
                     <Label>Default Execution Mode</Label>
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -822,21 +857,19 @@ export default function SettingsPage() {
                           key={value}
                           type="button"
                           onClick={() =>
-                            form.setValue("agentsDefaultMode", value, {
-                              shouldDirty: true,
-                            })
+                            form.setValue("agentsDefaultMode", value, { shouldDirty: true })
                           }
                           className={cn(
-                            "rounded-xl border p-3 text-left transition-colors cursor-pointer",
+                            "border p-3 text-left transition-colors cursor-pointer",
                             live.agentsDefaultMode === value
-                              ? "border-amber-500/70 bg-amber-500/10"
-                              : "border-zinc-800 bg-zinc-950/50 hover:border-zinc-700"
+                              ? "border-[var(--site-accent)] bg-[var(--site-accent-soft)]"
+                              : "border-[var(--site-border)] bg-[var(--site-bg)] hover:border-[var(--site-border-strong)]"
                           )}
                         >
-                          <div className="text-xs font-semibold text-zinc-100">
+                          <div className="text-xs font-semibold text-[var(--site-ink)]">
                             {title}
                           </div>
-                          <div className="mt-0.5 text-[11px] leading-snug text-zinc-400">
+                          <div className="mt-0.5 text-[11px] leading-snug text-[var(--site-muted)]">
                             {desc}
                           </div>
                         </button>
@@ -844,7 +877,6 @@ export default function SettingsPage() {
                     </div>
                   </div>
 
-                  {/* Default Agent Tab */}
                   <div className="space-y-2">
                     <Label>Default Agent Tab When Opening Studio Agents</Label>
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -856,30 +888,26 @@ export default function SettingsPage() {
                             key={opt.id}
                             type="button"
                             onClick={() =>
-                              form.setValue("agentsDefaultTab", opt.id, {
-                                shouldDirty: true,
-                              })
+                              form.setValue("agentsDefaultTab", opt.id, { shouldDirty: true })
                             }
                             className={cn(
-                              "flex items-start gap-2.5 rounded-xl border p-2.5 text-left transition-colors cursor-pointer",
+                              "flex items-start gap-2.5 border p-2.5 text-left transition-colors cursor-pointer",
                               active
-                                ? "border-amber-500/70 bg-amber-500/10"
-                                : "border-zinc-800 bg-zinc-950/50 hover:border-zinc-700"
+                                ? "border-[var(--site-accent)] bg-[var(--site-accent-soft)]"
+                                : "border-[var(--site-border)] bg-[var(--site-bg)] hover:border-[var(--site-border-strong)]"
                             )}
                           >
                             <Icon
                               className={cn(
                                 "mt-0.5 h-4 w-4 shrink-0",
-                                active ? "text-amber-400" : "text-zinc-500"
+                                active ? "text-[var(--site-accent-text)]" : "text-[var(--site-muted)]"
                               )}
                             />
                             <div>
-                              <div className="text-xs font-semibold text-zinc-100">
+                              <div className="text-xs font-semibold text-[var(--site-ink)]">
                                 {opt.label}
                               </div>
-                              <div className="text-[10.5px] text-zinc-400">
-                                {opt.desc}
-                              </div>
+                              <div className="text-[11px] text-[var(--site-muted)]">{opt.desc}</div>
                             </div>
                           </button>
                         );
@@ -887,10 +915,9 @@ export default function SettingsPage() {
                     </div>
                   </div>
 
-                  {/* Preferred Styler Theme */}
                   <div className="space-y-2">
                     <Label>Preferred Styler Theme Preset</Label>
-                    <div className="grid grid-cols-1 gap-2">
+                    <div className="divide-y divide-[var(--site-border)] border border-[var(--site-border)] bg-[var(--site-bg)]">
                       {STYLE_THEMES.map((theme) => {
                         const active = live.agentsDefaultThemeId === theme.id;
                         return (
@@ -903,35 +930,35 @@ export default function SettingsPage() {
                               })
                             }
                             className={cn(
-                              "flex items-center justify-between gap-3 rounded-xl border p-2.5 text-left transition-colors cursor-pointer",
+                              "flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left transition-colors cursor-pointer",
                               active
-                                ? "border-amber-500/70 bg-amber-500/10"
-                                : "border-zinc-800 bg-zinc-950/50 hover:border-zinc-700"
+                                ? "bg-[var(--site-accent-soft)]"
+                                : "hover:bg-[var(--site-surface)]"
                             )}
                           >
-                            <div className="flex items-center gap-2.5 min-w-0">
-                              <div className="flex shrink-0 -space-x-1">
+                            <div className="flex min-w-0 items-center gap-2.5">
+                              <div className="flex shrink-0">
                                 <span
-                                  className="h-4 w-4 rounded-full border border-white/20"
+                                  className="h-4 w-4 border border-black/20"
                                   style={{ backgroundColor: theme.exterior.wallColor }}
                                 />
                                 <span
-                                  className="h-4 w-4 rounded-full border border-white/20"
+                                  className="h-4 w-4 border-y border-r border-black/20"
                                   style={{ backgroundColor: theme.exterior.accentColor }}
                                 />
                               </div>
                               <div className="min-w-0">
-                                <div className="text-xs font-semibold text-zinc-100">
+                                <div className="text-xs font-semibold text-[var(--site-ink)]">
                                   {theme.name}
                                 </div>
-                                <div className="truncate text-[10.5px] text-zinc-400">
+                                <div className="truncate text-[11px] text-[var(--site-muted)]">
                                   {theme.tagline}
                                 </div>
                               </div>
                             </div>
                             {active && (
-                              <span className="shrink-0 rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-300">
-                                Preferred
+                              <span className="shrink-0 font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--site-accent-text)]">
+                                Active
                               </span>
                             )}
                           </button>
@@ -940,42 +967,37 @@ export default function SettingsPage() {
                     </div>
                   </div>
 
-                  {/* Toggles */}
-                  <div className="space-y-3 pt-1">
+                  <div className="space-y-3 border-t border-[var(--site-border)] pt-4">
                     <div className="flex items-center justify-between gap-4">
                       <div>
-                        <Label className="text-zinc-200">
+                        <Label className="text-[var(--site-ink)]">
                           Auto-Apply Proposed 3D Edits
                         </Label>
-                        <p className="text-[11px] text-zinc-500">
+                        <p className="mt-0.5 text-[11px] text-[var(--site-muted)]">
                           Applies agent actions immediately instead of waiting for &quot;Apply to 3D Studio&quot;. Ctrl+Z always undoes.
                         </p>
                       </div>
                       <Switch
                         checked={live.agentsAutoApplyEdits}
                         onCheckedChange={(v) =>
-                          form.setValue("agentsAutoApplyEdits", v, {
-                            shouldDirty: true,
-                          })
+                          form.setValue("agentsAutoApplyEdits", v, { shouldDirty: true })
                         }
                       />
                     </div>
 
                     <div className="flex items-center justify-between gap-4">
                       <div>
-                        <Label className="text-zinc-200">
+                        <Label className="text-[var(--site-ink)]">
                           Show Agents Button in 3D Studio Toolbar
                         </Label>
-                        <p className="text-[11px] text-zinc-500">
+                        <p className="mt-0.5 text-[11px] text-[var(--site-muted)]">
                           Keep Studio Agents accessible in the top toolbar next to Estimate &amp; Vastu.
                         </p>
                       </div>
                       <Switch
                         checked={live.agentsShowToolbarButton}
                         onCheckedChange={(v) =>
-                          form.setValue("agentsShowToolbarButton", v, {
-                            shouldDirty: true,
-                          })
+                          form.setValue("agentsShowToolbarButton", v, { shouldDirty: true })
                         }
                       />
                     </div>
@@ -984,28 +1006,30 @@ export default function SettingsPage() {
 
                 {/* 6. Updates & What's New */}
                 <section hidden={tab !== "updates"} className="space-y-6">
-                  <div className="rounded-2xl border border-zinc-800 bg-zinc-900/50 p-5 space-y-4">
+                  <div className="border border-[var(--site-border)] bg-[var(--site-surface)] p-5 space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div>
-                        <div className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 text-[10.5px] font-semibold text-amber-300">
+                        <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--site-accent-text)]">
                           BuildReal 3D v{APP_VERSION} · {RELEASE_DATE}
                         </div>
-                        <h2 className="mt-1.5 text-sm font-semibold text-zinc-100">
+                        <h2 className="mt-1 font-display text-base font-bold text-[var(--site-ink)]">
                           Updates, Release Highlights &amp; Onboarding
                         </h2>
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
-                        <Link href="/">
-                          <Button type="button" variant="outline" size="sm">
-                            <Home className="h-3.5 w-3.5" />
-                            View Home Page
-                          </Button>
+                        <Link
+                          href="/"
+                          className="inline-flex h-8 items-center gap-1.5 border border-[var(--site-border-strong)] bg-[var(--site-bg)] px-2.5 text-xs font-medium text-[var(--site-ink)] hover:bg-[var(--site-elevated)]"
+                        >
+                          <Home className="h-3.5 w-3.5" />
+                          Home
                         </Link>
-                        <Link href="/studio?welcome=1">
-                          <Button type="button" variant="outline" size="sm">
-                            <Presentation className="h-3.5 w-3.5" />
-                            Replay Welcome Tour
-                          </Button>
+                        <Link
+                          href="/studio?welcome=1"
+                          className="inline-flex h-8 items-center gap-1.5 border border-[var(--site-border-strong)] bg-[var(--site-bg)] px-2.5 text-xs font-medium text-[var(--site-ink)] hover:bg-[var(--site-elevated)]"
+                        >
+                          <Presentation className="h-3.5 w-3.5" />
+                          Replay Tour
                         </Link>
                       </div>
                     </div>
@@ -1015,38 +1039,38 @@ export default function SettingsPage() {
                     <div className="space-y-3">
                       <div className="flex items-center justify-between gap-4">
                         <div>
-                          <Label className="text-zinc-200">
-                            Show Latest Updates Section on Home Page (`/`)
+                          <Label className="text-[var(--site-ink)]">
+                            Show Latest Updates Link on Home Page
                           </Label>
-                          <p className="text-[11px] text-zinc-500">
-                            Controls the December 2026 release banner and Latest Updates cards on the Home page.
+                          <p className="mt-0.5 text-[11px] text-[var(--site-muted)]">
+                            Controls the release notes link in the hero and footer on the Home page.
                           </p>
                         </div>
                         <Switch
                           checked={live.showHomeUpdatesSection}
                           onCheckedChange={(v) =>
-                            form.setValue("showHomeUpdatesSection", v, {
-                              shouldDirty: true,
-                            })
+                            form.setValue("showHomeUpdatesSection", v, { shouldDirty: true })
                           }
                         />
                       </div>
 
                       <div className="flex items-center justify-between gap-4">
                         <div>
-                          <Label className="text-zinc-200">
+                          <Label className="text-[var(--site-ink)]">
                             Show Welcome Tour on First Studio Visit
                           </Label>
-                          <p className="text-[11px] text-zinc-500">
-                            Displays the 5-slide onboarding tour the first time a browser opens `/studio`.
+                          <p className="mt-0.5 text-[11px] text-[var(--site-muted)]">
+                            Displays the 5-slide onboarding tour the first time a browser opens{" "}
+                            <code className="border border-[var(--site-border)] bg-[var(--site-bg)] px-1 py-0.5 font-mono text-[10px] text-[var(--site-body)]">
+                              /studio
+                            </code>
+                            .
                           </p>
                         </div>
                         <Switch
                           checked={live.showWelcomeOnFirstVisit}
                           onCheckedChange={(v) =>
-                            form.setValue("showWelcomeOnFirstVisit", v, {
-                              shouldDirty: true,
-                            })
+                            form.setValue("showWelcomeOnFirstVisit", v, { shouldDirty: true })
                           }
                         />
                       </div>
@@ -1054,70 +1078,62 @@ export default function SettingsPage() {
                       <div className="flex flex-wrap items-center gap-2 pt-1">
                         <Button
                           type="button"
-                          variant="ghost"
+                          variant="outline"
                           size="sm"
                           onClick={handleResetWelcomeFlag}
-                          className="border border-zinc-800"
+                          className="rounded-none border-[var(--site-border-strong)] bg-[var(--site-bg)] text-[var(--site-ink)] hover:bg-[var(--site-elevated)]"
                         >
                           <RotateCcw className="h-3.5 w-3.5" />
-                          Reset &quot;Seen Welcome Tour&quot; Browser Flag
+                          Reset &quot;Seen Welcome Tour&quot; Flag
                         </Button>
-                        <Link href="/how-to">
-                          <Button type="button" variant="ghost" size="sm">
-                            <BookOpen className="h-3.5 w-3.5" />
-                            Open How-To Guide
-                          </Button>
-                        </Link>
                         {welcomeResetNotice && (
-                          <span className="text-[11px] text-emerald-300">
-                            Welcome flag cleared for next `/studio` visit.
+                          <span className="text-[11px] text-[var(--site-success-ink)]">
+                            Welcome flag cleared for next Studio visit.
                           </span>
                         )}
                       </div>
                     </div>
                   </div>
 
-                  {/* Changelog Timeline */}
-                  <div className="rounded-2xl border border-zinc-800 bg-zinc-900/50 p-5 space-y-4">
+                  {/* Editorial Changelog */}
+                  <div className="border border-[var(--site-border)] bg-[var(--site-surface)] p-5 space-y-4">
                     <div>
-                      <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-100">
+                      <h3 className="font-mono text-xs font-semibold uppercase tracking-wider text-[var(--site-ink)]">
                         What&apos;s New Changelog
                       </h3>
-                      <p className="text-[11px] text-zinc-400 mt-0.5">
-                        Recent capabilities shipped in BuildReal 3D (`01-demo`).
+                      <p className="mt-0.5 text-[11px] text-[var(--site-muted)]">
+                        Recent capabilities shipped in BuildReal 3D.
                       </p>
                     </div>
-                    <Separator />
-                    <div className="space-y-4">
+                    <div className="divide-y divide-[var(--site-border)] border-t border-[var(--site-border)]">
                       {RELEASE_UPDATES.map((item) => (
-                        <div
-                          key={item.id}
-                          className="rounded-xl border border-zinc-800/90 bg-zinc-950/60 p-4 space-y-2.5"
-                        >
+                        <div key={item.id} className="space-y-2 py-5">
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10.5px] font-semibold text-amber-300">
-                                {item.badge}
+                            <div className="flex flex-wrap items-center gap-2.5 font-mono text-[11px]">
+                              <span className="font-semibold text-[var(--site-accent-text)]">
+                                v{item.version}
                               </span>
-                              <span className="text-[11px] font-mono text-zinc-400">
-                                v{item.version} · {item.date}
+                              <span className="text-[var(--site-muted)]">{item.date}</span>
+                              <span className="border border-[var(--site-border)] bg-[var(--site-bg)] px-1.5 py-0.5 text-[10px] text-[var(--site-body)]">
+                                {item.badge}
                               </span>
                             </div>
                             <Link
                               href={item.ctaHref}
-                              className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-400 hover:text-amber-300"
+                              className="inline-flex items-center gap-1 text-[11.5px] font-semibold hover:underline"
+                              style={{ color: "var(--site-accent-text)" }}
                             >
                               {item.ctaLabel}
                               <ArrowRight className="h-3 w-3" />
                             </Link>
                           </div>
-                          <div className="text-sm font-semibold text-white">
+                          <div className="font-display text-base font-semibold text-[var(--site-ink)]">
                             {item.title}
                           </div>
-                          <p className="text-xs leading-relaxed text-zinc-300">
+                          <p className="text-[13px] leading-relaxed text-[var(--site-body)]">
                             {item.summary}
                           </p>
-                          <ul className="list-disc space-y-1 pl-4 text-[11px] text-zinc-400">
+                          <ul className="list-disc space-y-1 pl-4 text-xs text-[var(--site-muted)]">
                             {item.highlights.map((h) => (
                               <li key={h}>{h}</li>
                             ))}
@@ -1129,19 +1145,20 @@ export default function SettingsPage() {
                 </section>
               </form>
 
-              {/* 5. AI Engine (saved separately; the API key stays on the server) */}
+              {/* 5. AI Engine */}
               {tab === "ai" && (
                 <div className="max-w-3xl space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-800 bg-zinc-900/50 px-4 py-3 text-xs text-zinc-300">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border border-[var(--site-border)] bg-[var(--site-surface)] px-4 py-3 text-xs text-[var(--site-body)]">
                     <span>
-                      Looking to configure default agent tabs, Styler themes, or offline-first mode?
+                      Configure default agent tabs, Styler themes, or offline-first mode separately:
                     </span>
                     <button
                       type="button"
                       onClick={() => setTab("agents")}
-                      className="font-semibold text-amber-400 hover:text-amber-300 cursor-pointer"
+                      className="font-semibold hover:underline cursor-pointer"
+                      style={{ color: "var(--site-accent-text)" }}
                     >
-                      Open Studio Agents Settings →
+                      Studio Agents Settings →
                     </button>
                   </div>
                   <AiEngineSettings />
@@ -1152,68 +1169,59 @@ export default function SettingsPage() {
             {/* Right Contextual Preview Column */}
             {showBrandPreview && (
               <aside className="xl:col-span-5">
-                <div className="sticky top-20 rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5 space-y-5">
+                <div className="sticky top-20 border border-[var(--site-border)] bg-[var(--site-surface)] p-5 space-y-5">
                   <div>
-                    <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-100">
+                    <h2 className="font-mono text-xs font-semibold uppercase tracking-wider text-[var(--site-ink)]">
                       Live Studio Preview
                     </h2>
-                    <p className="text-[11px] text-zinc-400 mt-0.5">
-                      Preview updates immediately as you edit fields on the left.
+                    <p className="mt-0.5 text-[11px] text-[var(--site-muted)]">
+                      Updates immediately as you edit fields on the left.
                     </p>
                   </div>
 
                   {/* 1. Brand Lockup Preview */}
                   <div className="space-y-1.5">
-                    <Label className="uppercase tracking-wider text-[10px]">
-                      Brand Lockup
-                    </Label>
-                    <div className="flex items-center justify-between rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2.5">
+                    <Label className="text-[10px] uppercase tracking-wider">Brand Lockup</Label>
+                    <div className="flex items-center justify-between border border-zinc-800 bg-zinc-950 px-3 py-2.5">
                       <div className="flex items-center gap-2.5">
                         {live.logoDataUrl ? (
                           // eslint-disable-next-line @next/next/no-img-element
                           <img
                             src={live.logoDataUrl}
                             alt={live.brandName}
-                            className="h-8 w-8 rounded-md object-cover border border-zinc-700"
+                            className="h-8 w-8 border border-zinc-700 object-cover"
                           />
                         ) : (
                           <div
-                            className="flex h-8 w-8 items-center justify-center rounded-md text-zinc-950 shadow"
-                            style={{ backgroundColor: live.brandColor || "#f59e0b" }}
+                            className="flex h-8 w-8 items-center justify-center text-zinc-950"
+                            style={{ backgroundColor: accent }}
                           >
                             <Building2 className="h-4 w-4 stroke-[2.4]" />
                           </div>
                         )}
                         <div className="leading-tight">
-                          <div className="text-xs font-bold tracking-tight text-zinc-100">
+                          <div className="font-display text-xs font-bold tracking-tight text-zinc-100">
                             {live.brandName || "BuildReal"}{" "}
-                            <span style={{ color: live.brandColor || "#f59e0b" }}>
-                              {live.brandAccentText}
-                            </span>
+                            <span style={{ color: accent }}>{live.brandAccentText}</span>
                           </div>
-                          <div className="text-[9px] uppercase tracking-widest text-zinc-500">
+                          <div className="font-mono text-[9px] uppercase tracking-widest text-zinc-400">
                             {live.brandTagline || "ArchViz Studio"}
                           </div>
                         </div>
                       </div>
-                      <span className="text-[10px] text-zinc-500 font-mono">
-                        {live.firmName}
-                      </span>
+                      <span className="font-mono text-[10px] text-zinc-400">{live.firmName}</span>
                     </div>
                   </div>
 
-                  {/* 2. 3D Viewport Designer Watermark Preview */}
+                  {/* 2. 3D Viewport Designer Watermark Preview (kept dark canvas) */}
                   <div className="space-y-1.5">
-                    <Label className="uppercase tracking-wider text-[10px]">
+                    <Label className="text-[10px] uppercase tracking-wider">
                       3D Viewport Designer Watermark
                     </Label>
-                    <div className="relative h-28 rounded-lg border border-zinc-800 bg-gradient-to-br from-slate-800 via-slate-900 to-zinc-950 p-3 overflow-hidden">
+                    <div className="relative h-28 overflow-hidden border border-zinc-800 bg-gradient-to-br from-slate-800 via-slate-900 to-zinc-950 p-3">
                       {live.showViewportWatermark ? (
-                        <div className="inline-flex items-center gap-2 rounded-lg border border-zinc-700/80 bg-zinc-950/85 px-2.5 py-1.5 backdrop-blur-md shadow">
-                          <span
-                            className="h-2 w-2 rounded-full"
-                            style={{ backgroundColor: live.brandColor || "#f59e0b" }}
-                          />
+                        <div className="inline-flex items-center gap-2 border border-zinc-700/80 bg-zinc-950/85 px-2.5 py-1.5 backdrop-blur-md">
+                          <span className="h-2 w-2 rounded-full" style={{ backgroundColor: accent }} />
                           <div className="leading-tight">
                             <div className="text-[11px] font-semibold text-zinc-100">
                               {live.brandName} {live.brandAccentText}
@@ -1226,19 +1234,19 @@ export default function SettingsPage() {
                           </div>
                         </div>
                       ) : (
-                        <div className="flex h-full items-center justify-center text-xs text-zinc-500">
+                        <div className="flex h-full items-center justify-center text-xs text-zinc-400">
                           Viewport watermark hidden
                         </div>
                       )}
                     </div>
                   </div>
 
-                  {/* 3. 2D Blueprint Title Block Preview */}
+                  {/* 3. 2D Blueprint Title Block Preview (kept light drafting paper) */}
                   <div className="space-y-1.5">
-                    <Label className="uppercase tracking-wider text-[10px]">
+                    <Label className="text-[10px] uppercase tracking-wider">
                       2D Blueprint Sheet Title Block
                     </Label>
-                    <div className="rounded-lg border border-zinc-300 bg-slate-50 p-3 text-slate-900">
+                    <div className="border border-zinc-300 bg-slate-50 p-3 text-slate-900">
                       {live.showBlueprintTitleBlock ? (
                         <div className="ml-auto max-w-[270px] border-2 border-slate-900 bg-white p-2 text-[10px]">
                           <div className="flex items-center justify-between border-b border-slate-300 pb-1 font-bold">
@@ -1257,17 +1265,13 @@ export default function SettingsPage() {
                             {live.designerRole ? ` — ${live.designerRole}` : ""}
                           </div>
                           {(live.licenseNumber || live.location) && (
-                            <div className="text-[9px] text-slate-500 font-mono mt-0.5">
-                              {[live.licenseNumber, live.location]
-                                .filter(Boolean)
-                                .join(" • ")}
+                            <div className="mt-0.5 font-mono text-[9px] text-slate-500">
+                              {[live.licenseNumber, live.location].filter(Boolean).join(" • ")}
                             </div>
                           )}
                           {(live.email || live.phone || live.website) && (
-                            <div className="text-[9px] text-slate-500 mt-0.5 truncate">
-                              {[live.email, live.phone, live.website]
-                                .filter(Boolean)
-                                .join(" | ")}
+                            <div className="mt-0.5 truncate text-[9px] text-slate-500">
+                              {[live.email, live.phone, live.website].filter(Boolean).join(" | ")}
                             </div>
                           )}
                         </div>
@@ -1281,10 +1285,10 @@ export default function SettingsPage() {
 
                   {/* 4. Footer Credit Preview */}
                   <div className="space-y-1.5">
-                    <Label className="uppercase tracking-wider text-[10px]">
+                    <Label className="text-[10px] uppercase tracking-wider">
                       Bottom Status Bar Credit
                     </Label>
-                    <div className="rounded border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-[11px] text-zinc-400">
+                    <div className="border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-[11px] text-zinc-400">
                       {computedFooter}
                     </div>
                   </div>
@@ -1292,78 +1296,80 @@ export default function SettingsPage() {
               </aside>
             )}
 
+            {/* Decluttered Quick-Launch Preview for Studio Agents */}
             {tab === "agents" && (
               <aside className="xl:col-span-5">
-                <div className="sticky top-20 rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5 space-y-4">
+                <div className="sticky top-20 border border-[var(--site-border)] bg-[var(--site-surface)] p-5 space-y-5">
                   <div>
-                    <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-100">
-                      Studio Agents Summary
+                    <div className="font-mono text-[10.5px] uppercase tracking-wider text-[var(--site-accent-text)]">
+                      Quick-Launch Preview
+                    </div>
+                    <h2 className="mt-1 font-display text-base font-bold text-[var(--site-ink)]">
+                      {selectedTheme.name}
                     </h2>
-                    <p className="text-[11px] text-zinc-400 mt-0.5">
-                      Active defaults applied when opening Agents in 3D Studio.
+                    <p className="mt-0.5 text-xs text-[var(--site-muted)]">
+                      {selectedTheme.tagline}
                     </p>
                   </div>
-                  <Separator />
 
-                  <div className="space-y-2.5 text-xs">
-                    <div className="flex items-center justify-between rounded-lg border border-zinc-800 bg-zinc-950/60 px-3 py-2">
-                      <span className="text-zinc-400">Execution mode</span>
-                      <span className="font-medium text-zinc-100">
-                        {live.agentsDefaultMode === "offline"
-                          ? "Offline Deterministic"
-                          : "Auto (AI + Fallback)"}
-                      </span>
+                  {/* Exterior Color Swatches */}
+                  <div className="grid grid-cols-3 border border-[var(--site-border-strong)]">
+                    <div className="space-y-1.5 p-2.5 bg-[var(--site-bg)]">
+                      <div
+                        className="h-8 w-full border border-black/15"
+                        style={{ backgroundColor: selectedTheme.exterior.wallColor }}
+                      />
+                      <div className="font-mono text-[10px] text-[var(--site-muted)]">Wall</div>
                     </div>
-                    <div className="flex items-center justify-between rounded-lg border border-zinc-800 bg-zinc-950/60 px-3 py-2">
-                      <span className="text-zinc-400">Default tab</span>
-                      <span className="font-medium text-zinc-100">
-                        {selectedAgentMeta.label}
-                      </span>
+                    <div className="space-y-1.5 border-x border-[var(--site-border)] p-2.5 bg-[var(--site-bg)]">
+                      <div
+                        className="h-8 w-full border border-black/15"
+                        style={{ backgroundColor: selectedTheme.exterior.accentColor }}
+                      />
+                      <div className="font-mono text-[10px] text-[var(--site-muted)]">Accent</div>
                     </div>
-                    <div className="flex items-center justify-between rounded-lg border border-zinc-800 bg-zinc-950/60 px-3 py-2">
-                      <span className="text-zinc-400">Preferred theme</span>
-                      <span className="font-medium text-amber-300">
-                        {selectedTheme.name}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between rounded-lg border border-zinc-800 bg-zinc-950/60 px-3 py-2">
-                      <span className="text-zinc-400">Auto-apply edits</span>
-                      <span className="font-medium text-zinc-100">
-                        {live.agentsAutoApplyEdits ? "On (Ctrl+Z undoes)" : "Preview first"}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between rounded-lg border border-zinc-800 bg-zinc-950/60 px-3 py-2">
-                      <span className="text-zinc-400">AI Engine status</span>
-                      <span
-                        className={cn(
-                          "font-medium",
-                          aiConnected ? "text-emerald-300" : "text-zinc-300"
-                        )}
-                      >
-                        {aiConnected
-                          ? `${aiStatus?.provider === "ollama" ? "Ollama" : "API"} · ${aiStatus?.textModel || aiStatus?.visionModel}`
-                          : "Offline (deterministic active)"}
-                      </span>
+                    <div className="space-y-1.5 p-2.5 bg-[var(--site-bg)]">
+                      <div
+                        className="h-8 w-full border border-black/15"
+                        style={{ backgroundColor: selectedTheme.exterior.roofColor }}
+                      />
+                      <div className="font-mono text-[10px] text-[var(--site-muted)]">Roof</div>
                     </div>
                   </div>
 
-                  <div className="flex flex-col gap-2 pt-1">
-                    <Link href="/studio?panel=agents" className="w-full">
-                      <Button className="w-full bg-amber-500 font-semibold text-zinc-950 hover:bg-amber-400">
-                        <Sparkles className="h-4 w-4" />
-                        Launch Studio Agents
-                        <ArrowRight className="h-4 w-4" />
-                      </Button>
+                  {/* Illustrative Sample Prompt */}
+                  <div className="border-l-2 border-[var(--site-accent)] bg-[var(--site-bg)] px-3.5 py-3 space-y-1">
+                    <div className="font-mono text-[10px] uppercase tracking-wider text-[var(--site-muted)]">
+                      Opening tab · {selectedAgentMeta.label}
+                    </div>
+                    <p className="text-xs italic leading-relaxed text-[var(--site-body)]">
+                      &ldquo;{selectedAgentMeta.samplePrompt}&rdquo;
+                    </p>
+                  </div>
+
+                  <div className="flex flex-col gap-2">
+                    <Link
+                      href="/studio?panel=agents"
+                      className="inline-flex h-10 w-full items-center justify-center gap-2 text-xs font-semibold transition-opacity hover:opacity-90"
+                      style={{
+                        backgroundColor: "var(--site-accent)",
+                        color: "var(--site-accent-ink)",
+                      }}
+                    >
+                      <Sparkles className="h-3.5 w-3.5" />
+                      Launch Studio Agents
+                      <ArrowRight className="h-3.5 w-3.5" />
                     </Link>
-                    <Button
+                    <button
                       type="button"
-                      variant="outline"
                       onClick={() => setTab("ai")}
-                      className="w-full"
+                      className="inline-flex h-9 w-full items-center justify-center gap-2 border border-[var(--site-border-strong)] bg-[var(--site-bg)] text-xs font-medium text-[var(--site-ink)] transition-colors hover:bg-[var(--site-elevated)] cursor-pointer"
                     >
                       <Cpu className="h-3.5 w-3.5" />
-                      Configure AI Engine
-                    </Button>
+                      {aiConnected
+                        ? `Configure AI (${aiStatus?.provider === "ollama" ? "Ollama" : "API"})`
+                        : "Configure Optional AI Engine"}
+                    </button>
                   </div>
                 </div>
               </aside>

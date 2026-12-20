@@ -74,7 +74,11 @@ export function AiEngineSettings() {
       if (!res.ok || !data.settings) throw new Error(data.error || "Save failed");
       apply(data.settings);
       const urlDropped = form.externalBaseUrl.trim() && !data.settings.externalBaseUrl;
-      setNotice(urlDropped ? "Saved, but the external URL was not valid (use http:// or https://)." : "AI settings saved.");
+      setNotice(
+        urlDropped
+          ? "Saved, but the external URL was not valid (use http:// or https://)."
+          : "AI settings saved."
+      );
       await runTest();
     } catch (err) {
       setNotice(err instanceof Error ? err.message : "Save failed");
@@ -85,7 +89,10 @@ export function AiEngineSettings() {
 
   if (!form) {
     return (
-      <section id="ai-engine" className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-5 text-xs text-zinc-400">
+      <section
+        id="ai-engine"
+        className="border border-[var(--site-border)] bg-[var(--site-surface)] p-5 text-xs text-[var(--site-muted)]"
+      >
         Loading AI settings...
       </section>
     );
@@ -96,12 +103,17 @@ export function AiEngineSettings() {
   const modelOptions = status?.provider === form.provider ? status.models : [];
 
   return (
-    <section id="ai-engine" className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-5 space-y-4">
-      <div className="flex items-center gap-2">
-        <Cpu className="h-4 w-4 text-amber-400" />
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-100">AI Engine</h2>
+    <section
+      id="ai-engine"
+      className="border border-[var(--site-border)] bg-[var(--site-surface)] p-5 space-y-5"
+    >
+      <div className="flex flex-wrap items-center gap-2">
+        <Cpu className="h-4 w-4 text-[var(--site-accent-text)]" />
+        <h2 className="font-mono text-xs font-semibold uppercase tracking-wider text-[var(--site-ink)]">
+          AI Engine
+        </h2>
         <div className="ml-auto flex items-center gap-2">
-          <span className="text-[11px] text-zinc-400">Enable AI features</span>
+          <span className="text-[11px] text-[var(--site-muted)]">Enable AI features</span>
           <Switch checked={form.enabled} onCheckedChange={(v) => set("enabled", v)} />
         </div>
       </div>
@@ -109,11 +121,15 @@ export function AiEngineSettings() {
 
       <div className="space-y-1.5">
         <Label>Provider</Label>
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid gap-2 sm:grid-cols-2">
           {(
             [
               ["ollama", "Local Ollama", "Runs on this computer. Private, no API cost."],
-              ["openai_compatible", "External API", "Any OpenAI-compatible endpoint: cloud or a client's server."],
+              [
+                "openai_compatible",
+                "External API",
+                "Any OpenAI-compatible endpoint: cloud or a client's server.",
+              ],
             ] as [AiProvider, string, string][]
           ).map(([value, title, desc]) => (
             <button
@@ -121,22 +137,22 @@ export function AiEngineSettings() {
               type="button"
               onClick={() => set("provider", value)}
               className={cn(
-                "rounded-lg border p-2.5 text-left transition-colors",
+                "border p-3 text-left transition-colors cursor-pointer",
                 form.provider === value
-                  ? "border-amber-500/70 bg-amber-500/10"
-                  : "border-zinc-800 bg-zinc-950/40 hover:border-zinc-700"
+                  ? "border-[var(--site-accent)] bg-[var(--site-accent-soft)]"
+                  : "border-[var(--site-border)] bg-[var(--site-bg)] hover:border-[var(--site-border-strong)]"
               )}
             >
-              <div className="text-xs font-medium text-zinc-100">{title}</div>
-              <div className="text-[10px] text-zinc-400 mt-0.5">{desc}</div>
+              <div className="text-xs font-semibold text-[var(--site-ink)]">{title}</div>
+              <div className="mt-0.5 text-[11px] text-[var(--site-muted)]">{desc}</div>
             </button>
           ))}
         </div>
       </div>
 
       {/* Local Ollama (also the backup for External) */}
-      <div className="space-y-3 rounded-lg border border-zinc-800 p-3">
-        <div className="text-[11px] font-semibold text-zinc-300">
+      <div className="space-y-3 border border-[var(--site-border)] bg-[var(--site-bg)] p-4">
+        <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--site-body)]">
           Local Ollama{isExternal ? " (backup)" : ""}
         </div>
         <div className="space-y-1">
@@ -146,7 +162,7 @@ export function AiEngineSettings() {
             onChange={(e) => set("ollamaBaseUrl", e.target.value)}
             placeholder="http://127.0.0.1:11434"
           />
-          <p className="text-[10px] text-zinc-500">
+          <p className="text-[11px] text-[var(--site-muted)]">
             For Ollama on another machine, choose External API with http://HOST:11434/v1.
           </p>
         </div>
@@ -169,8 +185,10 @@ export function AiEngineSettings() {
       </div>
 
       {isExternal && (
-        <div className="space-y-3 rounded-lg border border-zinc-800 p-3">
-          <div className="text-[11px] font-semibold text-zinc-300">External API (OpenAI-compatible)</div>
+        <div className="space-y-3 border border-[var(--site-border)] bg-[var(--site-bg)] p-4">
+          <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--site-body)]">
+            External API (OpenAI-compatible)
+          </div>
           <div className="space-y-1">
             <Label>Base URL</Label>
             <Input
@@ -179,9 +197,10 @@ export function AiEngineSettings() {
               placeholder="https://api.openai.com/v1"
             />
             {REMOTE_HTTP.test(form.externalBaseUrl.trim()) && (
-              <p className="text-[10px] text-amber-300">
-                Plain http to another machine sends images{keySet || form.newApiKey ? " and the API key" : ""} unencrypted.
-                Use https unless this is a trusted local network.
+              <p className="text-[11px] text-[var(--site-accent-text)]">
+                Plain http to another machine sends images
+                {keySet || form.newApiKey ? " and the API key" : ""} unencrypted. Use https unless
+                this is a trusted local network.
               </p>
             )}
           </div>
@@ -194,12 +213,16 @@ export function AiEngineSettings() {
               autoComplete="off"
               value={form.newApiKey}
               onChange={(e) => set("newApiKey", e.target.value)}
-              placeholder={keySet ? `Saved (ends ${keyHint || "****"}). Type to replace.` : "Leave blank if the server needs none"}
+              placeholder={
+                keySet
+                  ? `Saved (ends ${keyHint || "****"}). Type to replace.`
+                  : "Leave blank if the server needs none"
+              }
             />
             {keySet && (
               <button
                 type="button"
-                className="text-[10px] text-zinc-400 hover:text-red-300"
+                className="text-[11px] text-[var(--site-muted)] hover:text-[var(--site-danger-ink)] cursor-pointer"
                 onClick={() => save({ clearExternalApiKey: true })}
               >
                 Remove saved key
@@ -222,15 +245,18 @@ export function AiEngineSettings() {
             listId="external-models-text"
             placeholder="optional"
           />
-          <label className="flex items-center justify-between gap-2 text-[11px] text-zinc-300">
+          <label className="flex items-center justify-between gap-2 text-xs text-[var(--site-body)]">
             If the external API fails, try local Ollama first
-            <Switch checked={form.useOllamaAsBackup} onCheckedChange={(v) => set("useOllamaAsBackup", v)} />
+            <Switch
+              checked={form.useOllamaAsBackup}
+              onCheckedChange={(v) => set("useOllamaAsBackup", v)}
+            />
           </label>
         </div>
       )}
 
-      <div className="flex items-end gap-3">
-        <div className="space-y-1 w-40">
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="w-40 space-y-1">
           <Label>Request timeout (seconds)</Label>
           <Input
             type="number"
@@ -240,28 +266,48 @@ export function AiEngineSettings() {
             onChange={(e) => set("requestTimeoutSec", Number(e.target.value))}
           />
         </div>
-        <p className="text-[10px] text-zinc-500 pb-1">
+        <p className="pb-1 text-[11px] text-[var(--site-muted)]">
           Vision models on a CPU-only laptop can take 1–3 minutes per plan.
         </p>
       </div>
 
-      <p className="text-[10px] text-zinc-500">
-        Every AI step has a fallback: if all providers fail, the built-in parser result is used, so imports never
-        block on AI.
+      <p className="text-[11px] text-[var(--site-muted)]">
+        Every AI step has a fallback: if all providers fail, the built-in parser result is used, so
+        imports never block on AI.
       </p>
 
       <Separator />
 
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" size="sm" onClick={() => save()} disabled={saving}>
+        <button
+          type="button"
+          onClick={() => save()}
+          disabled={saving}
+          className="inline-flex h-8 items-center gap-1.5 px-3 text-xs font-semibold transition-opacity hover:opacity-90 disabled:opacity-50 cursor-pointer"
+          style={{
+            backgroundColor: "var(--site-accent)",
+            color: "var(--site-accent-ink)",
+          }}
+        >
           {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
           Save AI settings
-        </Button>
-        <Button type="button" size="sm" variant="outline" onClick={runTest} disabled={testing}>
-          {testing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <PlugZap className="h-3.5 w-3.5" />}
+        </button>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={runTest}
+          disabled={testing}
+          className="rounded-none border-[var(--site-border-strong)] bg-[var(--site-bg)] text-[var(--site-ink)] hover:bg-[var(--site-elevated)]"
+        >
+          {testing ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : (
+            <PlugZap className="h-3.5 w-3.5" />
+          )}
           Test saved connection
         </Button>
-        {notice && <span className="text-[11px] text-zinc-300">{notice}</span>}
+        {notice && <span className="text-[11px] text-[var(--site-body)]">{notice}</span>}
       </div>
 
       {status && <StatusLine status={status} />}
@@ -274,27 +320,40 @@ function StatusLine({ status }: { status: AiStatus }) {
   const hasVision =
     !status.visionModel ||
     status.models.length === 0 ||
-    status.models.some((m) => m.name === status.visionModel || m.name.split(":")[0] === status.visionModel);
+    status.models.some(
+      (m) => m.name === status.visionModel || m.name.split(":")[0] === status.visionModel
+    );
   return (
     <div className="space-y-1 text-[11px]">
-      <div className={cn("flex items-center gap-1.5", status.connected ? "text-emerald-300" : "text-red-300")}>
-        {status.connected ? <CheckCircle2 className="h-3.5 w-3.5" /> : <XCircle className="h-3.5 w-3.5" />}
+      <div
+        className="flex items-center gap-1.5 font-medium"
+        style={{ color: status.connected ? "var(--site-success-ink)" : "var(--site-danger-ink)" }}
+      >
+        {status.connected ? (
+          <CheckCircle2 className="h-3.5 w-3.5" />
+        ) : (
+          <XCircle className="h-3.5 w-3.5" />
+        )}
         {status.connected
           ? `${name} connected${status.models.length ? ` · ${status.models.length} models` : ""}`
           : `${name} not connected`}
       </div>
-      {status.error && <div className="text-zinc-400">{status.error}</div>}
+      {status.error && <div className="text-[var(--site-muted)]">{status.error}</div>}
       {status.connected && !status.visionModel && (
-        <div className="text-amber-300">Set a vision model to use AI plan reading.</div>
+        <div className="text-[var(--site-accent-text)]">Set a vision model to use AI plan reading.</div>
       )}
       {status.connected && status.visionModel && !hasVision && (
-        <div className="text-amber-300">
+        <div className="text-[var(--site-accent-text)]">
           Vision model &quot;{status.visionModel}&quot; is not in the server&apos;s list.
           {status.provider === "ollama" ? ` Run: ollama pull ${status.visionModel}` : ""}
         </div>
       )}
       {status.backup && (
-        <div className={status.backup.connected ? "text-emerald-300/80" : "text-zinc-400"}>
+        <div
+          style={{
+            color: status.backup.connected ? "var(--site-success-ink)" : "var(--site-muted)",
+          }}
+        >
           Ollama backup: {status.backup.connected ? "ready" : status.backup.error || "not reachable"}
         </div>
       )}
@@ -320,7 +379,12 @@ function ModelField({
   return (
     <div className="space-y-1">
       <Label>{label}</Label>
-      <Input value={value} onChange={(e) => onChange(e.target.value)} list={listId} placeholder={placeholder} />
+      <Input
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        list={listId}
+        placeholder={placeholder}
+      />
       <datalist id={listId}>
         {options.map((o) => (
           <option key={o} value={o} />
