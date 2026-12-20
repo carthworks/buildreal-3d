@@ -17,6 +17,7 @@ import {
   HelpCircle,
   Home,
   Layers,
+  MapPin,
   PanelLeft,
   PanelRight,
   PencilLine,
@@ -44,6 +45,7 @@ interface TopToolbarProps {
   onOpenExport: () => void;
   onOpenAnalysis?: () => void;
   onOpenAgents?: () => void;
+  onOpenSiteLocation?: () => void;
   onOpenVideo?: () => void;
   onOpenWelcome?: () => void;
   onQuickSave: () => Promise<void>;
@@ -95,6 +97,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
   onOpenVideo,
   onOpenAnalysis,
   onOpenAgents,
+  onOpenSiteLocation,
   onOpenWelcome,
   onQuickSave,
   onRenderedImage,
@@ -373,6 +376,25 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
 
       {/* 3 · Analyse and share */}
       <div className="flex shrink-0 items-center gap-1.5">
+        {onOpenSiteLocation && (
+          <Button
+            variant="outline"
+            size="default"
+            onClick={onOpenSiteLocation}
+            className="rounded-sm border-[#282b31] bg-[#16181c] text-[#f4f2ec] hover:bg-[#1d2026]"
+            title="Place construction on a real Google Maps / satellite location"
+          >
+            <MapPin
+              className="h-3.5 w-3.5"
+              style={{
+                color: project.site?.location?.showSatelliteGround
+                  ? "#34d399"
+                  : "var(--site-accent-text, #fbbf24)",
+              }}
+            />
+            <span className="hidden xl:inline">Site Map</span>
+          </Button>
+        )}
         {onOpenAgents && settings.agentsShowToolbarButton !== false && (
           <Button
             variant="outline"

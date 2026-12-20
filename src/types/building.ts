@@ -279,6 +279,26 @@ export interface LightingConfig {
   exteriorLightsOn: boolean;
 }
 
+export type SiteLocationSource =
+  | "google_url"
+  | "address"
+  | "ip"
+  | "gps"
+  | "coords";
+
+export interface SiteLocation {
+  lat: number;
+  lng: number;
+  address: string;
+  areaLabel?: string;
+  source: SiteLocationSource;
+  zoom: number; // 17..20 (default 19)
+  plotOffsetX: number; // meters East (+) / West (-) on North-up satellite map
+  plotOffsetZ: number; // meters South (+) / North (-) on North-up satellite map
+  showSatelliteGround: boolean;
+  showRealNeighbors: boolean;
+}
+
 /** Site orientation and context. Optional so older saved projects still load. */
 export interface SiteConfig {
   /**
@@ -286,6 +306,7 @@ export interface SiteConfig {
    * 0 = plan up is North (default), 90 = North is to the right.
    */
   northAngleDeg: number;
+  location?: SiteLocation;
 }
 
 export interface BuildingProject {

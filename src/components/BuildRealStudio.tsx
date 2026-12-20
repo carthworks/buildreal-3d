@@ -135,6 +135,16 @@ const ShareMediaModal = dynamic(
   { ssr: false }
 );
 
+const SiteLocationModal = dynamic(
+  () =>
+    retryImport(() =>
+      import("@/components/dashboard/SiteLocationModal").then(
+        (mod) => mod.SiteLocationModal
+      )
+    ),
+  { ssr: false }
+);
+
 export const BuildRealStudio: React.FC = () => {
   const project = useBuildingStore((s) => s.project);
   const show2DEditor = useBuildingStore((s) => s.show2DEditor);
@@ -170,6 +180,7 @@ export const BuildRealStudio: React.FC = () => {
   const [showAgents, setShowAgents] = useState(false);
   const [showVideo, setShowVideo] = useState(false);
   const [showWelcome, setShowWelcome] = useState(false);
+  const [showSiteLocation, setShowSiteLocation] = useState(false);
   const [sharedMedia, setSharedMedia] = useState<ShareableMedia | null>(null);
   const [mobilePanel, setMobilePanel] = useState<"left" | "right" | null>(null);
 
@@ -346,6 +357,7 @@ export const BuildRealStudio: React.FC = () => {
         onOpenExport={() => setShowExport(true)}
         onOpenAnalysis={() => setShowAnalysis(true)}
         onOpenAgents={() => setShowAgents(true)}
+        onOpenSiteLocation={() => setShowSiteLocation(true)}
         onOpenVideo={() => setShowVideo(true)}
         onOpenWelcome={() => setShowWelcome(true)}
         onQuickSave={handleQuickSave}
@@ -370,6 +382,7 @@ export const BuildRealStudio: React.FC = () => {
           mobileOpen={mobilePanel === "left"}
           desktopCollapsed={leftCollapsed}
           onClose={() => setMobilePanel(null)}
+          onOpenSiteLocation={() => setShowSiteLocation(true)}
         />
         <main className="relative flex-1 min-w-0 h-full">
           <ErrorBoundary label="3D WebGL Viewport">
@@ -499,6 +512,19 @@ export const BuildRealStudio: React.FC = () => {
           <ShareMediaModal
             media={sharedMedia}
             onClose={handleCloseShareMedia}
+          />
+        </ErrorBoundary>
+      )}
+
+      {showSiteLocation && (
+        <ErrorBoundary
+          modal
+          label="Site & Location"
+          onClose={() => setShowSiteLocation(false)}
+        >
+          <SiteLocationModal
+            open={showSiteLocation}
+            onClose={() => setShowSiteLocation(false)}
           />
         </ErrorBoundary>
       )}

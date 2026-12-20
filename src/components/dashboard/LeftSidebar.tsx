@@ -15,6 +15,7 @@ import {
   FileUp,
   Home,
   Layers,
+  MapPin,
   Palette,
   Plus,
   Sparkles,
@@ -157,12 +158,14 @@ interface LeftSidebarProps {
   mobileOpen?: boolean;
   desktopCollapsed?: boolean;
   onClose?: () => void;
+  onOpenSiteLocation?: () => void;
 }
 
 export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   mobileOpen = false,
   desktopCollapsed = false,
   onClose,
+  onOpenSiteLocation,
 }) => {
   const activeTab = useBuildingStore((s) => s.activeSidebarTab);
   const setActiveTab = useBuildingStore((s) => s.setActiveSidebarTab);
@@ -976,6 +979,70 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
         {/* 7. LANDSCAPING & OUTDOOR ENVIRONMENT */}
         {activeTab === "landscaping" && (
           <div className="space-y-3">
+            {/* Real-World Site Location Card */}
+            <div className="rounded-sm border border-[#282b31] bg-[#16181c] p-2.5 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#f4f2ec]">
+                  <MapPin
+                    className="h-3.5 w-3.5"
+                    style={{
+                      color: project.site?.location?.showSatelliteGround
+                        ? "#34d399"
+                        : "var(--site-accent-text, #fbbf24)",
+                    }}
+                  />
+                  Real Site Map
+                </span>
+                {project.site?.location && (
+                  <span className="rounded-sm bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[9.5px] text-emerald-300">
+                    Active
+                  </span>
+                )}
+              </div>
+              {project.site?.location ? (
+                <>
+                  <p className="text-[11px] text-[#c8c6be] line-clamp-2">
+                    {project.site.location.areaLabel || project.site.location.address}
+                  </p>
+                  <p className="font-mono text-[10px] text-[#8f8e87]">
+                    {project.site.location.lat.toFixed(5)}, {project.site.location.lng.toFixed(5)} · Z{project.site.location.zoom}
+                  </p>
+                  <div className="flex items-center justify-between pt-0.5">
+                    <Label className="text-[11px] text-[#c8c6be]">Satellite ground</Label>
+                    <Switch
+                      checked={project.site.location.showSatelliteGround}
+                      onCheckedChange={(checked) =>
+                        updateSite({
+                          location: {
+                            ...project.site!.location!,
+                            showSatelliteGround: checked,
+                          },
+                        })
+                      }
+                    />
+                  </div>
+                </>
+              ) : (
+                <p className="text-[11px] text-[#8f8e87]">
+                  Place your house on a real Google Maps link, address, area, IP, or GPS plot.
+                </p>
+              )}
+              {onOpenSiteLocation && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="w-full"
+                  onClick={onOpenSiteLocation}
+                >
+                  <MapPin className="h-3.5 w-3.5" />
+                  {project.site?.location ? "Adjust Location & Alignment" : "Pick Real Location"}
+                </Button>
+              )}
+            </div>
+
+            <Separator />
+
             <h3 className="text-xs font-semibold text-zinc-100 uppercase tracking-wider">
               Site &amp; Landscaping
             </h3>

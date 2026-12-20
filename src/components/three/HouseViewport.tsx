@@ -208,6 +208,7 @@ const ArchitecturalScene: React.FC = () => {
           groundFloor={project.floors[0]}
           landscaping={project.landscaping}
           exteriorLightsOn={lighting.exteriorLightsOn}
+          site={project.site}
         />
 
         {/* Complete Multi-Floor Architectural Building */}

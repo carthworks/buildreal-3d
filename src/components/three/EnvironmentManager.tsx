@@ -1,14 +1,16 @@
 "use client";
 
 import React, { useMemo } from "react";
-import { Bounds2D, FloorData, LandscapingConfig } from "@/types/building";
+import { Bounds2D, FloorData, LandscapingConfig, SiteConfig } from "@/types/building";
 import { getArchitecturalTexture } from "@/lib/materialManager";
+import { RealSiteContext } from "@/components/three/RealSiteContext";
 
 interface EnvironmentManagerProps {
   buildingBounds: Bounds2D;
   groundFloor: FloorData;
   landscaping: LandscapingConfig;
   exteriorLightsOn: boolean;
+  site?: SiteConfig;
 }
 
 const CANOPY_PALETTE = [
@@ -193,7 +195,10 @@ export const EnvironmentManager: React.FC<EnvironmentManagerProps> = ({
   groundFloor,
   landscaping,
   exteriorLightsOn,
+  site,
 }) => {
+  const realLocation = site?.location?.showSatelliteGround ? site.location : null;
+  const hasRealMap = Boolean(realLocation);
   const naturalGroundTex = useMemo(
     () => getArchitecturalTexture("natural_ground", 26, 26),
     []
@@ -235,18 +240,27 @@ export const EnvironmentManager: React.FC<EnvironmentManagerProps> = ({
 
   return (
     <group name="environment_landscape">
-      {/* Extended Neighborhood Terrain (Sunlit Natural Earth + Patchy Organic Grass) */}
-      <mesh position={[plotCx, -0.18, plotCz]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-        <planeGeometry args={[180, 180]} />
-        <meshStandardMaterial
-          color="#d8ccb8"
-          map={naturalGroundTex.map}
-          bumpMap={naturalGroundTex.bumpMap}
-          bumpScale={naturalGroundTex.bumpScale}
-          roughnessMap={naturalGroundTex.roughnessMap}
-          roughness={0.96}
+      {/* Real-world Satellite Ground & OSM 3D Neighbors (when placed on a real site) */}
+      {realLocation ? (
+        <RealSiteContext
+          location={realLocation}
+          northAngleDeg={site?.northAngleDeg ?? 0}
+          buildingBounds={buildingBounds}
         />
-      </mesh>
+      ) : (
+        /* Extended Neighborhood Terrain (Sunlit Natural Earth + Patchy Organic Grass) */
+        <mesh position={[plotCx, -0.18, plotCz]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+          <planeGeometry args={[180, 180]} />
+          <meshStandardMaterial
+            color="#d8ccb8"
+            map={naturalGroundTex.map}
+            bumpMap={naturalGroundTex.bumpMap}
+            bumpScale={naturalGroundTex.bumpScale}
+            roughnessMap={naturalGroundTex.roughnessMap}
+            roughness={0.96}
+          />
+        </mesh>
+      )}
 
       {/* Residential Grass Lawn Plot */}
       {landscaping.showLawn && (
@@ -263,7 +277,8 @@ export const EnvironmentManager: React.FC<EnvironmentManagerProps> = ({
         </mesh>
       )}
 
-      {/* Paved Front Asphalt Street, Concrete Curb & Jointed Sidewalk */}
+      {/* Paved Front Asphalt Street, Concrete Curb & Jointed Sidewalk (hidden when real satellite map supplies streets) */}
+      {!hasRealMap && (
       <group position={[plotCx, -0.11, plotMaxZ + 4.4]}>
         <mesh receiveShadow>
           <boxGeometry args={[120, 0.12, 6.4]} />
@@ -294,6 +309,7 @@ export const EnvironmentManager: React.FC<EnvironmentManagerProps> = ({
           <meshStandardMaterial color="#b4b0a8" roughness={0.88} />
         </mesh>
       </group>
+      )}
 
       {/* Travertine/Cobble Paver Driveway */}
       {landscaping.showDriveway && (
@@ -544,8 +560,8 @@ export const EnvironmentManager: React.FC<EnvironmentManagerProps> = ({
         </group>
       )}
 
-      {/* Detailed Neighboring Context Residences */}
-      {landscaping.showNeighbors && (
+      {/* Detailed Neighboring Context Residences (replaced by real OSM blocks when satellite ground is active) */}
+      {landscaping.showNeighbors && !hasRealMap && (
         <group>
           <group position={[plotMinX - 10.5, 0, plotCz - 1]}>
             {/* Concrete plinth base */}
