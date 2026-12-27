@@ -80,6 +80,9 @@ export type LightingPreset = "day" | "evening" | "sunset" | "night";
 
 export type RenderQuality = "low" | "medium" | "high" | "ultra";
 
+/** Colour look applied by the effects pipeline (Medium quality and above). */
+export type ColorGrade = "neutral" | "warm" | "brochure" | "cool";
+
 export type CameraPreset =
   | "exterior"
   | "interior"

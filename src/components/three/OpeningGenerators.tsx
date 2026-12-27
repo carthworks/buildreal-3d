@@ -12,6 +12,8 @@ interface OpeningGeneratorProps {
   onSelect: () => void;
   clippingPlanes?: THREE.Plane[];
   interiorLightsOn?: boolean;
+  /** 0..1 warm interior glow seen through the glass after dark. */
+  nightGlow?: number;
 }
 
 /**
@@ -26,7 +28,10 @@ export const OpeningMesh: React.FC<OpeningGeneratorProps> = ({
   onSelect,
   clippingPlanes = [],
   interiorLightsOn = true,
+  nightGlow = 0,
 }) => {
+  // Lit rooms read through the glass at night: warm emissive, a little less see-through.
+  const glow = Math.max(0, Math.min(1, nightGlow));
   const transform = useMemo(() => {
     const dx = wall.end[0] - wall.start[0];
     const dz = wall.end[1] - wall.start[1];
@@ -281,13 +286,15 @@ export const OpeningMesh: React.FC<OpeningGeneratorProps> = ({
                     <meshPhysicalMaterial
                       color="#1c2e3d"
                       transparent
-                      opacity={0.42}
+                      opacity={0.42 + glow * 0.3}
                       roughness={0.04}
                       metalness={0.18}
                       reflectivity={1}
                       clearcoat={1}
                       clearcoatRoughness={0.04}
-                      envMapIntensity={2.2}
+                      envMapIntensity={2.2 - glow * 1.4}
+                      emissive="#ffb35c"
+                      emissiveIntensity={glow * 1.5}
                       clippingPlanes={clippingPlanes}
                     />
                   </mesh>
@@ -509,13 +516,15 @@ export const OpeningMesh: React.FC<OpeningGeneratorProps> = ({
         <meshPhysicalMaterial
           color="#1c2e3d"
           transparent
-          opacity={0.44}
+          opacity={0.44 + glow * 0.3}
           roughness={0.04}
           metalness={0.18}
           reflectivity={1}
           clearcoat={1}
           clearcoatRoughness={0.04}
-          envMapIntensity={2.2}
+          envMapIntensity={2.2 - glow * 1.4}
+          emissive="#ffb35c"
+          emissiveIntensity={glow * 1.5}
           clippingPlanes={clippingPlanes}
         />
       </mesh>

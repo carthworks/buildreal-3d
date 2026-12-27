@@ -23,6 +23,7 @@ It runs locally on the desktop. AI features use a local model through Ollama, or
 ## What's new
 **December 2026**
 
+- **Rendering effects:** on Medium quality and above, lamps and lit windows glow after dark (bloom), shadows are fitted to the plot and redrawn only when something changes, High and Ultra add soft corner shading (ambient occlusion), and you can pick a colour look (Neutral, Warm evening, Bright brochure, Cool modern) and a lens vignette. Pictures, PDFs and videos use the same look. Videos get optional camera motion blur, and `Shift+P` shows a performance panel. See [Rendering quality](#rendering-quality).
 - **Home page & latest updates (`/`):** Dedicated landing hub with release highlights, live AI/offline engine status, and direct launches into `/studio`, Studio Agents (`/studio?panel=agents`), 2D Scratch Editor (`/studio?mode=scratch`), `/how-to`, and `/settings`.
 - **Studio Agents (AI + Offline Deterministic):** Four built-in architectural specialists (**Design Copilot**, **Interior & Facade Styler** with 5 instant themes, **Vastu & Audit**, and **BOQ Advisor**) powered by local Ollama or any OpenAI-compatible text model, with complete non-AI deterministic fallbacks and `Ctrl+Z` undo.
 - **Video & Reels:** export drone-orbit and day-to-night MP4s for Instagram Reels, YouTube Shorts, WhatsApp Status or client meetings, with your title, brand label and contact end card. See [Video](#video).
@@ -51,6 +52,7 @@ It runs locally on the desktop. AI features use a local model through Ollama, or
 - Multi-floor stacking, isolated and exploded views, roof styles, railings and staircases.
 - Facade materials and colours, auto-furnishing, site and landscaping, vehicles in parking bays.
 - Day, evening, dusk and night lighting, camera presets, section cut, measuring and first-person walkthrough.
+- Effects pipeline on Medium and above: bloom on lamps, warm window glow at night, fitted shadows, ambient occlusion on High/Ultra, colour looks and vignette.
 
 ### Analysis
 - **Cost estimate (BOQ) in ₹:** quantities measured from the drawing (brickwork net of openings, plaster, flooring by finish, slabs, doors, windows), priced from an editable rate card with Chennai 2026 defaults. Shows cost per sq ft and a material list (cement bags, steel, sand, aggregate, bricks); exports CSV and PDF.
@@ -144,12 +146,29 @@ Open **Video** in the top toolbar (or **Export → Video & Reels**), pick the fo
 
 - **Shots:** the drone orbit makes one full turn from above, starting from the current 3D view; day to night pushes in slowly while the lighting blends from day to night and the lights come on. Camera distance and lens are worked out from the building's size and the video's shape, so the house fills a tall Reel as well as a wide frame.
 - **Rendering:** every frame is rendered off screen at the full video size and encoded with the browser's built-in H.264 encoder (WebCodecs) into an MP4 (`mp4-muxer`). Because frames don't depend on real time, videos are smooth on any PC; slower machines just take longer (about 1–3 minutes for a 15 s 1080p reel on a normal laptop).
+- **Motion blur:** with **Camera motion blur** on, each drone-orbit frame averages five sub-frames across half the frame time (a 180° shutter), like a real camera. It takes longer to render; turn it off for quick drafts.
 - **Overlays:** the title, brand label and end card are drawn on each frame from the Settings details.
 - The project and its undo history are not changed by rendering. Code: `src/lib/video/` and `src/components/dashboard/VideoExportModal.tsx`.
 
 The day-to-night shot blends the sky, sun and lights smoothly over the clip:
 
 ![Day, evening, dusk and night frames from a 16:9 day-to-night clip](./docs/images/video-day-to-night.jpg)
+
+### Rendering quality
+Choose the tier under **Section Cut & Quality** in the right panel.
+
+| Tier | Shadows | Effects |
+| --- | --- | --- |
+| Low | Off | None (fastest, for slow laptops) |
+| Medium | 1024 px | Bloom, colour look, vignette |
+| High | 2048 px | + ambient occlusion (half resolution) |
+| Ultra | 4096 px | + full-resolution ambient occlusion, 8× MSAA |
+
+- **Shadows** are fitted to a sphere around the house and garden, so their detail goes to the building instead of empty ground, and they are redrawn only when the project, view or lighting changes (plus a slow refresh for anything that loads late). Orbiting the camera costs no shadow work.
+- **Bloom** is faint in daylight and strong at night, so lamps, car lights and lit windows glow after dark.
+- **Colour looks** are applied after the same filmic (ACES) tone curve as before, so Neutral matches the Low tier's brightness.
+- Exports and videos render through the same pipeline (`src/lib/render/frameRenderer.ts`), so they match the viewport. Code: `src/components/three/PostFX.tsx`, `RenderHelpers.tsx`, `LightingManager.tsx`.
+- Press `Shift+P` for frame rate, draw calls and triangles.
 
 ## Keyboard shortcuts
 
@@ -161,6 +180,7 @@ The day-to-night shot blends the sky, sun and lights smoothly over the clip:
 | `W` `A` `S` `D` or arrows (+`Shift`) | Walk (faster) in Walk mode |
 | `Ctrl+Z` / `Ctrl+Y` | Undo / redo |
 | `Ctrl+S` | Save the project |
+| `Shift+P` | Show or hide the performance panel |
 
 **2D editor**
 
@@ -231,7 +251,8 @@ Everything stays on the computer running the app.
     │   ├── ai/                # providers, agentContract, agentFallback, applyAgentActions, planSemantics, fusePlan, dimensions
     │   ├── analysis/          # take-off, estimate (BOQ), Vastu, PDF report
     │   ├── drawings/          # elevations, schedule, DXF, drawing set, PDF writer
-    │   ├── video/             # shot camera paths, day-to-night lighting, title/end cards, MP4 renderer
+    │   ├── video/             # shot camera paths, day-to-night lighting, title/end cards, MP4 renderer, motion blur
+    │   ├── render/            # shared frame renderer (effects) and colour looks
     │   ├── floorPlanParser.ts # SVG / DXF / raster parsing
     │   ├── planMiniature.ts   # plan inset for renders
     │   └── exportManager.ts   # 3D, PNG and presentation exports
@@ -247,8 +268,8 @@ Everything stays on the computer running the app.
 | Vastu zones or elevation names look wrong | Set the real North in Estimate & Vastu or the 2D editor. |
 | Video export says the browser can't encode video | Use the desktop app, Chrome or Edge; if 4K fails, choose 1080p. |
 | End card or renders miss your phone or logo | Fill them in under **Settings** and save. |
-| 3D view is slow | Lower **Rendering Quality** in the right panel; raise it before rendering. |
+| 3D view is slow | Lower **Rendering Quality** in the right panel (Low turns the effects off); press `Shift+P` to check the frame rate. Raise it before rendering. |
 | PDF import fails after a fresh clone | Run `npm install` again so the pdf.js worker is copied into `public/`. |
 
 ## Tech stack
-Next.js 15 (App Router), React 19, TypeScript · Three.js, React Three Fiber, drei · Zustand, Zod, React Hook Form · Tailwind CSS v4, Radix UI, Lucide · pdf.js · WebCodecs + mp4-muxer.
+Next.js 15 (App Router), React 19, TypeScript · Three.js, React Three Fiber, drei · Zustand, Zod, React Hook Form · Tailwind CSS v4, Radix UI, Lucide · pdf.js · postprocessing + N8AO (effects) · WebCodecs + mp4-muxer.

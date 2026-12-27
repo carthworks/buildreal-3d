@@ -15,6 +15,23 @@ export interface ReleaseUpdate {
 
 export const RELEASE_UPDATES: ReleaseUpdate[] = [
   {
+    id: "render-effects",
+    version: "2.4.0",
+    date: "December 2026",
+    badge: "New · Rendering",
+    title: "Glowing lights, sharper shadows and colour looks",
+    summary:
+      "Medium quality and above now render through an effects pipeline: lamps and lit windows glow after dark, shadows are sharper and cheaper, and every picture, PDF and video can carry a colour look.",
+    highlights: [
+      "Bloom on lamps and warm window glow at night",
+      "Shadows fitted to your plot and redrawn only when something changes; soft corner shading on High and Ultra",
+      "Colour looks (Neutral, Warm evening, Bright brochure, Cool modern) and a lens vignette",
+      "Gradient night sky, camera motion blur in videos, and a Shift+P performance panel",
+    ],
+    ctaLabel: "Open the studio",
+    ctaHref: "/studio",
+  },
+  {
     id: "studio-agents",
     version: "2.4.0",
     date: "December 2026",

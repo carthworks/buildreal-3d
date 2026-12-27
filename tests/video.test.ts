@@ -1,6 +1,6 @@
 /** Video timeline, sizes, camera framing and day-to-night lighting. Run: npx tsx tests/video.test.ts */
 import * as THREE from "three";
-import { planTimeline, videoSize, VIDEO_FORMATS } from "@/lib/video/types";
+import { motionBlurTimes, planTimeline, videoSize, MOTION_BLUR_SAMPLES, VIDEO_FORMATS } from "@/lib/video/types";
 import { dayNightMix, lightingAtMix } from "@/lib/video/lighting";
 import { dayNightPose, droneOrbitPose, fovForAspect, type SceneFrame } from "@/lib/video/shots";
 
@@ -65,6 +65,19 @@ for (const f of VIDEO_FORMATS) {
     check(`${f.id} ${name}: house fills a good part of the frame`, worstY >= 0.35 || worstX >= 0.55, `y ${worstY.toFixed(2)} x ${worstX.toFixed(2)}`);
     check(`${f.id} ${name}: camera stays outside the house`, minDist > 9, minDist.toFixed(1));
   }
+}
+// Motion blur sub-frames
+{
+  const mid = motionBlurTimes(100, 301);
+  check("motion blur takes the configured samples", mid.length === MOTION_BLUR_SAMPLES);
+  const centre = mid.reduce((a, b) => a + b, 0) / mid.length;
+  check("motion blur is centred on the frame", Math.abs(centre - 100 / 300) < 1e-9, centre.toFixed(5));
+  check("motion blur spans half a frame", Math.abs((mid[mid.length - 1] - mid[0]) * 300 - 0.5) < 1e-9);
+  check("motion blur times rise", mid.every((t, i) => i === 0 || t > mid[i - 1]));
+  const first = motionBlurTimes(0, 301);
+  const last = motionBlurTimes(300, 301);
+  check("motion blur stays inside the shot", first[0] === 0 && last[last.length - 1] === 1);
+  check("single-frame shot does not blur", motionBlurTimes(0, 1).length === 1);
 }
 check("tall frames use a wider lens", fovForAspect(9 / 16) > fovForAspect(16 / 9));
 

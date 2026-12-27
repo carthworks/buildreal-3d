@@ -41,6 +41,28 @@ export interface VideoOptions {
   endCard: { enabled: boolean };
   /** Small brand label in the corner during the shots. */
   brandBug: boolean;
+  /**
+   * Film-style motion blur on camera moves: each frame averages a few
+   * sub-frames across half the frame time (a 180° shutter).
+   */
+  motionBlur?: boolean;
+}
+
+/** Sub-frames averaged per video frame when motion blur is on. */
+export const MOTION_BLUR_SAMPLES = 5;
+/** Fraction of the frame interval the virtual shutter stays open. */
+export const MOTION_BLUR_SHUTTER = 0.5;
+
+/** Shot times (0..1 along the shot) that one blurred frame averages. */
+export function motionBlurTimes(frame: number, frames: number, samples = MOTION_BLUR_SAMPLES, shutter = MOTION_BLUR_SHUTTER): number[] {
+  const span = Math.max(1, frames - 1);
+  if (samples <= 1 || frames <= 1) return [frames > 1 ? frame / span : 0];
+  const out: number[] = [];
+  for (let k = 0; k < samples; k++) {
+    const offset = (k / (samples - 1) - 0.5) * shutter;
+    out.push(Math.min(1, Math.max(0, (frame + offset) / span)));
+  }
+  return out;
 }
 
 /** Even pixel size for a format and quality (encoders need even sizes). */

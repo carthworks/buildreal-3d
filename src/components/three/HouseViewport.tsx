@@ -32,6 +32,14 @@ import { EnvironmentManager } from "@/components/three/EnvironmentManager";
 import { LightingManager } from "@/components/three/LightingManager";
 import { CameraAndWalkthrough } from "@/components/three/CameraAndWalkthrough";
 import { registerSceneExportHandles } from "@/lib/exportManager";
+import { renderSceneFrame } from "@/lib/render/frameRenderer";
+import { PostFX } from "@/components/three/PostFX";
+import {
+  PerfOverlay,
+  PerfProbe,
+  ShadowUpdater,
+  usePerfToggle,
+} from "@/components/three/RenderHelpers";
 import { useVideoRenderStore } from "@/store/useVideoRenderStore";
 import { mToFt } from "@/lib/utils";
 
@@ -46,7 +54,7 @@ const ExportBridge: React.FC<{
       getBuildingGroup: () => buildingRef.current,
       getFloorGroup: (floorId) => floorRefs.current[floorId] ?? null,
       captureScreenshot: () => {
-        gl.render(scene, camera);
+        renderSceneFrame(gl, scene, camera);
         return gl.domElement.toDataURL("image/png", 1.0);
       },
       getRenderContext: () => ({ gl, scene, camera, setFrameloop }),
@@ -57,7 +65,13 @@ const ExportBridge: React.FC<{
   return null;
 };
 
-const ArchitecturalScene: React.FC = () => {
+/** 0 = daylight, 1 = full night; drives bloom strength and window glow. */
+function nightnessOf(preset: string, paletteMix: number | null | undefined): number {
+  if (typeof paletteMix === "number") return THREE.MathUtils.clamp((paletteMix - 0.45) / 0.45, 0, 1);
+  return preset === "night" ? 1 : preset === "sunset" ? 0.4 : preset === "evening" ? 0.25 : 0;
+}
+
+const ArchitecturalScene: React.FC<{ perfOpen: boolean }> = ({ perfOpen }) => {
   const project = useBuildingStore((s) => s.project);
   const view = useBuildingStore((s) => s.view);
   // While a video renders, lighting may be animated without touching the project.
@@ -105,6 +119,23 @@ const ArchitecturalScene: React.FC = () => {
       0
     );
   }, [project.floors]);
+
+  // Sphere around house + garden plot (same margins the environment uses).
+  const plotMargin = project.landscaping.plotMargin;
+  const shadowFocus = useMemo(() => {
+    const b = buildingBounds;
+    const minX = b.minX - plotMargin * 0.72;
+    const maxX = b.maxX + plotMargin * 0.72;
+    const minZ = b.minZ - plotMargin * 0.6;
+    const maxZ = b.maxZ + plotMargin * 0.92;
+    const h = totalHeight + 2.5; // roof, parapet, trees
+    const center: [number, number, number] = [(minX + maxX) / 2, h / 2, (minZ + maxZ) / 2];
+    const radius = Math.hypot((maxX - minX) / 2, (maxZ - minZ) / 2, h / 2) + 1.5;
+    return { center, radius };
+  }, [buildingBounds, plotMargin, totalHeight]);
+
+  const nightness = nightnessOf(lighting.preset, paletteMix);
+  const windowGlow = lighting.interiorLightsOn ? nightness : 0;
 
   // Horizontal section cut clipping plane
   const clippingPlanes = useMemo(() => {
@@ -177,7 +208,19 @@ const ArchitecturalScene: React.FC = () => {
         lighting={lighting}
         quality={view.renderQuality}
         paletteMix={paletteMix ?? undefined}
+        shadowFocus={shadowFocus}
       />
+
+      {view.renderQuality !== "low" && <ShadowUpdater />}
+      {view.renderQuality !== "low" && (
+        <PostFX
+          quality={view.renderQuality}
+          grade={view.colorGrade}
+          vignette={view.vignette}
+          nightness={nightness}
+        />
+      )}
+      {perfOpen && <PerfProbe />}
 
       <CameraAndWalkthrough
         buildingBounds={buildingBounds}
@@ -302,6 +345,7 @@ const ArchitecturalScene: React.FC = () => {
                       }
                       clippingPlanes={clippingPlanes}
                       interiorLightsOn={lighting.interiorLightsOn}
+                      nightGlow={windowGlow}
                     />
                   );
                 })}
@@ -521,6 +565,7 @@ export const HouseViewport: React.FC<HouseViewportProps> = ({
   const activeFloorIndex = useBuildingStore((s) => s.view.activeFloorIndex);
   const videoRendering = useVideoRenderStore((s) => s.rendering);
   const settings = useSettingsStore((s) => s.settings);
+  const perfOpen = usePerfToggle();
 
   const collisionRecords = useMemo(() => {
     const visibleFloors =
@@ -610,8 +655,10 @@ export const HouseViewport: React.FC<HouseViewportProps> = ({
           toneMappingExposure: 1.08,
         }}
       >
-        <ArchitecturalScene />
+        <ArchitecturalScene perfOpen={perfOpen} />
       </Canvas>
+
+      <PerfOverlay open={perfOpen} quality={renderQuality} />
 
       {/* Brand & Designer Watermark Pill */}
       {settings.showViewportWatermark && (

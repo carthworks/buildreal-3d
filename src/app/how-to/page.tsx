@@ -268,6 +268,8 @@ const CHAPTERS: Chapter[] = [
           "Fine-tune with the Sun Azimuth and Sun Elevation sliders.",
           "Switch Interior LED Lights and Outdoor & Car Lights on or off.",
           "Under Section Cut & Quality, choose the rendering quality. Lower it on a slow computer; raise it before a render.",
+          "Medium and above add glow around lit lamps and windows at night, a colour look and a soft lens vignette. High and Ultra also add soft contact shading in corners.",
+          "Pick a Colour Look (Neutral, Warm evening, Bright brochure or Cool modern) and switch Lens Vignette on or off. Pictures, PDFs and videos use the same look.",
         ],
       },
       {
@@ -361,6 +363,7 @@ const CHAPTERS: Chapter[] = [
           "Pick a format (Reel 9:16, Landscape 16:9, Square 1:1, Portrait post 4:5), a length (15, 30 or 60 seconds) and a quality (Draft, 1080p or 4K).",
           "Choose the shots. Drone orbit circles the house from above; Day to night pushes in slowly while the sun sets and the lights come on. With both on, they share the length.",
           "Edit the title and subtitle for the opening shot. The end card uses the firm name, phone, email and website from Settings.",
+          "Leave Camera motion blur on for smoother drone moves, like a real camera. Turn it off for a faster render.",
           "Click Render. A preview shows each frame as it's made, and the MP4 downloads when it finishes. Keep the window open until then.",
         ],
         tips: [
@@ -391,6 +394,7 @@ const VIEW_SHORTCUTS = [
   { keys: "Mouse drag (Walk)", action: "Look around" },
   { keys: "Ctrl+Z / Ctrl+Y", action: "Undo / redo" },
   { keys: "Ctrl+S", action: "Save the project" },
+  { keys: "Shift+P", action: "Show or hide the performance panel" },
   { keys: "← → / Esc", action: "Move through or close the welcome slides" },
 ];
 
@@ -448,7 +452,7 @@ const FAQS = [
   },
   {
     q: "The 3D view is slow.",
-    a: "Lower Rendering Quality in the right panel (Section Cut & Quality). Raise it again just before you render a picture or video.",
+    a: "Lower Rendering Quality in the right panel (Section Cut & Quality). Low turns the effects off. Press Shift+P to see the frame rate and draw calls. Raise the quality again just before you render a picture or video.",
   },
 ];
 

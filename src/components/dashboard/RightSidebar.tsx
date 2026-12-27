@@ -16,7 +16,9 @@ import {
 } from "lucide-react";
 import { useBuildingStore } from "@/store/useBuildingStore";
 import { detectFloorCollisions } from "@/lib/furnitureCollision";
+import { COLOR_GRADES } from "@/lib/render/colorGrades";
 import {
+  ColorGrade,
   InteriorFloorMaterialType,
   LightingPreset,
   RenderQuality,
@@ -906,6 +908,51 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
                     );
                   })}
                 </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex justify-between">
+                  <Label>Colour Look</Label>
+                  {view.renderQuality === "low" && (
+                    <span className="text-[10px] text-[#8f8e87]">Medium quality and up</span>
+                  )}
+                </div>
+                <div className="grid grid-cols-2 gap-1">
+                  {(Object.keys(COLOR_GRADES) as ColorGrade[]).map((g) => {
+                    const active = view.colorGrade === g;
+                    return (
+                      <button
+                        key={g}
+                        disabled={view.renderQuality === "low"}
+                        onClick={() => setView({ colorGrade: g })}
+                        style={
+                          active
+                            ? {
+                                backgroundColor: "var(--site-accent, #f59e0b)",
+                                color: "var(--site-accent-ink, #111214)",
+                              }
+                            : undefined
+                        }
+                        className={`rounded-sm py-1 text-[10px] font-medium cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 ${
+                          active
+                            ? "font-semibold"
+                            : "bg-[#16181c] text-[#8f8e87] hover:bg-[#1d2026] hover:text-[#f4f2ec]"
+                        }`}
+                      >
+                        {COLOR_GRADES[g].label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between">
+                <Label className="text-[#c8c6be]">Lens Vignette</Label>
+                <Switch
+                  checked={view.vignette}
+                  disabled={view.renderQuality === "low"}
+                  onCheckedChange={(checked) => setView({ vignette: checked })}
+                />
               </div>
             </div>
           </>

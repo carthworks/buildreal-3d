@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import { ArrayBufferTarget, Muxer } from "mp4-muxer";
 import { getSceneExportHandles } from "@/lib/exportManager";
+import { renderSceneFrame } from "@/lib/render/frameRenderer";
 import { useSettingsStore } from "@/store/useSettingsStore";
 import { useVideoRenderStore } from "@/store/useVideoRenderStore";
 import { drawBrandBug, drawEndCard, drawTitleOverlay, loadLogo, type CardContent } from "./cards";
@@ -11,6 +12,7 @@ import { azimuthOf, dayNightPose, droneOrbitPose, sceneFrameFromObject, type Cam
 import {
   TITLE_CARD_SEC,
   VIDEO_QUALITIES,
+  motionBlurTimes,
   planTimeline,
   videoSize,
   type VideoOptions,
@@ -144,6 +146,7 @@ export async function renderVideo(
         const i = seg.startFrame + f;
         const t = seg.frames > 1 ? f / (seg.frames - 1) : 0;
         let label = "";
+        let blurred = false;
 
         if (seg.shot === "end") {
           label = "End card";
@@ -158,7 +161,20 @@ export async function renderVideo(
               lightingActive = false;
               await sleep(32);
             }
-            applyPose(droneOrbitPose(frameInfo, width / height, startAzimuth, t));
+            if (opts.motionBlur) {
+              // Average sub-frames across the shutter interval (running mean).
+              const times = motionBlurTimes(f, seg.frames);
+              times.forEach((ts, k) => {
+                applyPose(droneOrbitPose(frameInfo, width / height, startAzimuth, ts));
+                renderSceneFrame(gl, scene, videoCam);
+                ctx.globalAlpha = 1 / (k + 1);
+                ctx.drawImage(gl.domElement, 0, 0, width, height);
+              });
+              ctx.globalAlpha = 1;
+              blurred = true;
+            } else {
+              applyPose(droneOrbitPose(frameInfo, width / height, startAzimuth, t));
+            }
           } else {
             label = "Day to night";
             const mix = dayNightMix(t);
@@ -168,8 +184,10 @@ export async function renderVideo(
             await sleep(24);
             applyPose(dayNightPose(frameInfo, width / height, startAzimuth, t));
           }
-          gl.render(scene, videoCam);
-          ctx.drawImage(gl.domElement, 0, 0, width, height);
+          if (!blurred) {
+            renderSceneFrame(gl, scene, videoCam);
+            ctx.drawImage(gl.domElement, 0, 0, width, height);
+          }
           lastCtx.drawImage(out, 0, 0);
 
           const timeSec = i / fps;

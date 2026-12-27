@@ -33,6 +33,7 @@ interface Prefs {
   subtitle: string;
   endEnabled: boolean;
   brandBug: boolean;
+  motionBlur: boolean;
 }
 
 const DEFAULT_PREFS: Prefs = {
@@ -44,6 +45,7 @@ const DEFAULT_PREFS: Prefs = {
   subtitle: "",
   endEnabled: true,
   brandBug: true,
+  motionBlur: true,
 };
 
 function loadPrefs(): Prefs {
@@ -185,6 +187,7 @@ export const VideoExportModal: React.FC<{ open: boolean; onClose: () => void }> 
       titleCard: { enabled: prefs.titleEnabled, title: title.trim() || project.name, subtitle: prefs.subtitle.trim() },
       endCard: { enabled: prefs.endEnabled },
       brandBug: prefs.brandBug,
+      motionBlur: prefs.motionBlur,
     };
     const controller = new AbortController();
     abortRef.current = controller;
@@ -412,6 +415,13 @@ export const VideoExportModal: React.FC<{ open: boolean; onClose: () => void }> 
                 <label className="flex items-center justify-between text-xs text-zinc-200">
                   <span>Brand label in the corner</span>
                   <Switch checked={prefs.brandBug} onCheckedChange={(v) => update({ brandBug: v })} disabled={rendering} aria-label="Brand label" />
+                </label>
+                <label className="flex items-center justify-between text-xs text-zinc-200">
+                  <span>
+                    Camera motion blur
+                    <span className="block text-[11px] text-zinc-500">Smoother drone moves; takes longer to render</span>
+                  </span>
+                  <Switch checked={prefs.motionBlur} onCheckedChange={(v) => update({ motionBlur: v })} disabled={rendering} aria-label="Camera motion blur" />
                 </label>
               </div>
             </section>

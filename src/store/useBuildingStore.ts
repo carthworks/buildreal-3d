@@ -16,6 +16,7 @@ import {
   MeasurementPoint,
   OpeningElement,
   RenderQuality,
+  ColorGrade,
   RoomElement,
   SelectedObjectRef,
   StaircaseElement,
@@ -66,6 +67,8 @@ export interface ViewState {
   showRoomLabels: boolean;
   showGrid: boolean;
   renderQuality: RenderQuality;
+  colorGrade: ColorGrade;
+  vignette: boolean;
   measureMode: boolean;
   measurements: MeasurementPoint[];
   zoomDelta: number;
@@ -356,6 +359,8 @@ export const useBuildingStore = create<BuildingStoreState>((set, get) => ({
     showRoomLabels: false,
     showGrid: false,
     renderQuality: "high",
+    colorGrade: "neutral",
+    vignette: true,
     measureMode: false,
     measurements: [],
     zoomDelta: 0,

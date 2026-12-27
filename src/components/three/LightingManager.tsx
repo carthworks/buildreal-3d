@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo } from "react";
+import React, { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import { ContactShadows, Environment, Lightformer, Sky, Stars } from "@react-three/drei";
 import { LightingConfig, RenderQuality } from "@/types/building";
@@ -14,6 +14,11 @@ interface LightingManagerProps {
    * interpolated instead of switching by preset, so a day-to-night shot is smooth.
    */
   paletteMix?: number;
+  /**
+   * Sphere around the plot (house + garden). The sun's shadow camera is fitted
+   * to it, so shadow texels are spent on the house instead of empty ground.
+   */
+  shadowFocus?: { center: [number, number, number]; radius: number };
 }
 
 const MIX_STOPS = [0, 0.4, 0.7, 1];
@@ -23,6 +28,7 @@ const PALETTE = {
   fog: ["#c7dff2", "#7e95ad", "#d98d68", "#0f172a"],
   hemiSky: ["#cfe8ff", "#cfe8ff", "#ffb07c", "#33476b"],
   hemiGround: ["#516143", "#516143", "#516143", "#151a24"],
+  skyTop: ["#4f8fd0", "#3d5f8f", "#5b5486", "#03060d"],
   zenith: ["#cce5ff", "#cce5ff", "#ff9e66", "#4f6d9e"],
   horizon: ["#fff0d8", "#fff0d8", "#ff8c4c", "#1e293b"],
   turbidity: [2.2, 3.8, 4.5, 4.5],
@@ -49,10 +55,82 @@ function mixNumber(stops: number[], mix: number): number {
   return stops[i] + (stops[i + 1] - stops[i]) * t;
 }
 
+const skyVertex = /* glsl */ `
+varying vec3 vDir;
+void main() {
+  vDir = normalize(position);
+  vec4 p = modelViewMatrix * vec4(position, 1.0);
+  gl_Position = projectionMatrix * p;
+}
+`;
+
+const skyFragment = /* glsl */ `
+uniform vec3 uTop;
+uniform vec3 uHorizon;
+uniform vec3 uSun;
+uniform vec3 uSunDir;
+uniform float uSunGlow;
+varying vec3 vDir;
+void main() {
+  vec3 d = normalize(vDir);
+  float h = clamp(d.y, 0.0, 1.0);
+  vec3 c = mix(uHorizon, uTop, pow(h, 0.55));
+  float s = max(dot(d, normalize(uSunDir)), 0.0);
+  c += uSun * (pow(s, 6.0) * 0.35 + pow(s, 64.0) * 0.9) * uSunGlow * (1.0 - h * 0.6);
+  gl_FragColor = vec4(c, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}
+`;
+
+/**
+ * Gradient sky used for night and for the day-to-night video blend, where the
+ * physical sky can't fade smoothly. Horizon colour matches the fog, so the
+ * ground melts into the sky instead of meeting it at a hard line.
+ */
+const GradientSkyDome: React.FC<{
+  top: string;
+  horizon: string;
+  sun: string;
+  sunDir: [number, number, number];
+  sunGlow: number;
+}> = ({ top, horizon, sun, sunDir, sunGlow }) => {
+  const material = useMemo(
+    () =>
+      new THREE.ShaderMaterial({
+        vertexShader: skyVertex,
+        fragmentShader: skyFragment,
+        side: THREE.BackSide,
+        depthWrite: false,
+        fog: false,
+        uniforms: {
+          uTop: { value: new THREE.Color() },
+          uHorizon: { value: new THREE.Color() },
+          uSun: { value: new THREE.Color() },
+          uSunDir: { value: new THREE.Vector3(0, 1, 0) },
+          uSunGlow: { value: 0 },
+        },
+      }),
+    []
+  );
+  useEffect(() => () => material.dispose(), [material]);
+  material.uniforms.uTop.value.set(top);
+  material.uniforms.uHorizon.value.set(horizon);
+  material.uniforms.uSun.value.set(sun);
+  material.uniforms.uSunDir.value.set(...sunDir);
+  material.uniforms.uSunGlow.value = sunGlow;
+  return (
+    <mesh material={material} renderOrder={-10} frustumCulled={false}>
+      <sphereGeometry args={[200, 32, 16]} />
+    </mesh>
+  );
+};
+
 export const LightingManager: React.FC<LightingManagerProps> = ({
   lighting,
   quality,
   paletteMix,
+  shadowFocus,
 }) => {
   const blended = typeof paletteMix === "number";
   const sunPosition = useMemo<[number, number, number]>(() => {
@@ -85,6 +163,26 @@ export const LightingManager: React.FC<LightingManagerProps> = ({
       ? 1024
       : 512;
 
+  // Fit the sun's shadow camera around the plot instead of a fixed ±26 m box.
+  const fit = useMemo(() => {
+    const center = shadowFocus?.center ?? [0, 0, 0];
+    const radius = THREE.MathUtils.clamp(shadowFocus?.radius ?? 26, 8, 60);
+    const len = Math.hypot(...sunPosition) || 1;
+    const dir = sunPosition.map((v) => v / len) as [number, number, number];
+    const dist = radius + 12;
+    return {
+      center: center as [number, number, number],
+      radius,
+      position: [
+        center[0] + dir[0] * dist,
+        center[1] + dir[1] * dist,
+        center[2] + dir[2] * dist,
+      ] as [number, number, number],
+      far: dist + radius + 4,
+    };
+  }, [shadowFocus, sunPosition]);
+  const sunTarget = useMemo(() => new THREE.Object3D(), []);
+
   const presetNight = lighting.preset === "night";
   const presetSunset = lighting.preset === "sunset";
   const presetEvening = lighting.preset === "evening";
@@ -105,6 +203,16 @@ export const LightingManager: React.FC<LightingManagerProps> = ({
   const hemiGround = pick(PALETTE.hemiGround, "#516143", "#516143", "#516143", "#151a24");
   const zenithColor = pick(PALETTE.zenith, "#cce5ff", "#cce5ff", "#ff9e66", "#4f6d9e");
   const horizonColor = pick(PALETTE.horizon, "#fff0d8", "#fff0d8", "#ff8c4c", "#1e293b");
+  const skyTop = pick(PALETTE.skyTop, "#4f8fd0", "#3d5f8f", "#5b5486", "#03060d");
+  const useDome = blended || presetNight;
+  const sunDirForDome = useMemo<[number, number, number]>(() => {
+    const len = Math.hypot(...skySunPosition) || 1;
+    return [skySunPosition[0] / len, skySunPosition[1] / len, skySunPosition[2] / len];
+  }, [skySunPosition]);
+  // Sun glow on the dome peaks around sunset and is gone by full night.
+  const sunGlow = blended
+    ? THREE.MathUtils.clamp(1 - Math.abs(mix - 0.6) / 0.3, 0, 1)
+    : 0;
   const turbidity = blended ? mixNumber(PALETTE.turbidity, mix) : isSunset ? 4.5 : isEvening ? 3.8 : 2.2;
   const rayleigh = blended ? mixNumber(PALETTE.rayleigh, mix) : isSunset ? 2.4 : isEvening ? 1.4 : 0.7;
   const lerpN = (dayV: number, nightV: number) => dayV + (nightV - dayV) * nightness;
@@ -117,9 +225,18 @@ export const LightingManager: React.FC<LightingManagerProps> = ({
       {/* Realistic Procedural Sky or Night Starfield.
           During a day-to-night blend the sky is a smoothly changing colour instead
           (the procedural sky can't fade, so it would jump to night in one frame). */}
+      {useDome && (
+        <GradientSkyDome
+          top={skyTop}
+          horizon={fogColor}
+          sun={sunColor}
+          sunDir={sunDirForDome}
+          sunGlow={sunGlow}
+        />
+      )}
       {isNight ? (
         <Stars radius={90} depth={45} count={1800} factor={3.2} fade speed={0.4} />
-      ) : blended ? null : (
+      ) : useDome ? null : (
         <Sky
           distance={450000}
           sunPosition={skySunPosition}
@@ -197,21 +314,23 @@ export const LightingManager: React.FC<LightingManagerProps> = ({
       />
 
       {/* Primary Directional Sun / Moon Shadow Light */}
+      <primitive object={sunTarget} position={fit.center} />
       <directionalLight
-        position={sunPosition}
+        position={fit.position}
+        target={sunTarget}
         intensity={lighting.sunIntensity}
         color={sunColor}
         castShadow={quality !== "low"}
         shadow-mapSize-width={shadowMapSize}
         shadow-mapSize-height={shadowMapSize}
-        shadow-camera-left={-26}
-        shadow-camera-right={26}
-        shadow-camera-top={26}
-        shadow-camera-bottom={-26}
-        shadow-camera-near={1}
-        shadow-camera-far={105}
-        shadow-bias={-0.0004}
-        shadow-normalBias={0.03}
+        shadow-camera-left={-fit.radius}
+        shadow-camera-right={fit.radius}
+        shadow-camera-top={fit.radius}
+        shadow-camera-bottom={-fit.radius}
+        shadow-camera-near={0.5}
+        shadow-camera-far={fit.far}
+        shadow-bias={-0.0003}
+        shadow-normalBias={0.025}
         shadow-radius={3}
       />
 
