@@ -23,13 +23,16 @@ It runs locally on the desktop. AI features use a local model through Ollama, or
 ## What's new
 **December 2026**
 
+- **Switch floors in the 2D editor:** a **Floor** menu (and `PgUp`/`PgDn`) moves between floors without closing the editor, **Add a floor on top** creates the next level, and upper floors show a dashed outline of the floor below so walls and stairs line up. If a floor has unsaved changes you can apply them to 3D first, discard them or stay.
 - **Rendering effects:** on Medium quality and above, lamps and lit windows glow after dark (bloom), shadows are fitted to the plot and redrawn only when something changes, High and Ultra add soft corner shading (ambient occlusion), and you can pick a colour look (Neutral, Warm evening, Bright brochure, Cool modern) and a lens vignette. Pictures, PDFs and videos use the same look. Videos get optional camera motion blur, and `Shift+P` shows a performance panel. See [Rendering quality](#rendering-quality).
-- **Home page & latest updates (`/`):** Dedicated landing hub with release highlights, live AI/offline engine status, and direct launches into `/studio`, Studio Agents (`/studio?panel=agents`), 2D Scratch Editor (`/studio?mode=scratch`), `/how-to`, and `/settings`.
+- **Home page & latest updates (`/`):** Dedicated landing hub with a What's new band (the three newest release notes), release highlights, live AI/offline engine status, and direct launches into `/studio`, Studio Agents (`/studio?panel=agents`), 2D Scratch Editor (`/studio?mode=scratch`), `/how-to`, and `/settings`.
 - **Studio Agents (AI + Offline Deterministic):** Four built-in architectural specialists (**Design Copilot**, **Interior & Facade Styler** with 5 instant themes, **Vastu & Audit**, and **BOQ Advisor**) powered by local Ollama or any OpenAI-compatible text model, with complete non-AI deterministic fallbacks and `Ctrl+Z` undo.
 - **Video & Reels:** export drone-orbit and day-to-night MP4s for Instagram Reels, YouTube Shorts, WhatsApp Status or client meetings, with your title, brand label and contact end card. See [Video](#video).
 - **A simpler top toolbar:** about 20 buttons are now four groups: project (brand logo → Home, rename, open, save, clear), view (a floors menu plus 2D Plan, Walk, Cut, Persp), share (Agents, Estimate & Vastu, Export, Video, Render) and help/settings. `Ctrl+S` saves.
 - **A new in-app guide:** five chapters in project order, with search, a contents panel and a full shortcut list.
 - **App icon:** favicon and home-screen icon in the BuildReal colours.
+
+![2D editor on the first floor, with the Floor menu and the ground floor traced underneath](./docs/images/editor-floors.jpg)
 
 ![Video frames from a 15-second Reel: drone orbit with title, day, dusk, night and the end card](./docs/images/video-reel-frames.jpg)
 
@@ -46,7 +49,7 @@ It runs locally on the desktop. AI features use a local model through Ollama, or
 ### Plans in
 - **Import** `.jpg`, `.png`, `.webp`, `.pdf` (page 1, rendered with pdf.js), `.svg` and `.dxf`, or load the built-in sample plans.
 - **AI plan reading (optional):** a vision model reads room names, printed sizes, door, window and stair symbols and the north arrow. The built-in parser finds the walls; the two are combined, and printed sizes set the drawing scale. If AI is off or fails, the built-in parser result is used.
-- **2D plan editor:** draw walls corner to corner (type `12'6` + Enter for exact lengths), drag out rooms, click to place doors and windows, snap to corners, midpoints, 45°/90° and the grid, undo everything, zoom and pan, feet-inches or metres.
+- **2D plan editor:** draw walls corner to corner (type `12'6` + Enter for exact lengths), drag out rooms, click to place doors and windows, snap to corners, midpoints, 45°/90° and the grid, undo everything, zoom and pan, feet-inches or metres. Switch floors from the **Floor** menu (or `PgUp`/`PgDn`), add a floor on top, and trace upper floors over a faint outline of the floor below.
 
 ### 3D
 - Multi-floor stacking, isolated and exploded views, roof styles, railings and staircases.
@@ -197,6 +200,7 @@ Choose the tier under **Section Cut & Quality** in the right panel.
 | `Space` + drag, wheel | Pan, zoom |
 | `F`, `+`, `-` | Fit, zoom in, zoom out |
 | `G` | Snap on/off |
+| `PgUp` / `PgDn` | Edit the floor above / below |
 | `?` | Shortcut sheet |
 
 ## Scripts and tests

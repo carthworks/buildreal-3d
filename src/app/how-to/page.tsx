@@ -168,9 +168,11 @@ const CHAPTERS: Chapter[] = [
           "Press D for a door or N for a window, hover a wall to preview, and click to place. Choose the size and style on the right.",
           "Press V to select. Drag walls, rooms, doors and windows to move them, drag handles to resize, or type exact sizes on the right.",
           "Click Apply to 3D to build the house.",
+          "To edit another floor, open the Floor menu next to the floor name (or press PgUp / PgDn). Add a floor on top creates a new upper floor. If the current floor has changes, you can apply them to 3D first, discard them or stay.",
         ],
         tips: [
           "On an empty floor, the 40' × 30' shell card gives you a rectangle to start from.",
+          "On upper floors the floor below shows faintly in dashed lines, so walls and columns line up. Turn it off with Floor below in the bottom bar.",
           "Press ? in the editor for every shortcut. The full list is also in the Keyboard shortcuts section below.",
         ],
       },
@@ -409,6 +411,7 @@ const EDITOR_SHORTCUTS = [
   { keys: "Space + drag, wheel", action: "Pan, zoom" },
   { keys: "F, +, −", action: "Fit, zoom in, zoom out" },
   { keys: "G", action: "Snap on / off" },
+  { keys: "PgUp / PgDn", action: "Edit the floor above / below" },
   { keys: "Ctrl+Z / Ctrl+Shift+Z", action: "Undo / redo" },
   { keys: "?", action: "Show all editor shortcuts" },
 ];
@@ -739,6 +742,14 @@ export default function HowToPage() {
                 Your first house in five minutes
               </a>
               .
+            </p>
+            <p className="border-l-2 border-[var(--site-accent)] pl-3 text-[13.5px] leading-6 text-[var(--site-body)]">
+              <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--site-accent-text)]">
+                New in v2.4
+              </span>{" "}
+              Switch floors inside the 2D editor and trace over the floor below (<a href="#draw-plan" className="font-medium underline underline-offset-4 transition-opacity hover:opacity-80" style={{ color: "var(--site-accent-text)" }}>Drawing a plan</a>).
+              Glowing lights at night, sharper shadows and colour looks (<a href="#lighting" className="font-medium underline underline-offset-4 transition-opacity hover:opacity-80" style={{ color: "var(--site-accent-text)" }}>Lighting</a>).
+              Camera motion blur in videos and a Shift+P performance panel.
             </p>
             <label className="relative block max-w-md pt-1">
               <span className="sr-only">Search the guide</span>

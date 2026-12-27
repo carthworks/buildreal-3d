@@ -36,6 +36,8 @@ import {
   LayoutGrid,
   Compass,
   PenTool,
+  Layers,
+  ChevronDown,
 } from "lucide-react";
 import { useBuildingStore } from "@/store/useBuildingStore";
 import { useSettingsStore } from "@/store/useSettingsStore";
@@ -131,6 +133,8 @@ export const FloorPlanEditorModal: React.FC = () => {
   const settings = useSettingsStore((s) => s.settings);
   const northAngleDeg = useBuildingStore((s) => s.project.site?.northAngleDeg ?? 0);
   const updateSite = useBuildingStore((s) => s.updateSite);
+  const setActiveFloorIndex = useBuildingStore((s) => s.setActiveFloorIndex);
+  const addNewUpperFloor = useBuildingStore((s) => s.addNewUpperFloor);
 
   const hist = useUndoable<FloorData>();
   const draft = hist.present;
@@ -157,6 +161,12 @@ export const FloorPlanEditorModal: React.FC = () => {
   const [showHelp, setShowHelp] = useState(false);
   const [mobileInspectorOpen, setMobileInspectorOpen] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
+  /** Floor the editor is showing (an index into project.floors). */
+  const [editIndex, setEditIndex] = useState(0);
+  /** Floor the user asked to switch to while this one has unsaved edits. */
+  const [pendingSwitch, setPendingSwitch] = useState<number | "new" | null>(null);
+  const [floorMenuOpen, setFloorMenuOpen] = useState(false);
+  const [showBelow, setShowBelow] = useState(true);
   const [dragTick, setDragTick] = useState(0);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -167,11 +177,20 @@ export const FloorPlanEditorModal: React.FC = () => {
 
   const step = snapStep(view.scale, unit);
 
-  // ---- open / close -------------------------------------------------------
-  useEffect(() => {
-    if (!show2DEditor) return;
-    const src = project.floors[activeFloorIndex] ?? project.floors[0];
+  // The floor under the one being edited, drawn faintly to line walls up.
+  const floorBelow = useMemo(
+    () => (editIndex > 0 ? project.floors[editIndex - 1] ?? null : null),
+    [project.floors, editIndex]
+  );
+
+  // ---- open / close / switch floor ----------------------------------------
+  /** Loads one floor of the project into the editor (fresh undo history). */
+  const loadFloor = (index: number, fitToScreen: boolean) => {
+    const floors = useBuildingStore.getState().project.floors;
+    const i = Math.max(0, Math.min(index, floors.length - 1));
+    const src = floors[i];
     if (!src) return;
+    setEditIndex(i);
     const copy: FloorData = JSON.parse(JSON.stringify(src));
     if (copy.vehicles.length === 0) {
       const parkingRooms = copy.rooms.filter((r) => r.type === "parking");
@@ -187,13 +206,21 @@ export const FloorPlanEditorModal: React.FC = () => {
     setLengthBuf("");
     setMeasure(null);
     setConfirmDiscard(false);
+    setPendingSwitch(null);
+    setFloorMenuOpen(false);
     setToolState(copy.walls.length === 0 && copy.rooms.length === 0 ? "wall" : "select");
-    needsFit.current = true;
+    // Switching floors keeps the zoom and position, so floors line up on screen.
+    if (fitToScreen) needsFit.current = true;
     if (copy.calibration?.imageDataUrl) {
       const img = new Image();
       img.onload = () => setBgImg(img);
       img.src = copy.calibration.imageDataUrl;
     } else setBgImg(null);
+  };
+
+  useEffect(() => {
+    if (!show2DEditor) return;
+    loadFloor(activeFloorIndex, true);
     // Only when the editor opens; edits to the project while open are not pulled in.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [show2DEditor]);
@@ -314,10 +341,11 @@ export const FloorPlanEditorModal: React.FC = () => {
         showNorth: true,
         northAngleDeg,
         vastuGrid: showVastu,
+        ghostFloor: showBelow ? floorBelow : null,
       });
     });
     return () => cancelAnimationFrame(raf);
-  }, [show2DEditor, draft, size, view, theme, unit, showDims, bgImg, bg, sel, hover, preview, cursor, chain, tool, spaceDown, northAngleDeg, showVastu]);
+  }, [show2DEditor, draft, size, view, theme, unit, showDims, bgImg, bg, sel, hover, preview, cursor, chain, tool, spaceDown, northAngleDeg, showVastu, showBelow, floorBelow]);
 
   // ---- helpers ------------------------------------------------------------
   const setTool = (t: Tool) => {
@@ -396,6 +424,49 @@ export const FloorPlanEditorModal: React.FC = () => {
   const zoomBy = (factor: number) => setView((v) => zoomAt(v, [size.w / 2, size.h / 2], factor));
 
   const isDirty = () => !!draft && JSON.stringify(draft) !== initialJson.current;
+
+  /** Writes the draft into the 3D model (closing room-only plans with walls first). */
+  const saveDraftToProject = () => {
+    if (!draft) return;
+    let next: FloorData = draft;
+    if (draft.rooms.length > 0 && draft.walls.length === 0) {
+      next = draft.rooms.reduce((f, r) => addRectWalls(f, [r.bounds.minX, r.bounds.minZ], [r.bounds.maxX, r.bounds.maxZ], false), draft);
+      // outer boundary walls become external
+      next = { ...next, walls: next.walls.map((w) => markExternal(w, next)) };
+    }
+    integrateFloorPlan(autoFurnishFloor(next), next.level);
+  };
+
+  const goToFloor = (target: number | "new") => {
+    if (target !== "new") {
+      const n = useBuildingStore.getState().project.floors.length;
+      target = Math.max(0, Math.min(target, n - 1));
+    }
+    setFloorMenuOpen(false);
+    setConfirmDiscard(false);
+    if (target === editIndex) return;
+    if (isDirty()) {
+      setPendingSwitch(target);
+      return;
+    }
+    switchNow(target);
+  };
+
+  const switchNow = (target: number | "new") => {
+    let index: number;
+    if (target === "new") {
+      addNewUpperFloor(false);
+      index = useBuildingStore.getState().project.floors.length - 1;
+    } else index = target;
+    setActiveFloorIndex(index);
+    loadFloor(index, false);
+  };
+
+  const resolvePendingSwitch = (save: boolean) => {
+    if (pendingSwitch === null) return;
+    if (save && draft && (draft.walls.length > 0 || draft.rooms.length > 0)) saveDraftToProject();
+    switchNow(pendingSwitch);
+  };
 
   const requestClose = () => {
     if (isDirty()) setConfirmDiscard(true);
@@ -815,6 +886,14 @@ export const FloorPlanEditorModal: React.FC = () => {
       case "?":
         setShowHelp((v) => !v);
         return;
+      case "PageUp":
+        e.preventDefault();
+        goToFloor(editIndex + 1);
+        return;
+      case "PageDown":
+        e.preventDefault();
+        goToFloor(editIndex - 1);
+        return;
     }
     const t = TOOLS.find((x) => x.key.toLowerCase() === k.toLowerCase());
     if (t) setTool(t.id);
@@ -879,13 +958,7 @@ export const FloorPlanEditorModal: React.FC = () => {
   };
 
   const applyTo3D = () => {
-    let next = draft;
-    if (draft.rooms.length > 0 && draft.walls.length === 0) {
-      next = draft.rooms.reduce((f, r) => addRectWalls(f, [r.bounds.minX, r.bounds.minZ], [r.bounds.maxX, r.bounds.maxZ], false), draft);
-      // outer boundary walls become external
-      next = { ...next, walls: next.walls.map((w) => markExternal(w, next)) };
-    }
-    integrateFloorPlan(autoFurnishFloor(next), next.level);
+    saveDraftToProject();
     setShow2DEditor(false);
   };
 
@@ -976,6 +1049,21 @@ export const FloorPlanEditorModal: React.FC = () => {
               />
               <div className="hidden px-1 font-mono text-[10px] text-[#8f8e87] sm:block">Floor plan editor · Level {draft.level}</div>
             </div>
+            <FloorSwitcher
+              floors={project.floors.map((f, i) => ({
+                index: i,
+                name: i === editIndex ? draft.name || f.name : f.name,
+                level: f.level,
+                walls: (i === editIndex ? draft : f).walls.length,
+                rooms: (i === editIndex ? draft : f).rooms.length,
+              }))}
+              current={editIndex}
+              open={floorMenuOpen}
+              onOpenChange={setFloorMenuOpen}
+              onPick={goToFloor}
+              canAdd={project.floors.length < 5}
+              dirty={isDirty()}
+            />
           </div>
 
           <div className="order-3 flex w-full items-center justify-center gap-1 rounded-sm border border-[#282b31] bg-[#16181c] p-0.5 sm:order-none sm:mx-auto sm:w-auto">
@@ -1072,6 +1160,39 @@ export const FloorPlanEditorModal: React.FC = () => {
             </IconBtn>
           </div>
         </header>
+
+        {pendingSwitch !== null && (
+          <div
+            role="alertdialog"
+            aria-label="Unsaved changes"
+            className="flex shrink-0 flex-wrap items-center gap-2 border-b border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[12px] text-amber-100"
+          >
+            <span className="mr-auto">
+              <b>{draft.name}</b> has changes that aren’t in the 3D model yet. Before opening{" "}
+              <b>
+                {pendingSwitch === "new"
+                  ? "a new floor"
+                  : project.floors[pendingSwitch]?.name ?? "the other floor"}
+              </b>
+              :
+            </span>
+            <Button size="sm" variant="ghost" onClick={() => setPendingSwitch(null)}>
+              Stay here
+            </Button>
+            <Button size="sm" variant="destructive" onClick={() => resolvePendingSwitch(false)}>
+              Discard changes
+            </Button>
+            <Button
+              size="sm"
+              disabled={isEmpty}
+              onClick={() => resolvePendingSwitch(true)}
+              style={{ backgroundColor: "var(--site-accent, #f59e0b)", color: "var(--site-accent-ink, #111214)" }}
+            >
+              <Check className="h-4 w-4" />
+              Apply to 3D and switch
+            </Button>
+          </div>
+        )}
 
         <div className="relative flex min-h-0 flex-1">
           {mobileInspectorOpen && (
@@ -1202,6 +1323,15 @@ export const FloorPlanEditorModal: React.FC = () => {
           <Toggle on={snapOn} onClick={() => setSnapOn((v) => !v)} title="Snap (G)">
             <Magnet className="h-3.5 w-3.5" /> Snap {snapOn ? fmtLen(step, unit) : "off"}
           </Toggle>
+          {floorBelow && (
+            <Toggle
+              on={showBelow}
+              onClick={() => setShowBelow((v) => !v)}
+              title={`Show ${floorBelow.name} faintly underneath, to line up walls`}
+            >
+              <Layers className="h-3.5 w-3.5" /> Floor below
+            </Toggle>
+          )}
           <Toggle on={showVastu} onClick={() => setShowVastu((v) => !v)} title="Vastu zones (3 × 3 grid by compass direction)">
             <Compass className="h-3.5 w-3.5" /> Vastu
           </Toggle>
@@ -1321,6 +1451,7 @@ function ShortcutSheet({ onClose }: { onClose: () => void }) {
     ["Space + drag", "Pan"],
     ["Wheel  ·  F  ·  + −", "Zoom · fit · zoom"],
     ["G", "Snap on / off"],
+    ["PgUp / PgDn", "Floor above / below"],
   ];
   return (
     <div className="absolute right-3 top-3 z-20 w-[min(92vw,380px)] rounded-sm border border-[#3d424b] bg-[#0f1012]/95 p-4 shadow-2xl backdrop-blur">
@@ -1338,6 +1469,124 @@ function ShortcutSheet({ onClose }: { onClose: () => void }) {
           </li>
         ))}
       </ul>
+    </div>
+  );
+}
+
+interface FloorChoice {
+  index: number;
+  name: string;
+  level: number;
+  walls: number;
+  rooms: number;
+}
+
+/** Header dropdown that switches the editor to another floor of the project. */
+function FloorSwitcher({
+  floors,
+  current,
+  open,
+  onOpenChange,
+  onPick,
+  canAdd,
+  dirty,
+}: {
+  floors: FloorChoice[];
+  current: number;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onPick: (target: number | "new") => void;
+  canAdd: boolean;
+  dirty: boolean;
+}) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) onOpenChange(false);
+    };
+    window.addEventListener("pointerdown", onDown);
+    return () => window.removeEventListener("pointerdown", onDown);
+  }, [open, onOpenChange]);
+
+  const cur = floors[current];
+  // Highest floor first, like a lift panel.
+  const ordered = [...floors].sort((a, b) => b.level - a.level);
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        onClick={() => onOpenChange(!open)}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        title="Switch floor (PgUp / PgDn)"
+        className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-[#282b31] bg-[#16181c] px-2.5 text-[12px] font-medium text-[#f4f2ec] hover:bg-[#1d2026] cursor-pointer"
+      >
+        <Layers className="h-3.5 w-3.5" style={{ color: "var(--site-accent-text, #fbbf24)" }} />
+        <span className="hidden sm:inline">Floor</span>
+        <span className="font-mono text-[11px] text-[#c8c6be]">
+          {floors.length > 0 ? `${current + 1}/${floors.length}` : "–"}
+        </span>
+        <ChevronDown className="h-3.5 w-3.5 text-[#8f8e87]" />
+      </button>
+      {open && (
+        <div
+          role="listbox"
+          aria-label="Floors"
+          className="absolute left-0 top-full z-30 mt-1 w-64 overflow-hidden rounded-sm border border-[#3d424b] bg-[#0f1012] shadow-2xl"
+        >
+          <div className="border-b border-[#282b31] px-3 py-1.5 font-mono text-[10px] uppercase tracking-wider text-[#8f8e87]">
+            Edit floor
+          </div>
+          {ordered.map((f) => {
+            const active = f.index === current;
+            return (
+              <button
+                key={f.index}
+                type="button"
+                role="option"
+                aria-selected={active}
+                onClick={() => onPick(f.index)}
+                className={cn(
+                  "flex w-full items-center gap-2.5 px-3 py-2 text-left text-[12px] cursor-pointer",
+                  active ? "bg-[#1d2026] text-[#f4f2ec]" : "text-[#c8c6be] hover:bg-[#16181c]"
+                )}
+              >
+                <span
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-sm border font-mono text-[10.5px]"
+                  style={
+                    active
+                      ? { backgroundColor: "var(--site-accent, #f59e0b)", color: "var(--site-accent-ink, #111214)", borderColor: "transparent" }
+                      : { borderColor: "#3d424b" }
+                  }
+                >
+                  {f.level === 0 ? "G" : f.level}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-medium">{f.name}</span>
+                  <span className="block text-[10.5px] text-[#8f8e87]">
+                    {f.walls === 0 && f.rooms === 0 ? "Empty" : `${f.rooms} rooms · ${f.walls} walls`}
+                    {active && dirty ? " · unsaved changes" : ""}
+                  </span>
+                </span>
+                {active && <Check className="h-3.5 w-3.5 shrink-0" style={{ color: "var(--site-accent-text, #fbbf24)" }} />}
+              </button>
+            );
+          })}
+          {canAdd && (
+            <button
+              type="button"
+              onClick={() => onPick("new")}
+              className="flex w-full items-center gap-2 border-t border-[#282b31] px-3 py-2 text-left text-[12px] text-[#c8c6be] hover:bg-[#16181c] cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5" /> Add a floor on top
+            </button>
+          )}
+          <div className="border-t border-[#282b31] px-3 py-1.5 text-[10.5px] text-[#6b6a64]">
+            {cur ? `Editing ${cur.name}. ` : ""}PgUp / PgDn also switch floors.
+          </div>
+        </div>
+      )}
     </div>
   );
 }

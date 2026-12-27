@@ -17,7 +17,7 @@ import {
   X,
 } from "lucide-react";
 import { HeroShowcaseSlider } from "@/components/home/HeroShowcaseSlider";
-import { APP_VERSION } from "@/data/releaseUpdates";
+import { APP_VERSION, RELEASE_UPDATES } from "@/data/releaseUpdates";
 import { useAiStatus } from "@/lib/ai/useAiStatus";
 import {
   getSiteThemeStyle,
@@ -53,13 +53,13 @@ const DELIVERABLES: {
 const WORKSPACE_CALLOUTS = [
   {
     num: "01",
-    title: "2D ↔ 3D Sync",
-    desc: "Switch between the blueprint editor and live WebGL model without losing room names, wall thickness, or North bearing.",
+    title: "2D ↔ 3D Sync, Every Floor",
+    desc: "Switch between the blueprint editor and live WebGL model, and between floors with PgUp / PgDn, without losing room names, wall thickness, or North bearing.",
   },
   {
     num: "02",
-    title: "Real-Time PBR & Sun",
-    desc: "Cycle Day, Evening, Dusk, and Night lighting presets, scrub sun azimuth and elevation, and toggle interior LEDs.",
+    title: "Cinematic Lighting",
+    desc: "Day, Evening, Dusk and Night presets with fitted soft shadows, glowing lamps and windows after dark, corner shading, and four colour looks.",
   },
   {
     num: "03",
@@ -218,6 +218,11 @@ export const HomeLanding: React.FC = () => {
             <a href="#workspace" className="transition-colors hover:text-[var(--site-ink)]">
               Workspace
             </a>
+            {showUpdates && (
+              <a href="#whats-new" className="transition-colors hover:text-[var(--site-ink)]">
+                What&rsquo;s New
+              </a>
+            )}
             <a href="#deliverables" className="transition-colors hover:text-[var(--site-ink)]">
               Deliverables
             </a>
@@ -277,6 +282,7 @@ export const HomeLanding: React.FC = () => {
             <div className="flex flex-col divide-y divide-[var(--site-border)] text-sm font-medium">
               {[
                 { href: "#workspace", label: "Workspace", anchor: true },
+                ...(showUpdates ? [{ href: "#whats-new", label: "What's New", anchor: true }] : []),
                 { href: "#deliverables", label: "Deliverables", anchor: true },
                 { href: "#agents", label: "Studio Agents", anchor: true },
                 { href: "/how-to", label: "How-To Guide", anchor: false },
@@ -472,6 +478,70 @@ export const HomeLanding: React.FC = () => {
           </div>
         </section>
 
+        {/* Band 2b: Latest updates (newest three release notes) */}
+        {showUpdates && (
+        <section
+          id="whats-new"
+          className="scroll-mt-16 border-b border-[var(--site-border)] bg-[var(--site-bg)]"
+        >
+          <div className="mx-auto max-w-7xl px-5 py-14 sm:px-8 lg:py-16">
+            <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-[var(--site-muted)]">
+                  Revision log · v{APP_VERSION}
+                </div>
+                <h2 className="mt-2 font-display text-3xl font-bold tracking-tight text-[var(--site-ink)] sm:text-4xl">
+                  What&rsquo;s new
+                </h2>
+              </div>
+              <Link
+                href="/settings#updates"
+                className="text-sm font-medium text-[var(--site-muted)] underline-offset-4 transition-colors hover:text-[var(--site-ink)] hover:underline"
+              >
+                All release notes →
+              </Link>
+            </div>
+            <div className="grid border-y border-[var(--site-border-strong)] md:grid-cols-3 md:divide-x md:divide-[var(--site-border)]">
+              {RELEASE_UPDATES.slice(0, 3).map((item, idx) => (
+                <article
+                  key={item.id}
+                  className={cn(
+                    "flex flex-col gap-3 py-7 md:px-7 md:first:pl-0 md:last:pr-0",
+                    idx > 0 && "border-t border-[var(--site-border)] md:border-t-0"
+                  )}
+                >
+                  <div className="flex items-center justify-between gap-3 font-mono text-[10.5px] uppercase tracking-wider">
+                    <span style={{ color: "var(--site-accent-text)" }}>{item.badge}</span>
+                    <span className="text-[var(--site-muted)]">{item.date}</span>
+                  </div>
+                  <h3 className="font-display text-lg font-semibold leading-snug text-[var(--site-ink)]">
+                    {item.title}
+                  </h3>
+                  <ul className="space-y-1.5 text-[13px] leading-relaxed text-[var(--site-body)]">
+                    {item.highlights.slice(0, 3).map((h) => (
+                      <li key={h} className="flex gap-2">
+                        <span aria-hidden className="mt-[7px] h-1 w-1 shrink-0 bg-[var(--site-accent)]" />
+                        <span>{h}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  {item.ctaHref && (
+                    <Link
+                      href={item.ctaHref}
+                      className="mt-auto inline-flex items-center gap-1.5 pt-1 text-sm font-semibold transition-opacity hover:opacity-80"
+                      style={{ color: "var(--site-accent-text)" }}
+                    >
+                      {item.ctaLabel ?? "Open"}
+                      <ArrowRight className="h-4 w-4" />
+                    </Link>
+                  )}
+                </article>
+              ))}
+            </div>
+          </div>
+        </section>
+        )}
+
         {/* Band 3: Interactive "One Model, Five Deliverables" Explorer */}
         <section
           id="deliverables"
@@ -549,7 +619,7 @@ export const HomeLanding: React.FC = () => {
                         className="h-auto w-full object-cover"
                       />
                     </div>
-                    <div className="grid gap-4 sm:grid-cols-3">
+                    <div className="grid gap-4 sm:grid-cols-2">
                       <div>
                         <div className="font-mono text-[10.5px] uppercase tracking-wider text-[var(--site-muted)]">
                           Formats
@@ -564,6 +634,14 @@ export const HomeLanding: React.FC = () => {
                         </div>
                         <div className="mt-1 text-sm font-medium text-[var(--site-ink)]">
                           Exact ft-in / m typing &amp; snap
+                        </div>
+                      </div>
+                      <div>
+                        <div className="font-mono text-[10.5px] uppercase tracking-wider text-[var(--site-muted)]">
+                          Floors
+                        </div>
+                        <div className="mt-1 text-sm font-medium text-[var(--site-ink)]">
+                          Switch with PgUp / PgDn, trace the floor below
                         </div>
                       </div>
                       <div>
@@ -596,7 +674,7 @@ export const HomeLanding: React.FC = () => {
                         className="h-auto w-full object-cover"
                       />
                     </div>
-                    <div className="grid gap-4 sm:grid-cols-3">
+                    <div className="grid gap-4 sm:grid-cols-2">
                       <div>
                         <div className="font-mono text-[10.5px] uppercase tracking-wider text-[var(--site-muted)]">
                           Levels
@@ -619,6 +697,14 @@ export const HomeLanding: React.FC = () => {
                         </div>
                         <div className="mt-1 text-sm font-medium text-[var(--site-ink)]">
                           Auto-furnish &amp; WASD walkthrough
+                        </div>
+                      </div>
+                      <div>
+                        <div className="font-mono text-[10.5px] uppercase tracking-wider text-[var(--site-muted)]">
+                          Rendering
+                        </div>
+                        <div className="mt-1 text-sm font-medium text-[var(--site-ink)]">
+                          Night glow, soft shadows &amp; colour looks
                         </div>
                       </div>
                     </div>

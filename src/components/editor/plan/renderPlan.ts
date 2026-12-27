@@ -67,6 +67,8 @@ export interface RenderOptions {
   northAngleDeg?: number;
   /** Draw the 3×3 Vastu zone grid over the floor. */
   vastuGrid?: boolean;
+  /** Another floor (usually the one below) drawn faintly as a tracing guide. */
+  ghostFloor?: FloorData | null;
 }
 
 const C = {
@@ -127,6 +129,8 @@ export function renderPlan(ctx: CanvasRenderingContext2D, o: RenderOptions) {
     ctx.drawImage(img, x, y, wM * sc, hM * sc);
     ctx.globalAlpha = 1;
   }
+
+  if (o.ghostFloor) drawGhostFloor(ctx, o, o.ghostFloor);
 
   // Rooms (fills + labels)
   for (const r of o.floor.rooms) {
@@ -877,4 +881,48 @@ function withAlpha(hex: string, a: number): string {
   if (!hex.startsWith("#") || hex.length !== 7) return hex;
   const n = parseInt(hex.slice(1), 16);
   return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+}
+
+/** Faint dashed outline of another floor's walls and rooms, for lining floors up. */
+function drawGhostFloor(ctx: CanvasRenderingContext2D, o: RenderOptions, g: FloorData) {
+  const sc = o.view.scale;
+  const ink = o.theme === "light" ? "rgba(14,116,144,0.38)" : "rgba(103,232,249,0.32)";
+  const fill = o.theme === "light" ? "rgba(14,116,144,0.05)" : "rgba(103,232,249,0.045)";
+  ctx.save();
+  for (const r of g.rooms) {
+    const [x1, y1] = toScreen(o.view, [r.bounds.minX, r.bounds.minZ]);
+    const [x2, y2] = toScreen(o.view, [r.bounds.maxX, r.bounds.maxZ]);
+    ctx.fillStyle = fill;
+    ctx.fillRect(x1, y1, x2 - x1, y2 - y1);
+  }
+  ctx.strokeStyle = ink;
+  ctx.lineCap = "square";
+  ctx.setLineDash([6, 4]);
+  for (const w of g.walls) {
+    const [ax, ay] = toScreen(o.view, w.start);
+    const [bx, by] = toScreen(o.view, w.end);
+    ctx.lineWidth = Math.max(1, Math.min(w.thickness * sc * 0.35, 4));
+    ctx.beginPath();
+    ctx.moveTo(ax, ay);
+    ctx.lineTo(bx, by);
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  if (sc > 14) {
+    ctx.fillStyle = ink;
+    ctx.font = "600 10px ui-sans-serif, system-ui, sans-serif";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+    let minX = Infinity;
+    let minZ = Infinity;
+    for (const w of g.walls) {
+      minX = Math.min(minX, w.start[0], w.end[0]);
+      minZ = Math.min(minZ, w.start[1], w.end[1]);
+    }
+    if (Number.isFinite(minX)) {
+      const [lx, ly] = toScreen(o.view, [minX, minZ]);
+      ctx.fillText(`${g.name} (below)`, lx + 4, ly - 14);
+    }
+  }
+  ctx.restore();
 }

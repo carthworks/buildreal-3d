@@ -15,6 +15,23 @@ export interface ReleaseUpdate {
 
 export const RELEASE_UPDATES: ReleaseUpdate[] = [
   {
+    id: "editor-floors",
+    version: "2.4.0",
+    date: "December 2026",
+    badge: "New · 2D Editor",
+    title: "Switch floors inside the 2D plan editor",
+    summary:
+      "Edit every floor without leaving the 2D editor. Pick a floor from the Floor menu or press PgUp / PgDn, add a floor on top, and trace upper floors over a faint outline of the floor below.",
+    highlights: [
+      "Floor menu with room and wall counts for each floor",
+      "PgUp / PgDn to move between floors; zoom and position stay put",
+      "Unsaved changes? Apply to 3D and switch, discard, or stay",
+      "Dashed outline of the floor below to line up walls and stairs",
+    ],
+    ctaLabel: "Open the 2D editor",
+    ctaHref: "/studio?mode=scratch",
+  },
+  {
     id: "render-effects",
     version: "2.4.0",
     date: "December 2026",
