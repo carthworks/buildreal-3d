@@ -34,6 +34,8 @@ import { CameraAndWalkthrough } from "@/components/three/CameraAndWalkthrough";
 import { registerSceneExportHandles } from "@/lib/exportManager";
 import { renderSceneFrame } from "@/lib/render/frameRenderer";
 import { PostFX } from "@/components/three/PostFX";
+import { GuidedTourCamera } from "@/components/three/GuidedTourCamera";
+import { TourOverlay } from "@/components/three/TourOverlay";
 import {
   PerfOverlay,
   PerfProbe,
@@ -221,6 +223,7 @@ const ArchitecturalScene: React.FC<{ perfOpen: boolean }> = ({ perfOpen }) => {
         />
       )}
       {perfOpen && <PerfProbe />}
+      {view.cameraMode === "tour" && <GuidedTourCamera />}
 
       <CameraAndWalkthrough
         buildingBounds={buildingBounds}
@@ -659,6 +662,7 @@ export const HouseViewport: React.FC<HouseViewportProps> = ({
       </Canvas>
 
       <PerfOverlay open={perfOpen} quality={renderQuality} />
+      {cameraMode === "tour" && !videoRendering && <TourOverlay />}
 
       {/* Brand & Designer Watermark Pill */}
       {settings.showViewportWatermark && (

@@ -80,11 +80,11 @@ const CHAPTERS: Chapter[] = [
         icon: Rocket,
         summary: "The fastest path from a floor plan to a 3D house, a cost estimate and files to share.",
         steps: [
-          "Bring in a plan: drop a JPG, PDF, SVG or DXF on the Upload tab in the left sidebar, or load one of the Quick-Test plans there. To generate a plan from a text brief (e.g. \"30x40 East-facing 3BHK\"), click Agents in the top toolbar → Design Copilot.",
+          "Bring in a plan: drop a JPG, PDF, SVG or DXF on the Upload tab in the left sidebar, or load one of the Quick-Test plans there. To generate a plan from a text brief (e.g. \"30x40 East-facing 3BHK\"), open Tools → Studio Agents in the top toolbar → Design Copilot.",
           "Look at the 3D house. Drag to orbit, right-drag to pan, scroll to zoom. Use the floors menu (All floors) in the top toolbar to see one floor at a time.",
           "Fix anything that's off in the 2D editor (2D Plan in the top toolbar), then click Apply to 3D.",
-          "Click Agents to restyle finishes or optimize Vastu & BOQ, or click Estimate & Vastu for the full cost table in rupees and Vastu check.",
-          "Click Render for a picture, Export for the drawing set, DXF and PDFs, or Video for a drone reel.",
+          "Open Tools → Studio Agents to restyle finishes or optimize Vastu & BOQ, or Tools → Estimate & Vastu for the full cost table in rupees and Vastu check.",
+          "Click Render for a picture, or open Export for the drawing set, DXF and PDFs, or Video & Reels for a drone or walkthrough video.",
         ],
         tips: [
           "Set your logo, firm name and contact details in Settings first: they appear on every render, drawing sheet, report and video.",
@@ -96,9 +96,9 @@ const CHAPTERS: Chapter[] = [
         icon: LayoutDashboard,
         summary: "What each part of the studio screen does.",
         steps: [
-          "Top toolbar, left side: click the BuildReal brand logo to return to the Home page (/) with latest updates, then the project menu (click the project name to rename, open projects, save or clear to an empty plot), save, undo and redo.",
-          "Top toolbar, centre: the floors menu (one floor, All floors or Exploded) and the view tools: 2D Plan, Walk, Cut (section cut) and Persp/Ortho. On narrow screens the tools show icons only; hover for the name.",
-          "Top toolbar, right side: Agents (Studio Agents), Estimate & Vastu, then Export, Video and Render, then Help (?) for Home, this guide and the welcome tour, and Settings (gear).",
+          "Top toolbar, left side: click the BuildReal brand logo to return to the Home page (/) with latest updates, then the project menu (click the project name to rename, open projects, save, undo or clear to an empty plot), then save, undo and redo.",
+          "Top toolbar, centre (Explore): the floors menu (one floor, All floors or Exploded), 2D Plan, Walk, Tour (guided tour) and the View menu (section cut, orthographic view). On narrower screens the buttons show icons only (hover for the name), and below 1024 px 2D Plan, Walk and Tour move into the View menu.",
+          "Top toolbar, right side: Tools (Studio Agents, Estimate & Vastu, Site & location), Export (drawings, PDF and 3D files, Video & Reels) and Render, then the panel toggle, Help (?) for Home, this guide and the welcome tour, and Settings (gear).",
           "Left sidebar tabs: Upload (import plans and samples), Structure (wall height, wall thickness, slab, roof, railings, stairs), Floors (add and stack floors), Rooms and Furniture (auto-furnish or place items), Materials (facade and colours), Landscape (plot margin and site details) and Vehicles.",
           "Centre: the 3D view. Click any wall, door, window, room, piece of furniture, staircase or car to select it.",
           "Right panel: the Object Inspector for whatever is selected, then Lighting & Atmosphere (Day, Evening, Dusk, Night, sun position, lights) and Section Cut & Quality.",
@@ -183,7 +183,7 @@ const CHAPTERS: Chapter[] = [
         summary:
           "Generate houses from text briefs, apply curated facade & room themes, audit Vastu/daylight, and review ₹ BOQ savings — with AI or 100% offline.",
         steps: [
-          "Click Agents in the top toolbar (or launch from the Home page) to open Studio Agents.",
+          "Open Tools → Studio Agents in the top toolbar (or launch from the Home page).",
           "Use the Use AI toggle in the header anytime: when AI is connected it routes through your Ollama or OpenAI-compatible text model; when off or unreachable it runs the deterministic offline engine automatically.",
           "Design Copilot: type a brief like \"Create a 30x40 East-facing 3BHK with car parking and utility\" or an edit like \"Switch exterior to brick with pitched tile roof and sunset lighting\".",
           "Styler: click one of the 5 instant theme chips (Warm Modern Indian, Minimalist Contemporary, Japandi Calm, Chettinad Heritage, Coastal Mediterranean) or describe a style.",
@@ -278,12 +278,13 @@ const CHAPTERS: Chapter[] = [
         id: "viewing",
         title: "Viewing, walking through and measuring",
         icon: Eye,
-        summary: "Walk room to room in first person, cut through the building, or jump to a preset view.",
+        summary: "Walk room to room in first person, take a guided tour, cut through the building, or jump to a preset view.",
         steps: [
           "Click Walk in the top toolbar. Use W A S D or the arrow keys to move (Shift to go faster) and drag the mouse to look around. Doorways let you pass between rooms.",
           "To walk an upper floor, pick that floor in the floors menu first, then click Walk.",
-          "Click Cut for a live horizontal section, and set its height in the right panel.",
-          "Use the camera presets in the bottom toolbar (Exterior, Interior, Top, Front, Side, Iso), and Persp/Ortho in the top toolbar to switch to a flat, measured-looking view.",
+          "Click Tour for a guided walkthrough: the camera walks in through the front door, room to room and up the stairs by itself, showing each room's name and size and a mini-map. Space plays or pauses, ← and → jump between rooms, Esc exits. Pick Relaxed or Quick pace in the control bar.",
+          "Open View → Section cut in the top toolbar for a live horizontal section, and set its height in the right panel.",
+          "Use the camera presets in the bottom toolbar (Exterior, Interior, Top, Front, Side, Iso), and View → Orthographic (flat) view in the top toolbar for a flat, measured-looking view.",
           "Click Measure in the bottom toolbar, then click any two points to read the distance in feet and metres.",
         ],
       },
@@ -301,7 +302,7 @@ const CHAPTERS: Chapter[] = [
         summary:
           "An itemised estimate measured from your drawing: brickwork net of openings, plaster, flooring by finish, slabs, doors, windows and services.",
         steps: [
-          "Click Estimate & Vastu in the top toolbar. The Cost estimate tab lists every item with quantity, rate and amount, grouped by trade, plus cement bags, steel, sand, aggregate and bricks.",
+          "Open Tools → Estimate & Vastu in the top toolbar. The Cost estimate tab lists every item with quantity, rate and amount, grouped by trade, plus cement bags, steel, sand, aggregate and bricks.",
           "Measured lines come from the drawing. Allowance lines (foundations, columns and beams, electrical, tanks) use standard ratios on the built-up area.",
           "Edit your rates in the Rate card (cement, steel, sand, tiles, windows, margins). Brickwork, RCC and plaster follow the material prices. Rates are saved in this browser.",
           "Switch between sq ft and m², then download the CSV (for Excel) or the PDF report.",
@@ -361,9 +362,9 @@ const CHAPTERS: Chapter[] = [
           "A short MP4 for Instagram Reels, YouTube Shorts, WhatsApp Status or a client meeting, with your title and contact details.",
         steps: [
           "Set up the house as you want it seen, then turn the 3D view to the side the video should start from.",
-          "Click Video in the top toolbar (or Export → Video & Reels).",
+          "Open Export → Video & Reels in the top toolbar.",
           "Pick a format (Reel 9:16, Landscape 16:9, Square 1:1, Portrait post 4:5), a length (15, 30 or 60 seconds) and a quality (Draft, 1080p or 4K).",
-          "Choose the shots. Drone orbit circles the house from above; Day to night pushes in slowly while the sun sets and the lights come on. With both on, they share the length.",
+          "Choose the shots. Drone orbit circles the house from above; Day to night pushes in slowly while the sun sets and the lights come on; Walkthrough tour walks in the front door and through the main rooms (best in 30 or 60 seconds). With several on, they share the length.",
           "Edit the title and subtitle for the opening shot. The end card uses the firm name, phone, email and website from Settings.",
           "Leave Camera motion blur on for smoother drone moves, like a real camera. Turn it off for a faster render.",
           "Click Render. A preview shows each frame as it's made, and the MP4 downloads when it finishes. Keep the window open until then.",
@@ -393,6 +394,7 @@ const VIEW_SHORTCUTS = [
   { keys: "Scroll / + −", action: "Zoom in and out" },
   { keys: "W A S D / arrows", action: "Walk (in Walk mode)" },
   { keys: "Shift + walk", action: "Walk faster" },
+  { keys: "Space / ← → / Esc", action: "Guided tour: play or pause / previous or next room / exit" },
   { keys: "Mouse drag (Walk)", action: "Look around" },
   { keys: "Ctrl+Z / Ctrl+Y", action: "Undo / redo" },
   { keys: "Ctrl+S", action: "Save the project" },

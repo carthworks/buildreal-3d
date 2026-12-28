@@ -1,6 +1,6 @@
 export type VideoFormat = "reel" | "landscape" | "square" | "portrait";
 export type VideoQuality = "draft" | "hd" | "uhd";
-export type VideoShot = "orbit" | "dayNight";
+export type VideoShot = "orbit" | "dayNight" | "tour";
 export type VideoLength = 15 | 30 | 60;
 
 export interface VideoFormatSpec {
@@ -29,6 +29,7 @@ export const VIDEO_QUALITIES: { id: VideoQuality; label: string; scale: number; 
 export const VIDEO_SHOTS: { id: VideoShot; label: string; description: string }[] = [
   { id: "orbit", label: "Drone orbit", description: "Circles the house from above, one full turn" },
   { id: "dayNight", label: "Day to night", description: "Slow push-in while the sun sets and lights come on" },
+  { id: "tour", label: "Walkthrough tour", description: "Walks in the front door and through the main rooms. Best in 30 or 60 s videos" },
 ];
 
 export interface VideoOptions {

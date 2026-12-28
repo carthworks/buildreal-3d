@@ -86,7 +86,7 @@ export const CameraAndWalkthrough: React.FC<CameraAndWalkthroughProps> = ({
 
   // Apply Camera Presets
   useEffect(() => {
-    if (cameraMode === "walkthrough") return;
+    if (cameraMode !== "orbit") return;
     const target = new THREE.Vector3(cx, Math.max(1.5, totalHeight * 0.35), cz);
     const pos = new THREE.Vector3();
 
@@ -244,7 +244,8 @@ export const CameraAndWalkthrough: React.FC<CameraAndWalkthroughProps> = ({
     camera.position.y = activeFloorY + 1.62;
   });
 
-  if (cameraMode === "walkthrough") return null;
+  // The walkthrough and the guided tour drive the camera themselves.
+  if (cameraMode !== "orbit") return null;
 
   return (
     <OrbitControls

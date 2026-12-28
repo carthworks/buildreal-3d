@@ -23,12 +23,13 @@ It runs locally on the desktop. AI features use a local model through Ollama, or
 ## What's new
 **December 2026**
 
+- **Guided walkthrough tour:** click **Tour** in the top toolbar and the camera walks itself in through the front door, room to room at eye height, up the stairs and through every floor. Each room is named with its size as you arrive, a mini-map shows where you are, and you can pause, skip rooms, scrub or switch between Relaxed and Quick pace. Video & Reels has a matching **Walkthrough tour** shot. See [Guided tour](#guided-tour).
 - **Switch floors in the 2D editor:** a **Floor** menu (and `PgUp`/`PgDn`) moves between floors without closing the editor, **Add a floor on top** creates the next level, and upper floors show a dashed outline of the floor below so walls and stairs line up. If a floor has unsaved changes you can apply them to 3D first, discard them or stay.
 - **Rendering effects:** on Medium quality and above, lamps and lit windows glow after dark (bloom), shadows are fitted to the plot and redrawn only when something changes, High and Ultra add soft corner shading (ambient occlusion), and you can pick a colour look (Neutral, Warm evening, Bright brochure, Cool modern) and a lens vignette. Pictures, PDFs and videos use the same look. Videos get optional camera motion blur, and `Shift+P` shows a performance panel. See [Rendering quality](#rendering-quality).
 - **Home page & latest updates (`/`):** Dedicated landing hub with a What's new band (the three newest release notes), release highlights, live AI/offline engine status, and direct launches into `/studio`, Studio Agents (`/studio?panel=agents`), 2D Scratch Editor (`/studio?mode=scratch`), `/how-to`, and `/settings`.
 - **Studio Agents (AI + Offline Deterministic):** Four built-in architectural specialists (**Design Copilot**, **Interior & Facade Styler** with 5 instant themes, **Vastu & Audit**, and **BOQ Advisor**) powered by local Ollama or any OpenAI-compatible text model, with complete non-AI deterministic fallbacks and `Ctrl+Z` undo.
-- **Video & Reels:** export drone-orbit and day-to-night MP4s for Instagram Reels, YouTube Shorts, WhatsApp Status or client meetings, with your title, brand label and contact end card. See [Video](#video).
-- **A simpler top toolbar:** about 20 buttons are now four groups: project (brand logo → Home, rename, open, save, clear), view (a floors menu plus 2D Plan, Walk, Cut, Persp), share (Agents, Estimate & Vastu, Export, Video, Render) and help/settings. `Ctrl+S` saves.
+- **Video & Reels:** export drone-orbit, day-to-night and walkthrough-tour MP4s for Instagram Reels, YouTube Shorts, WhatsApp Status or client meetings, with your title, brand label and contact end card. See [Video](#video).
+- **A tidier top toolbar:** four zones. Project on the left (logo → Home, project menu, save, undo, redo); **Explore** in the centre (floors, 2D Plan, Walk, Tour, and a **View** menu for section cut and orthographic view); **Tools** (Studio Agents, Estimate & Vastu, Site & location), **Export** (drawings and files, Video & Reels) and **Render** on the right; then panels, help and settings. It fits on one line from wide monitors down to phones. `Ctrl+S` saves.
 - **A new in-app guide:** five chapters in project order, with search, a contents panel and a full shortcut list.
 - **App icon:** favicon and home-screen icon in the BuildReal colours.
 
@@ -65,7 +66,8 @@ It runs locally on the desktop. AI features use a local model through Ollama, or
 - **Renders:** branded high-resolution PNG and a one-page presentation PDF, both with a floor-plan miniature and north arrow (switchable).
 - **Drawing set (PDF, A3):** one plan sheet per floor, four elevations generated from the model, a door and window schedule and an area statement (carpet and built-up), with a title strip on every sheet.
 - **DXF for AutoCAD:** floor plans in millimetres on standard layers (`A-WALL`, `A-DOOR`, `A-GLAZ`, `A-AREA-IDEN`, `A-ANNO-DIMS`).
-- **Video & Reels (MP4):** drone orbit and day-to-night shots in Reel 9:16, 16:9, 1:1 or 4:5; 15, 30 or 60 seconds; Draft, 1080p or 4K; with a title, brand label and an end card with your contact details.
+- **Guided tour:** an automatic eye-height walk through every room and floor, with room names, sizes and a mini-map.
+- **Video & Reels (MP4):** drone orbit, day-to-night and walkthrough-tour shots in Reel 9:16, 16:9, 1:1 or 4:5; 15, 30 or 60 seconds; Draft, 1080p or 4K; with a title, brand label and an end card with your contact details.
 - **3D models:** `.glb`, `.gltf` and `.obj`, for the whole building or one floor.
 - **Branding:** your logo, firm, designer and contact details from Settings appear on all of the above.
 
@@ -99,8 +101,9 @@ Set your logo and contact details in **Settings** first so they appear on every 
 | Group | What's in it |
 | --- | --- |
 | Project (left) | Click the brand logo to return Home (`/`), click the project name to rename, open projects, save or clear to an empty plot; then save, undo and redo icons |
-| View (centre) | The floors menu (one floor, All floors, Exploded) and the view tools: 2D Plan, Walk, Cut, Persp/Ortho |
-| Share (right) | Agents, Estimate & Vastu, then Export, Video and Render |
+| Explore (centre) | The floors menu (one floor, All floors, Exploded), 2D Plan, Walk, Tour, and **View** (section cut, orthographic view). Below 1024 px wide, 2D Plan, Walk and Tour move into the View menu |
+| Tools (right) | Studio Agents, Estimate & Vastu, Site & location (on phones these are in the View menu) |
+| Share (right) | **Export** menu (drawings, PDF and 3D files; Video & Reels; Render PNG) and the **Render** button |
 | Help and settings | Help (?) opens Home, this guide or the welcome tour; the gear opens Settings |
 
 The floors menu keeps the bar the same width however many floors a project has:
@@ -142,8 +145,19 @@ On a laptop without a graphics card, raise the timeout: a vision model can take 
 - Each floor is split into a 3 × 3 grid; the centre ninth is the Brahmasthan. The main entrance is judged by the direction it faces.
 - Guidelines differ between practitioners. The rule table is `RULES` in `src/lib/analysis/vastu.ts`. Results are advisory.
 
+### Guided tour
+Click **Tour** in the top toolbar (or **Guided Tour** in the view menu on narrow screens). The tour is planned from your floor plan:
+
+- It starts outside, comes in through the main door and stops in the living room first, then visits the dining area, kitchen, bedrooms and balconies, nearest first.
+- It walks through doorways and open-plan gaps only, never through walls, and climbs the staircase to the next floor.
+- In each room it pauses and looks around. The room's name and size (ft and m²) show at the top, and a mini-map at the bottom left shows the route and where you are.
+- Controls: play/pause (`Space`), previous/next room (`←` `→`), the scrub bar, **Relaxed** or **Quick** pace, and **Exit** (`Esc`). Your previous view comes back when you exit.
+- A room with no doorway into the rest of the house can't be reached; the tour lists it below the controls. Add a door in the 2D editor to include it.
+
+To share it, use **Video → Walkthrough tour**: the tour is shortened to fit the video length.
+
 ### Video
-Open **Video** in the top toolbar (or **Export → Video & Reels**), pick the format, length, shots and quality, and click **Render**.
+Open **Export → Video & Reels** in the top toolbar, pick the format, length, shots and quality, and click **Render**.
 
 ![Video & Reels window: format, shots, length, quality, titles and branding](./docs/images/video-export-window.jpg)
 
@@ -184,6 +198,7 @@ Choose the tier under **Section Cut & Quality** in the right panel.
 | `Ctrl+Z` / `Ctrl+Y` | Undo / redo |
 | `Ctrl+S` | Save the project |
 | `Shift+P` | Show or hide the performance panel |
+| `Space` / `←` `→` / `Esc` | Guided tour: play or pause / previous or next room / exit |
 
 **2D editor**
 
@@ -215,6 +230,7 @@ Choose the tier under **Section Cut & Quality** in the right panel.
 | `npm run test:editor` | 2D editor geometry, snapping and render tests |
 | `npm run test:estimate` | Cost estimate and Vastu tests |
 | `npm run test:video` | Video timeline, sizes, camera framing and day-to-night lighting tests |
+| `npm run test:tour` | Guided tour route: enters by a door, never crosses walls, smooth camera, stairs between floors |
 
 ## Where data is stored
 Everything stays on the computer running the app.

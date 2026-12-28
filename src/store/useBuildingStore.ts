@@ -54,7 +54,7 @@ export type LeftSidebarTab =
   | "vehicles";
 
 export interface ViewState {
-  cameraMode: "orbit" | "walkthrough";
+  cameraMode: "orbit" | "walkthrough" | "tour";
   projection: "perspective" | "orthographic";
   cameraPreset: CameraPreset;
   cameraTriggerId: number;

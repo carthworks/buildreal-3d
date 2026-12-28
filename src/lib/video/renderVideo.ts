@@ -4,6 +4,8 @@ import * as THREE from "three";
 import { ArrayBufferTarget, Muxer } from "mp4-muxer";
 import { getSceneExportHandles } from "@/lib/exportManager";
 import { renderSceneFrame } from "@/lib/render/frameRenderer";
+import { planTour, tourPoseAt, type TourPlan } from "@/lib/tour/planTour";
+import { useBuildingStore } from "@/store/useBuildingStore";
 import { useSettingsStore } from "@/store/useSettingsStore";
 import { useVideoRenderStore } from "@/store/useVideoRenderStore";
 import { drawBrandBug, drawEndCard, drawTitleOverlay, loadLogo, type CardContent } from "./cards";
@@ -129,7 +131,29 @@ export async function renderVideo(
     videoCam.updateProjectionMatrix();
   };
 
+  // Walkthrough tour: one plan per tour segment, sized to fit its share of the video.
+  const tourPlans = new Map<number, TourPlan | null>();
+  const building = useBuildingStore.getState();
+  for (const seg of segments) {
+    if (seg.shot !== "tour") continue;
+    tourPlans.set(seg.startFrame, planTour(building.project, { speed: "quick", maxDurationSec: seg.frames / fps }));
+  }
+  const tourFov = width / height < 1 ? 74 : width / height < 1.4 ? 66 : 60;
+  const tourPose = (plan: TourPlan, t01: number): CameraPose => {
+    const p = tourPoseAt(plan, t01 * plan.duration);
+    return {
+      position: new THREE.Vector3(...p.position),
+      target: new THREE.Vector3(...p.target),
+      fov: tourFov,
+    };
+  };
+  // The tour needs every floor in place and no section cut.
+  const viewBefore = building.view;
+  const needsTourView =
+    tourPlans.size > 0 && (viewBefore.floorVisibility !== "all" || viewBefore.sectionCutEnabled);
+
   videoStore.setRendering(true);
+  if (needsTourView) building.setView({ floorVisibility: "all", sectionCutEnabled: false });
   setFrameloop("never");
   // Let React drop helpers (grid, selection) before the first frame.
   await sleep(50);
@@ -154,8 +178,11 @@ export async function renderVideo(
           ctx.drawImage(lastShot, 0, 0);
           drawEndCard(ctx, width, height, alpha, cards);
         } else {
-          if (seg.shot === "orbit") {
-            label = "Drone orbit";
+          const plan = seg.shot === "tour" ? tourPlans.get(seg.startFrame) ?? null : null;
+          if (seg.shot === "orbit" || seg.shot === "tour") {
+            label = seg.shot === "tour" ? "Walkthrough tour" : "Drone orbit";
+            const poseAt = (t01: number) =>
+              plan ? tourPose(plan, t01) : droneOrbitPose(frameInfo, width / height, startAzimuth, t01);
             if (lightingActive) {
               videoStore.setLightingOverride(null, null);
               lightingActive = false;
@@ -165,7 +192,7 @@ export async function renderVideo(
               // Average sub-frames across the shutter interval (running mean).
               const times = motionBlurTimes(f, seg.frames);
               times.forEach((ts, k) => {
-                applyPose(droneOrbitPose(frameInfo, width / height, startAzimuth, ts));
+                applyPose(poseAt(ts));
                 renderSceneFrame(gl, scene, videoCam);
                 ctx.globalAlpha = 1 / (k + 1);
                 ctx.drawImage(gl.domElement, 0, 0, width, height);
@@ -173,7 +200,7 @@ export async function renderVideo(
               ctx.globalAlpha = 1;
               blurred = true;
             } else {
-              applyPose(droneOrbitPose(frameInfo, width / height, startAzimuth, t));
+              applyPose(poseAt(t));
             }
           } else {
             label = "Day to night";
@@ -226,6 +253,12 @@ export async function renderVideo(
     }
     useVideoRenderStore.getState().setLightingOverride(null, null);
     useVideoRenderStore.getState().setRendering(false);
+    if (needsTourView) {
+      useBuildingStore.getState().setView({
+        floorVisibility: viewBefore.floorVisibility,
+        sectionCutEnabled: viewBefore.sectionCutEnabled,
+      });
+    }
     gl.setPixelRatio(prevPixelRatio);
     gl.setSize(prevSize.x, prevSize.y, false);
     setFrameloop("always");

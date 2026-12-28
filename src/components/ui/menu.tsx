@@ -28,6 +28,8 @@ interface DropdownMenuProps {
   className?: string;
   menuClassName?: string;
   showChevron?: boolean;
+  /** Extra classes for the chevron, e.g. to hide it on small screens. */
+  chevronClassName?: string;
   ariaLabel?: string;
 }
 
@@ -40,6 +42,7 @@ export const DropdownMenu: React.FC<DropdownMenuProps> = ({
   className,
   menuClassName,
   showChevron = true,
+  chevronClassName,
   ariaLabel,
 }) => {
   const [open, setOpen] = useState(false);
@@ -89,7 +92,7 @@ export const DropdownMenu: React.FC<DropdownMenuProps> = ({
         )}
       >
         {trigger}
-        {showChevron && <ChevronDown className={cn("h-3 w-3 text-zinc-500 transition-transform", open && "rotate-180")} />}
+        {showChevron && <ChevronDown className={cn("h-3 w-3 shrink-0 text-zinc-500 transition-transform", open && "rotate-180", chevronClassName)} />}
       </button>
       {open && (
         <div

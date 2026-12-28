@@ -18,7 +18,9 @@
     "test:agents": "npx --yes tsx tests/agents.test.ts",
     "test:editor": "npx --yes tsx tests/editor.test.ts",
     "test:estimate": "npx --yes tsx tests/estimate.test.ts",
-    "test:storage": "npx --yes tsx tests/storage.test.ts"
+    "test:storage": "npx --yes tsx tests/storage.test.ts",
+    "test:video": "npx --yes tsx tests/video.test.ts",
+    "test:tour": "npx --yes tsx tests/tour.test.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.0.1",

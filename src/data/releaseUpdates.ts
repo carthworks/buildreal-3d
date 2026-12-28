@@ -1,4 +1,4 @@
-export const APP_VERSION = "2.4.0";
+export const APP_VERSION = "2.5.0";
 export const RELEASE_DATE = "December 2026";
 
 export interface ReleaseUpdate {
@@ -14,6 +14,23 @@ export interface ReleaseUpdate {
 }
 
 export const RELEASE_UPDATES: ReleaseUpdate[] = [
+  {
+    id: "guided-tour",
+    version: "2.5.0",
+    date: "December 2026",
+    badge: "New · Guided tour",
+    title: "A guided walkthrough tour of every house",
+    summary:
+      "Click Tour and the camera walks itself in through the front door and room to room at eye height, up the stairs and through every floor, while your client just watches. Each room is named with its size, and a mini-map shows where you are.",
+    highlights: [
+      "Route planned from your floor plan: through doorways, never through walls",
+      "Room name and size in ft and m² as you arrive, plus a live mini-map",
+      "Play, pause, skip rooms, scrub, and Relaxed or Quick pace",
+      "New Walkthrough tour shot in Video & Reels",
+    ],
+    ctaLabel: "Open the studio",
+    ctaHref: "/studio",
+  },
   {
     id: "editor-floors",
     version: "2.4.0",
