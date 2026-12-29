@@ -2,7 +2,6 @@
 
 import React, { useMemo } from "react";
 import * as THREE from "three";
-import { Html } from "@react-three/drei";
 import {
   BalconyElement,
   BeamElement,
@@ -13,7 +12,6 @@ import {
   StaircaseElement,
 } from "@/types/building";
 import { getArchitecturalTexture } from "@/lib/materialManager";
-import { mToFt } from "@/lib/utils";
 
 /**
  * Floor Slab & Room Flooring Generator
@@ -22,7 +20,6 @@ export const RoomFloorMesh: React.FC<{
   room: RoomElement;
   wallHeight: number;
   isSelected: boolean;
-  showLabel: boolean;
   interiorLightsOn: boolean;
   onSelect: () => void;
   clippingPlanes?: THREE.Plane[];
@@ -30,7 +27,6 @@ export const RoomFloorMesh: React.FC<{
   room,
   wallHeight,
   isSelected,
-  showLabel,
   interiorLightsOn,
   onSelect,
   clippingPlanes = [],
@@ -110,23 +106,6 @@ export const RoomFloorMesh: React.FC<{
         </group>
       )}
 
-      {/* Optional Floating Room Label */}
-      {showLabel && (
-        <Html
-          position={[cx, 0.25, cz]}
-          center
-          distanceFactor={18}
-          zIndexRange={[10, 0]}
-          style={{ pointerEvents: "none" }}
-        >
-          <div className="rounded bg-zinc-950/75 px-2 py-0.5 text-[10px] font-medium text-zinc-100 whitespace-nowrap border border-zinc-700/70 backdrop-blur-sm shadow">
-            {room.name}{" "}
-            <span className="text-amber-400/90 font-mono">
-              {mToFt(w).toFixed(0)}&apos;×{mToFt(d).toFixed(0)}&apos;
-            </span>
-          </div>
-        </Html>
-      )}
     </group>
   );
 };

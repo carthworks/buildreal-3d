@@ -27,6 +27,7 @@ import {
   StructuralSlabMesh,
 } from "@/components/three/ArchitecturalElements";
 import { FurnitureMesh } from "@/components/three/FurnitureGenerator";
+import { RoomLabels } from "@/components/three/RoomLabels";
 import { VehicleMesh } from "@/components/three/VehicleManager";
 import { EnvironmentManager } from "@/components/three/EnvironmentManager";
 import { LightingManager } from "@/components/three/LightingManager";
@@ -43,6 +44,7 @@ import {
   usePerfToggle,
 } from "@/components/three/RenderHelpers";
 import { useVideoRenderStore } from "@/store/useVideoRenderStore";
+import { useRoomLabelStore } from "@/store/useRoomLabelStore";
 import { mToFt } from "@/lib/utils";
 
 const ExportBridge: React.FC<{
@@ -353,7 +355,7 @@ const ArchitecturalScene: React.FC<{ perfOpen: boolean }> = ({ perfOpen }) => {
                   );
                 })}
 
-                {/* Room Flooring, False Ceilings & Labels */}
+                {/* Room Flooring & False Ceilings */}
                 {floor.rooms.map((room) => (
                   <RoomFloorMesh
                     key={room.id}
@@ -362,11 +364,6 @@ const ArchitecturalScene: React.FC<{ perfOpen: boolean }> = ({ perfOpen }) => {
                     isSelected={
                       selectedObject?.kind === "room" &&
                       selectedObject.id === room.id
-                    }
-                    showLabel={
-                      view.showRoomLabels &&
-                      (view.floorVisibility === "isolated" ||
-                        floorIdx === view.activeFloorIndex)
                     }
                     interiorLightsOn={lighting.interiorLightsOn}
                     onSelect={() =>
@@ -493,6 +490,18 @@ const ArchitecturalScene: React.FC<{ perfOpen: boolean }> = ({ perfOpen }) => {
           })}
         </group>
 
+        {/* Room names & sizes, placed inside each room of the active floor */}
+        {view.showRoomLabels && !videoRendering && (
+          <RoomLabels
+            floors={project.floors}
+            elevations={floorElevations}
+            activeFloorIndex={view.activeFloorIndex}
+            floorVisibility={view.floorVisibility}
+            cutHeight={view.sectionCutEnabled ? view.sectionCutHeight : null}
+            interiorLightsOn={lighting.interiorLightsOn}
+          />
+        )}
+
         {/* 3D Measurement Lines */}
         {!videoRendering && view.measurements.map((m, idx) => {
           const dist = Math.hypot(
@@ -567,6 +576,10 @@ export const HouseViewport: React.FC<HouseViewportProps> = ({
   const floorVisibility = useBuildingStore((s) => s.view.floorVisibility);
   const activeFloorIndex = useBuildingStore((s) => s.view.activeFloorIndex);
   const videoRendering = useVideoRenderStore((s) => s.rendering);
+  const showRoomLabels = useBuildingStore((s) => s.view.showRoomLabels);
+  const setStatusMessage = useBuildingStore((s) => s.setStatusMessage);
+  const cameraTriggerId = useBuildingStore((s) => s.view.cameraTriggerId);
+  const labelsMostlyHidden = useRoomLabelStore((s) => s.mostlyHidden);
   const settings = useSettingsStore((s) => s.settings);
   const perfOpen = usePerfToggle();
 
@@ -630,6 +643,24 @@ export const HouseViewport: React.FC<HouseViewportProps> = ({
     (f) =>
       f.walls.length === 0 && f.rooms.length === 0 && f.balconies.length === 0
   );
+
+  const showLabelHint =
+    showRoomLabels && labelsMostlyHidden && cameraMode === "orbit" && !videoRendering && !isProjectEmpty;
+
+  /** Shows the active floor alone, cut open below its ceilings, seen from above. */
+  const showRoomsFromAbove = () => {
+    const below = project.floors
+      .slice(0, activeFloorIndex)
+      .reduce((y, f) => y + f.wallHeight + f.slabThickness, 0);
+    setView({
+      floorVisibility: "isolated",
+      sectionCutEnabled: true,
+      sectionCutHeight: Number((below + 2.2).toFixed(2)),
+      cameraPreset: "top",
+      cameraTriggerId: cameraTriggerId + 1,
+    });
+    setStatusMessage("Section cut is on to show the rooms. Turn it off under Scene to close the house.");
+  };
 
   const hasActiveHud =
     cameraMode === "walkthrough" ||
@@ -750,6 +781,24 @@ export const HouseViewport: React.FC<HouseViewportProps> = ({
               </button>
             </div>
           )}
+        </div>
+      )}
+
+      {/* Room labels are on, but the closed house hides the rooms */}
+      {showLabelHint && (
+        <div
+          className={`absolute left-1/2 -translate-x-1/2 z-20 inline-flex max-w-[calc(100%-1.5rem)] items-center gap-2 rounded-sm border border-[#3d424b] bg-[#0f1012]/92 px-3 py-1.5 text-xs text-[#f4f2ec] shadow-2xl backdrop-blur-md ${
+            selectedObject ? "bottom-16" : "bottom-4"
+          }`}
+        >
+          <span className="truncate">Rooms are hidden by the walls and roof</span>
+          <button
+            type="button"
+            onClick={showRoomsFromAbove}
+            className="shrink-0 rounded-sm border border-[#3d424b] bg-[#282b31] px-2 py-0.5 text-[11px] font-medium text-[#f4f2ec] hover:bg-[#3d424b] cursor-pointer"
+          >
+            Show rooms from above
+          </button>
         </div>
       )}
 
