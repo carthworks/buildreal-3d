@@ -259,6 +259,83 @@ export const StaircaseMesh: React.FC<{
   const woodTex = useMemo(() => getArchitecturalTexture("wood_plank", 1, 1), []);
   const treadColor = isSelected ? "#f59e0b" : stair.materialColor;
 
+  if (stair.style === "u_shaped") {
+    const gap = 0.15;
+    const firstHalf = Math.floor(steps / 2);
+    const secondHalf = steps - firstHalf;
+    const flightLen = Math.max(0.6, stair.runLength - stair.width);
+    const treadDepth = flightLen / Math.max(1, firstHalf);
+    const landingY = firstHalf * stepRise;
+    const landingZ = -(flightLen + stair.width / 2);
+    const landingW = stair.width * 2 + gap;
+    const landingCx = (stair.width + gap) / 2;
+    const returnX = stair.width + gap;
+
+    return (
+      <group
+        position={[stair.position[0], 0, stair.position[1]]}
+        rotation={[0, stair.rotation, 0]}
+        onClick={(e) => {
+          e.stopPropagation();
+          onSelect();
+        }}
+      >
+        {/* Lower flight (-Z) */}
+        {Array.from({ length: firstHalf }).map((_, i) => (
+          <group key={`ua_${i}`} position={[0, (i + 0.5) * stepRise, -(i + 0.5) * treadDepth]}>
+            <mesh castShadow receiveShadow>
+              <boxGeometry args={[stair.width, 0.055, treadDepth + 0.03]} />
+              <meshStandardMaterial color={treadColor} map={woodTex.map} roughness={0.48} clippingPlanes={clippingPlanes} />
+            </mesh>
+            <mesh position={[0, -stepRise * 0.5, 0]}>
+              <boxGeometry args={[0.16, stepRise, treadDepth]} />
+              <meshStandardMaterial color="#272a30" metalness={0.6} roughness={0.4} clippingPlanes={clippingPlanes} />
+            </mesh>
+            {stair.railing && i % 2 === 0 && (
+              <mesh position={[stair.width / 2 - 0.04, 0.48, 0]}>
+                <cylinderGeometry args={[0.012, 0.012, 0.92, 8]} />
+                <meshStandardMaterial color="#272a30" metalness={0.7} roughness={0.3} clippingPlanes={clippingPlanes} />
+              </mesh>
+            )}
+          </group>
+        ))}
+
+        {/* Full double-width mid-landing */}
+        <mesh position={[landingCx, landingY, landingZ]} castShadow receiveShadow>
+          <boxGeometry args={[landingW, 0.08, stair.width]} />
+          <meshStandardMaterial color={treadColor} map={woodTex.map} roughness={0.48} clippingPlanes={clippingPlanes} />
+        </mesh>
+
+        {/* Return flight (+Z) */}
+        {Array.from({ length: secondHalf }).map((_, i) => (
+          <group
+            key={`ub_${i}`}
+            position={[
+              returnX,
+              landingY + (i + 0.5) * stepRise,
+              -(flightLen - (i + 0.5) * treadDepth),
+            ]}
+          >
+            <mesh castShadow receiveShadow>
+              <boxGeometry args={[stair.width, 0.055, treadDepth + 0.03]} />
+              <meshStandardMaterial color={treadColor} map={woodTex.map} roughness={0.48} clippingPlanes={clippingPlanes} />
+            </mesh>
+            <mesh position={[0, -stepRise * 0.5, 0]}>
+              <boxGeometry args={[0.16, stepRise, treadDepth]} />
+              <meshStandardMaterial color="#272a30" metalness={0.6} roughness={0.4} clippingPlanes={clippingPlanes} />
+            </mesh>
+            {stair.railing && i % 2 === 0 && (
+              <mesh position={[-stair.width / 2 + 0.04, 0.48, 0]}>
+                <cylinderGeometry args={[0.012, 0.012, 0.92, 8]} />
+                <meshStandardMaterial color="#272a30" metalness={0.7} roughness={0.3} clippingPlanes={clippingPlanes} />
+              </mesh>
+            )}
+          </group>
+        ))}
+      </group>
+    );
+  }
+
   if (stair.style === "l_shaped") {
     const firstHalf = Math.floor(steps / 2);
     const secondHalf = steps - firstHalf;

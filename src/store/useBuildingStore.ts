@@ -35,6 +35,7 @@ import {
   computeFloorBounds,
   computeRoomBounds,
 } from "@/lib/autoFurnish";
+import { cloneFloorContent } from "@/components/editor/plan/geometry";
 import {
   detectFloorCollisions,
   findSafePlacement,
@@ -112,6 +113,12 @@ interface BuildingStoreState {
   // Floors & Multi-Floor Integration
   setActiveFloorIndex: (index: number) => void;
   integrateFloorPlan: (newFloor: FloorData, targetLevel?: number) => void;
+  createFloor: (opts: {
+    level: number;
+    name?: string;
+    copyFromFloorId?: string | null;
+    copyMode?: "all" | "structure" | "blank";
+  }) => number;
   addNewUpperFloor: (useTemplate?: boolean) => void;
   removeFloor: (floorId: string) => void;
   updateFloorDimensions: (
@@ -236,6 +243,17 @@ const LIGHTING_PRESETS: Record<LightingPreset, LightingConfig> = {
 
 function cloneProject(p: BuildingProject): BuildingProject {
   return JSON.parse(JSON.stringify(p));
+}
+
+export function defaultFloorName(level: number): string {
+  const names = [
+    "Ground Floor",
+    "First Floor",
+    "Second Floor",
+    "Third Floor",
+    "Fourth Floor",
+  ];
+  return names[level] ?? `Floor ${level}`;
 }
 
 function maybeKeepFloorClear(floor: FloorData, keepClear: boolean): FloorData {
@@ -545,52 +563,58 @@ export const useBuildingStore = create<BuildingStoreState>((set, get) => ({
   integrateFloorPlan: (newFloor, targetLevel) =>
     set((state) => {
       const floors = [...state.project.floors];
+      const maxLevel = floors.reduce((m, f) => Math.max(m, f.level), -1);
       const level =
-        targetLevel !== undefined ? targetLevel : floors.length;
-      const floorNames = [
-        "Ground Floor",
-        "First Floor",
-        "Second Floor",
-        "Third Floor",
-        "Fourth Floor",
-      ];
+        targetLevel !== undefined ? targetLevel : maxLevel + 1;
+
+      const existingIdx = floors.findIndex(
+        (f) => f.id === newFloor.id || f.level === level
+      );
+      const existingId = existingIdx >= 0 ? floors[existingIdx].id : null;
+      const fid =
+        existingId ??
+        (floors.some((f) => f.id === `floor_${level}`)
+          ? generateId("floor")
+          : `floor_${level}`);
 
       let prepared: FloorData = {
         ...newFloor,
-        id: `floor_${level}`,
+        id: fid,
         level,
-        name: newFloor.name || floorNames[level] || `Floor ${level}`,
-        walls: newFloor.walls.map((w) => ({ ...w, floorId: `floor_${level}` })),
-        openings: newFloor.openings.map((o) => ({ ...o, floorId: `floor_${level}` })),
-        rooms: newFloor.rooms.map((r) => ({ ...r, floorId: `floor_${level}` })),
-        columns: newFloor.columns.map((c) => ({ ...c, floorId: `floor_${level}` })),
-        beams: newFloor.beams.map((b) => ({ ...b, floorId: `floor_${level}` })),
+        name: newFloor.name || defaultFloorName(level),
+        walls: newFloor.walls.map((w) => ({ ...w, floorId: fid })),
+        openings: newFloor.openings.map((o) => ({ ...o, floorId: fid })),
+        rooms: newFloor.rooms.map((r) => ({ ...r, floorId: fid })),
+        columns: newFloor.columns.map((c) => ({ ...c, floorId: fid })),
+        beams: newFloor.beams.map((b) => ({ ...b, floorId: fid })),
         staircases: newFloor.staircases.map((s) => ({
           ...s,
-          floorId: `floor_${level}`,
+          floorId: fid,
         })),
         balconies: newFloor.balconies.map((b) => ({
           ...b,
-          floorId: `floor_${level}`,
+          floorId: fid,
         })),
         vehicles: newFloor.vehicles.map((v) => ({
           ...v,
-          floorId: `floor_${level}`,
+          floorId: fid,
         })),
       };
 
       // Align upper floor to Ground Floor footprint when adding above level 0
-      if (level > 0 && floors[0]) {
-        prepared = alignUpperFloorToBase(floors[0], prepared);
-        // Ensure ground/lower floor has a connecting staircase if none exists
-        const lowerFloor = floors[level - 1];
-        if (lowerFloor && lowerFloor.staircases.length === 0) {
+      const baseFloor = floors.find((f) => f.level === 0) ?? floors[0];
+      if (level > 0 && baseFloor && baseFloor.id !== fid && prepared.walls.length + prepared.rooms.length > 0) {
+        prepared = alignUpperFloorToBase(baseFloor, prepared);
+        // Ensure lower floor has a connecting staircase if none exists
+        const lowerIdx = floors.findIndex((f) => f.level === level - 1);
+        const lowerFloor = lowerIdx >= 0 ? floors[lowerIdx] : undefined;
+        if (lowerFloor && lowerFloor.staircases.length === 0 && lowerFloor.walls.length + lowerFloor.rooms.length > 0) {
           const lb = computeFloorBounds(lowerFloor);
           const stairPos: [number, number] = [
             (lb.minX + lb.maxX) / 2,
             (lb.minZ + lb.maxZ) / 2,
           ];
-          floors[level - 1] = {
+          floors[lowerIdx] = {
             ...lowerFloor,
             staircases: [
               {
@@ -610,13 +634,19 @@ export const useBuildingStore = create<BuildingStoreState>((set, get) => ({
         }
       }
 
-      prepared = autoFurnishFloor(prepared);
+      prepared =
+        prepared.rooms.length > 0 ? autoFurnishFloor(prepared) : { ...prepared, furniture: [] };
 
-      if (level < floors.length) {
-        floors[level] = prepared;
+      if (existingIdx >= 0) {
+        floors[existingIdx] = prepared;
       } else {
         floors.push(prepared);
       }
+      floors.sort((a, b) => a.level - b.level);
+      const nextActiveIdx = Math.max(
+        0,
+        floors.findIndex((f) => f.id === prepared.id)
+      );
 
       const nextProject: BuildingProject = {
         ...state.project,
@@ -631,11 +661,83 @@ export const useBuildingStore = create<BuildingStoreState>((set, get) => ({
         ),
         view: {
           ...state.view,
-          activeFloorIndex: level,
+          activeFloorIndex: nextActiveIdx,
           floorVisibility: "all",
         },
       };
     }),
+
+  createFloor: ({ level: rawLevel, name, copyFromFloorId, copyMode = "blank" }) => {
+    const state = get();
+    const level = Math.max(0, Math.min(10, Math.round(rawLevel)));
+    const existingIdx = state.project.floors.findIndex((f) => f.level === level);
+    if (existingIdx >= 0) return existingIdx;
+
+    const sortedFloors = [...state.project.floors].sort((a, b) => a.level - b.level);
+    const source =
+      (copyFromFloorId
+        ? sortedFloors.find((f) => f.id === copyFromFloorId)
+        : undefined) ??
+      [...sortedFloors].reverse().find((f) => f.level < level) ??
+      sortedFloors[0];
+
+    const fid = sortedFloors.some((f) => f.id === `floor_${level}`)
+      ? generateId("floor")
+      : `floor_${level}`;
+
+    const blankFloor: FloorData = {
+      id: fid,
+      level,
+      name: name?.trim() || defaultFloorName(level),
+      wallHeight: source?.wallHeight || ftToM(10),
+      slabThickness: source?.slabThickness || inToM(6),
+      externalWallThickness: source?.externalWallThickness || inToM(9),
+      internalWallThickness: source?.internalWallThickness || inToM(4.5),
+      walls: [],
+      openings: [],
+      rooms: [],
+      columns: [],
+      beams: [],
+      staircases: [],
+      balconies: [],
+      furniture: [],
+      vehicles: [],
+    };
+
+    const nextFloor =
+      source && (copyMode === "all" || copyMode === "structure")
+        ? cloneFloorContent(source, blankFloor, copyMode)
+        : blankFloor;
+
+    const prepared =
+      copyMode === "all" && nextFloor.rooms.length > 0
+        ? autoFurnishFloor(nextFloor)
+        : nextFloor;
+
+    const floors = [...state.project.floors, prepared].sort(
+      (a, b) => a.level - b.level
+    );
+    const nextIdx = Math.max(0, floors.findIndex((f) => f.id === prepared.id));
+
+    set((s) => ({
+      ...pushHistory(
+        s,
+        { ...s.project, floors },
+        `Created ${prepared.name}${
+          source && copyMode !== "blank"
+            ? ` (copied ${copyMode === "structure" ? "structure" : "layout"} from ${source.name})`
+            : ""
+        }`
+      ),
+      view: {
+        ...s.view,
+        activeFloorIndex: nextIdx,
+        floorVisibility: "all",
+      },
+    }));
+
+    return nextIdx;
+  },
 
   addNewUpperFloor: (useTemplate = true) => {
     const state = get();

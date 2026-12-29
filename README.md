@@ -23,6 +23,9 @@ It runs locally on the desktop. AI features use a local model through Ollama, or
 ## What's new
 **December 2026**
 
+- **2D floor manager & structural tools:** inside the 2D editor's **Floor** menu, create numbered floors (`0..10`) with custom names, **Copy previous floor** (full layout or structure-only walls/columns/stairs), or **Clear current floor & redraw**. Pick any reference floor in the bottom **Underlay** dropdown to trace and snap vertically to its walls, columns, and staircases. Place rectangular/round RCC **Columns (`C`)** with Indian presets (`9"×9"` to `12"×12"`) and Straight, L-shaped, or U-shaped **Staircases (`S`)** with live NBC riser/tread/`2R+T` checks, matching 3D U-shaped stairs, and DXF `S-COLS` export.
+- **Real Lat/Lng sun-path & shadow scrubber:** enable **Real Sun Path** under *Lighting & Atmosphere* to compute astronomical sun altitude and azimuth from your site coordinates and project North bearing. Pick `Jun 21`, `Mar 21`, `Dec 21`, `Today`, or any date, scrub time of day, or play an animated sunrise-to-sunset **Sweep**.
+- **BOQ spec switcher & 7-stage cash flow:** toggle **Clay Brick / AAC Block / Fly-Ash / Solid Block** masonry and **M20 / M25** concrete right inside *Estimate & Vastu* with live savings comparison against the Clay+M20 baseline. The new **Cash flow** tab breaks budgets, timelines, and material procurement (cement, steel, sand, aggregate, masonry units) across 7 construction stages, exported to CSV and a 3-page branded PDF report (`E-01` BOQ, `E-02` Cash flow, `E-03` Vastu).
 - **Guided walkthrough tour:** click **Tour** in the top toolbar and the camera walks itself in through the front door, room to room at eye height, up the stairs and through every floor. Each room is named with its size as you arrive, a mini-map shows where you are, and you can pause, skip rooms, scrub or switch between Relaxed and Quick pace. Video & Reels has a matching **Walkthrough tour** shot. See [Guided tour](#guided-tour).
 - **Switch floors in the 2D editor:** a **Floor** menu (and `PgUp`/`PgDn`) moves between floors without closing the editor, **Add a floor on top** creates the next level, and upper floors show a dashed outline of the floor below so walls and stairs line up. If a floor has unsaved changes you can apply them to 3D first, discard them or stay.
 - **Rendering effects:** on Medium quality and above, lamps and lit windows glow after dark (bloom), shadows are fitted to the plot and redrawn only when something changes, High and Ultra add soft corner shading (ambient occlusion), and you can pick a colour look (Neutral, Warm evening, Bright brochure, Cool modern) and a lens vignette. Pictures, PDFs and videos use the same look. Videos get optional camera motion blur, and `Shift+P` shows a performance panel. See [Rendering quality](#rendering-quality).
@@ -50,22 +53,22 @@ It runs locally on the desktop. AI features use a local model through Ollama, or
 ### Plans in
 - **Import** `.jpg`, `.png`, `.webp`, `.pdf` (page 1, rendered with pdf.js), `.svg` and `.dxf`, or load the built-in sample plans.
 - **AI plan reading (optional):** a vision model reads room names, printed sizes, door, window and stair symbols and the north arrow. The built-in parser finds the walls; the two are combined, and printed sizes set the drawing scale. If AI is off or fails, the built-in parser result is used.
-- **2D plan editor:** draw walls corner to corner (type `12'6` + Enter for exact lengths), drag out rooms, click to place doors and windows, snap to corners, midpoints, 45°/90° and the grid, undo everything, zoom and pan, feet-inches or metres. Switch floors from the **Floor** menu (or `PgUp`/`PgDn`), add a floor on top, and trace upper floors over a faint outline of the floor below.
+- **2D plan editor:** draw walls corner to corner (type `12'6` + Enter for exact lengths), drag out rooms, place doors, windows, rectangular/round RCC **Columns (`C`)**, and Straight/L/U **Staircases (`S`)** with NBC ergonomics checks. Snap to corners, midpoints, 45°/90°, grid, and any underlay floor's walls/columns; undo everything; zoom and pan in feet-inches or metres. Create numbered floors (`0..10`), copy previous floors (full or structure-only), or clear and redraw any level from the **Floor** menu (`PgUp`/`PgDn`).
 
 ### 3D
-- Multi-floor stacking, isolated and exploded views, roof styles, railings and staircases.
+- Multi-floor stacking, isolated and exploded views, roof styles, railings and Straight/L/U staircases.
 - Facade materials and colours, auto-furnishing, site and landscaping, vehicles in parking bays.
-- Day, evening, dusk and night lighting, camera presets, section cut, measuring and first-person walkthrough.
+- Day, evening, dusk and night lighting plus **Real Lat/Lng sun-path** shadow scrubbing & animated Sweep playback, camera presets, section cut, measuring and first-person walkthrough.
 - Effects pipeline on Medium and above: bloom on lamps, warm window glow at night, fitted shadows, ambient occlusion on High/Ultra, colour looks and vignette.
 
 ### Analysis
-- **Cost estimate (BOQ) in ₹:** quantities measured from the drawing (brickwork net of openings, plaster, flooring by finish, slabs, doors, windows), priced from an editable rate card with Chennai 2026 defaults. Shows cost per sq ft and a material list (cement bags, steel, sand, aggregate, bricks); exports CSV and PDF.
+- **Cost estimate (BOQ) in ₹ & 7-stage cash flow:** quantities measured from the drawing (brickwork/blocks net of openings, plaster, flooring by finish, slabs, doors, windows, placed columns) with live **Clay Brick / AAC Block / Fly-Ash / Solid Block** and **M20 / M25** spec switching and editable Chennai 2026 rate cards. Shows cost per sq ft, live savings vs. Clay+M20 baseline, total and stage-wise procurement (cement, steel, sand, aggregate, masonry units), and exports CSV plus a 3-page PDF (`E-01`..`E-03`).
 - **Vastu check:** every room placed in its compass zone (8 directions + Brahmasthan) using the project's North, with a score, per-room advice and a zone overlay in the 2D editor. The rules are plain data you can edit.
 
 ### Outputs
 - **Renders:** branded high-resolution PNG and a one-page presentation PDF, both with a floor-plan miniature and north arrow (switchable).
 - **Drawing set (PDF, A3):** one plan sheet per floor, four elevations generated from the model, a door and window schedule and an area statement (carpet and built-up), with a title strip on every sheet.
-- **DXF for AutoCAD:** floor plans in millimetres on standard layers (`A-WALL`, `A-DOOR`, `A-GLAZ`, `A-AREA-IDEN`, `A-ANNO-DIMS`).
+- **DXF for AutoCAD:** floor plans in millimetres on standard layers (`A-WALL`, `A-DOOR`, `A-GLAZ`, `S-COLS` for RCC columns, `A-FLOR-STRS` with staircase flights and treads, room labels, dimensions).
 - **Guided tour:** an automatic eye-height walk through every room and floor, with room names, sizes and a mini-map.
 - **Video & Reels (MP4):** drone orbit, day-to-night and walkthrough-tour shots in Reel 9:16, 16:9, 1:1 or 4:5; 15, 30 or 60 seconds; Draft, 1080p or 4K; with a title, brand label and an end card with your contact details.
 - **3D models:** `.glb`, `.gltf` and `.obj`, for the whole building or one floor.
@@ -134,11 +137,17 @@ On a laptop without a graphics card, raise the timeout: a vision model can take 
 
 ## How the outputs work
 
-### Cost estimate
+### Cost estimate & cash flow
 - **Measured** lines come straight from the drawing. **Allowance** lines (foundations, columns and beams, electrical, tanks) use standard ratios on built-up area because a plan can't show them.
-- RCC, brickwork and plaster are priced as material consumption × material price + labour, so changing the cement or steel price flows through.
+- Switch between **Clay Brick**, **AAC Block**, **Fly-Ash Brick**, and **Solid Block** masonry and **M20 / M25** RCC mixes in the top bar; costs, plaster mortar, labour, and procurement units update live with a savings delta against Clay Brick + M20.
+- The **Cash flow** tab allocates total budget (including overhead and contingency) and procurement quantities across 7 sequential construction stages, reconciled exactly to the BOQ total.
 - Edit the main rates in the window's rate card (saved in the browser). All rates and consumption figures are in `src/lib/analysis/estimate.ts`.
+- Export CSV (including stage-wise cash flow) or the 3-page branded PDF report (`E-01` BOQ, `E-02` Cash flow & procurement, `E-03` Vastu).
 - It's an indicative estimate, not a quotation. It excludes land, approvals, GST and interiors.
+
+### Real sun path
+- Uses NOAA/Spencer astronomical solar equations (`src/lib/analysis/sunPath.ts`) driven by the site's `lat`/`lng` (defaults to Chennai when unset), date, local time, and project `northAngleDeg`.
+- Season presets (`Jun 21`, `Mar 21`, `Dec 21`, `Today`), date picker, time scrubber, and animated **Sweep** playback sync directly with 3D directional sunlight and shadows.
 
 ### Vastu
 - Set North in the Estimate & Vastu window or in the 2D editor (0° = the top of the plan faces North). AI import sets it when the drawing has a north arrow.
@@ -204,7 +213,7 @@ Choose the tier under **Section Cut & Quality** in the right panel.
 
 | Keys | Action |
 | --- | --- |
-| `V` `H` `W` `R` `D` `N` `M` `E` | Select, Pan, Wall, Room, Door, Window, Measure & scale, Eraser |
+| `V` `H` `W` `R` `D` `N` `C` `S` `M` `E` | Select, Pan, Wall, Room, Door, Window, Column, Staircase, Measure & scale, Eraser |
 | `Ctrl+Z` / `Ctrl+Shift+Z` | Undo / redo |
 | Type a length, then `Enter` | Exact wall length while drawing (`12'6`, `3.6m`) |
 | `Shift` | Straight (0°/90°) lines |
@@ -269,7 +278,7 @@ Everything stays on the computer running the app.
     │   └── three/             # 3D viewport, walls, openings, furniture, lighting, camera
     ├── lib/
     │   ├── ai/                # providers, agentContract, agentFallback, applyAgentActions, planSemantics, fusePlan, dimensions
-    │   ├── analysis/          # take-off, estimate (BOQ), Vastu, PDF report
+    │   ├── analysis/          # take-off, estimate (BOQ + cash flow), sunPath, Vastu, PDF report
     │   ├── drawings/          # elevations, schedule, DXF, drawing set, PDF writer
     │   ├── video/             # shot camera paths, day-to-night lighting, title/end cards, MP4 renderer, motion blur
     │   ├── render/            # shared frame renderer (effects) and colour looks
@@ -290,6 +299,7 @@ Everything stays on the computer running the app.
 | End card or renders miss your phone or logo | Fill them in under **Settings** and save. |
 | 3D view is slow | Lower **Rendering Quality** in the right panel (Low turns the effects off); press `Shift+P` to check the frame rate. Raise it before rendering. |
 | PDF import fails after a fresh clone | Run `npm install` again so the pdf.js worker is copied into `public/`. |
+| Stale `next/font/google` error (`[next]/internal/font/google/...`) | Delete the `.next` folder and restart `npm run dev` / `npm run build` (fonts are loaded locally from `src/app/fonts/`). |
 
 ## Tech stack
 Next.js 15 (App Router), React 19, TypeScript · Three.js, React Three Fiber, drei · Zustand, Zod, React Hook Form · Tailwind CSS v4, Radix UI, Lucide · pdf.js · postprocessing + N8AO (effects) · WebCodecs + mp4-muxer.

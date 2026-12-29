@@ -1,14 +1,26 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Calculator, Compass, Download, FileSpreadsheet, RotateCcw, RotateCw, X } from "lucide-react";
+import { Calculator, CalendarRange, Compass, Download, FileSpreadsheet, RotateCcw, RotateCw, X } from "lucide-react";
 import { useBuildingStore } from "@/store/useBuildingStore";
 import { useSettingsStore } from "@/store/useSettingsStore";
 import { useEstimateRatesStore } from "@/store/useEstimateRatesStore";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { takeoffProject } from "@/lib/analysis/takeoff";
-import { Estimate, EstimateRates, SQFT, buildEstimate, estimateToCsv, inr, inrShort } from "@/lib/analysis/estimate";
+import { ProjectTakeoff, takeoffProject } from "@/lib/analysis/takeoff";
+import {
+  ConcreteGrade,
+  Estimate,
+  EstimateRates,
+  MASONRY_SPECS,
+  MasonrySpec,
+  RCC_SPECS,
+  SQFT,
+  buildEstimate,
+  estimateToCsv,
+  inr,
+  inrShort,
+} from "@/lib/analysis/estimate";
 import { VastuItem, ZONE_NAMES, analyseProject } from "@/lib/analysis/vastu";
 import { exportReportPDF } from "@/lib/analysis/report";
 import { downloadBlob } from "@/lib/drawings/pdf";
@@ -16,7 +28,7 @@ import { buildExportFileBase } from "@/lib/exportFilename";
 import { fitView } from "@/components/editor/plan/geometry";
 import { renderPlan } from "@/components/editor/plan/renderPlan";
 
-type Tab = "estimate" | "vastu";
+type Tab = "estimate" | "cashflow" | "vastu";
 
 /** Published Chennai range for standard construction, 2026 (for orientation only). */
 const BENCHMARK = { low: 2000, high: 2700, label: "Typical Chennai standard construction, 2026" };
@@ -37,6 +49,14 @@ export const AnalysisModal: React.FC<{ open: boolean; onClose: () => void; initi
 
   const take = useMemo(() => takeoffProject(project), [project]);
   const est = useMemo(() => buildEstimate(take, rates), [take, rates]);
+  const baselineEst = useMemo(
+    () =>
+      buildEstimate(take, {
+        ...rates,
+        specs: { masonry: "clay_brick", concreteGrade: "M20" },
+      }),
+    [take, rates]
+  );
   const vastu = useMemo(() => analyseProject(project), [project]);
 
   useEffect(() => {
@@ -72,6 +92,7 @@ export const AnalysisModal: React.FC<{ open: boolean; onClose: () => void; initi
             {(
               [
                 ["estimate", "Cost estimate", Calculator],
+                ["cashflow", "Cash flow", CalendarRange],
                 ["vastu", "Vastu check", Compass],
               ] as const
             ).map(([id, label, Icon]) => (
@@ -146,7 +167,17 @@ export const AnalysisModal: React.FC<{ open: boolean; onClose: () => void; initi
             Draw or import a floor plan first. The estimate is measured from walls, rooms and openings.
           </div>
         ) : tab === "estimate" ? (
-          <EstimateView est={est} unit={unit} rates={rates} setRates={setRates} reset={reset} />
+          <EstimateView
+            est={est}
+            baselineTotal={baselineEst.total}
+            take={take}
+            unit={unit}
+            rates={rates}
+            setRates={setRates}
+            reset={reset}
+          />
+        ) : tab === "cashflow" ? (
+          <CashFlowView est={est} />
         ) : (
           <VastuView
             project={project}
@@ -165,12 +196,16 @@ export const AnalysisModal: React.FC<{ open: boolean; onClose: () => void; initi
 
 function EstimateView({
   est,
+  baselineTotal,
+  take,
   unit,
   rates,
   setRates,
   reset,
 }: {
   est: Estimate;
+  baselineTotal: number;
+  take: ProjectTakeoff;
   unit: "sqft" | "m2";
   rates: EstimateRates;
   setRates: (r: EstimateRates) => void;
@@ -188,10 +223,81 @@ function EstimateView({
   const pos = Math.max(0, Math.min(1, (est.perSqFt - 1200) / (3600 - 1200)));
   const bLow = (BENCHMARK.low - 1200) / 2400;
   const bHigh = (BENCHMARK.high - 1200) / 2400;
+  const delta = est.total - baselineTotal;
+  const specs = rates.specs ?? { masonry: "clay_brick", concreteGrade: "M20" };
+  const activeMas = MASONRY_SPECS[specs.masonry];
+  const activeRcc = RCC_SPECS[specs.concreteGrade];
+  const colCount = take.floors.reduce((s, f) => s + f.columnCount, 0);
+  const colRccM3 = take.floors.reduce((s, f) => s + f.columnRccM3, 0);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
       <div className="min-w-0 flex-1 overflow-x-auto p-4 lg:overflow-y-auto">
+        {/* Specification Switcher */}
+        <div className="mb-3 flex flex-wrap items-center gap-2.5 rounded-sm border border-[#282b31] bg-[#16181c] px-3 py-2">
+          <div className="flex flex-wrap items-center gap-1">
+            <span className="mr-1 font-mono text-[10px] uppercase tracking-wider text-[#8f8e87]">Masonry</span>
+            {(Object.keys(MASONRY_SPECS) as MasonrySpec[]).map((ms) => {
+              const active = specs.masonry === ms;
+              return (
+                <button
+                  key={ms}
+                  type="button"
+                  onClick={() => setRates({ ...rates, specs: { ...specs, masonry: ms } })}
+                  className={cn(
+                    "rounded-sm border px-2 py-1 text-[11px] font-medium cursor-pointer transition-colors",
+                    active
+                      ? "border-[var(--site-accent,#f59e0b)]/70 bg-[var(--site-accent,#f59e0b)]/15 text-[#f4f2ec]"
+                      : "border-[#282b31] bg-[#0f1012] text-[#8f8e87] hover:text-[#f4f2ec]"
+                  )}
+                >
+                  {MASONRY_SPECS[ms].shortLabel}
+                </button>
+              );
+            })}
+          </div>
+          <div className="h-4 w-px bg-[#282b31] hidden sm:block" />
+          <div className="flex items-center gap-1">
+            <span className="mr-1 font-mono text-[10px] uppercase tracking-wider text-[#8f8e87]">RCC</span>
+            {(["M20", "M25"] as ConcreteGrade[]).map((gr) => {
+              const active = specs.concreteGrade === gr;
+              return (
+                <button
+                  key={gr}
+                  type="button"
+                  onClick={() => setRates({ ...rates, specs: { ...specs, concreteGrade: gr } })}
+                  className={cn(
+                    "rounded-sm border px-2 py-1 font-mono text-[11px] font-medium cursor-pointer transition-colors",
+                    active
+                      ? "border-[var(--site-accent,#f59e0b)]/70 bg-[var(--site-accent,#f59e0b)]/15 text-[#f4f2ec]"
+                      : "border-[#282b31] bg-[#0f1012] text-[#8f8e87] hover:text-[#f4f2ec]"
+                  )}
+                >
+                  {gr}
+                </button>
+              );
+            })}
+          </div>
+          <div className="ml-auto text-[11px] font-mono">
+            {delta === 0 ? (
+              <span className="text-[#8f8e87]">Baseline ({activeMas.shortLabel} + {specs.concreteGrade})</span>
+            ) : delta < 0 ? (
+              <span className="rounded-sm bg-emerald-500/15 px-2 py-0.5 text-emerald-300">
+                Saves {inrShort(Math.abs(delta))} vs Clay+M20
+              </span>
+            ) : (
+              <span className="rounded-sm bg-amber-500/15 px-2 py-0.5 text-amber-300">
+                +{inrShort(delta)} vs Clay+M20
+              </span>
+            )}
+          </div>
+        </div>
+        {colCount > 0 && (
+          <div className="mb-3 text-[11px] text-[#8f8e87]">
+            Drawing includes <span className="font-mono text-[#f4f2ec]">{colCount}</span> placed structural column(s) (~
+            <span className="font-mono text-[#f4f2ec]">{colRccM3.toFixed(2)} m³</span> concrete volume). Active mix: {activeRcc.label}.
+          </div>
+        )}
         <table className="w-full min-w-[540px] text-[12px]">
           <thead className="sticky top-0 bg-zinc-950">
             <tr className="border-b border-zinc-800 text-left text-[11px] uppercase tracking-wider text-zinc-500">
@@ -306,7 +412,7 @@ function EstimateView({
             ["Steel", `${(est.materials.steelKg / 1000).toFixed(1)} t`],
             ["Sand", `${Math.round(est.materials.sandM3 * 35.315).toLocaleString("en-IN")} cft`],
             ["Aggregate", `${Math.round(est.materials.aggregateM3 * 35.315).toLocaleString("en-IN")} cft`],
-            ["Bricks", est.materials.bricks.toLocaleString("en-IN")],
+            [est.materials.masonryUnitLabel, est.materials.bricks.toLocaleString("en-IN")],
           ].map(([k, v]) => (
             <div key={k} className="flex justify-between py-0.5 text-[12px]">
               <span className="text-zinc-400">{k}</span>
@@ -340,6 +446,8 @@ function RatesEditor({ rates, setRates, reset }: { rates: EstimateRates; setRate
     </label>
   );
   const m = rates.material;
+  const specs = rates.specs ?? { masonry: "clay_brick", concreteGrade: "M20" };
+  const masSpec = MASONRY_SPECS[specs.masonry];
   return (
     <details className="rounded-xl border border-zinc-800 p-4" open>
       <summary className="cursor-pointer text-[11px] uppercase tracking-wider text-zinc-500">Rate card (₹)</summary>
@@ -348,7 +456,12 @@ function RatesEditor({ rates, setRates, reset }: { rates: EstimateRates; setRate
         {num("Steel (TMT)", m.steelKg, (v) => setRates({ ...rates, material: { ...m, steelKg: v } }), "/kg")}
         {num("M-sand", m.sandM3, (v) => setRates({ ...rates, material: { ...m, sandM3: v } }), "/m³")}
         {num("Aggregate", m.aggregateM3, (v) => setRates({ ...rates, material: { ...m, aggregateM3: v } }), "/m³")}
-        {num("Brick", m.brick, (v) => setRates({ ...rates, material: { ...m, brick: v } }), "each")}
+        {num(
+          masSpec.shortLabel,
+          m[masSpec.rateKey],
+          (v) => setRates({ ...rates, material: { ...m, [masSpec.rateKey]: v } }),
+          "each"
+        )}
         <div className="my-2 h-px bg-zinc-800" />
         {num("RCC labour + shuttering", rates.labour.rccM3, (v) => setRates({ ...rates, labour: { ...rates.labour, rccM3: v } }), "/m³")}
         {num("Window (UPVC/alu)", rates.windowM2, (v) => setRates({ ...rates, windowM2: v }), "/m²")}
@@ -365,6 +478,128 @@ function RatesEditor({ rates, setRates, reset }: { rates: EstimateRates; setRate
       </Button>
       <p className="mt-2 text-[10.5px] text-[#8f8e87]">Rates are saved locally in this browser.</p>
     </details>
+  );
+}
+
+// ---------------------------------------------------------------------------
+
+function CashFlowView({ est }: { est: Estimate }) {
+  const totalWeeks = est.stages[est.stages.length - 1]?.endWeek ?? 0;
+  const totalMonths = totalWeeks > 0 ? (totalWeeks / 4.33).toFixed(1) : "0";
+  const peakStage = est.stages.reduce(
+    (best, st) => (st.amount > best.amount ? st : best),
+    est.stages[0]
+  );
+  const activeMas = MASONRY_SPECS[est.specs.masonry];
+  const activeRcc = RCC_SPECS[est.specs.concreteGrade];
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
+      {/* KPI strip */}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {[
+          { label: "Total Budget", value: inrShort(est.total), sub: inr(est.total) },
+          { label: "Est. Timeline", value: `${totalWeeks} weeks`, sub: `~${totalMonths} months sequential` },
+          { label: "Peak Cash Stage", value: peakStage ? inrShort(peakStage.amount) : "—", sub: peakStage ? `${peakStage.name.replace(/^\d+\.\s*/, "")} (${peakStage.pct}%)` : "" },
+          { label: "Active Spec", value: `${activeMas.shortLabel} · ${est.specs.concreteGrade}`, sub: activeRcc.label },
+        ].map((k) => (
+          <div key={k.label} className="rounded-sm border border-[#282b31] bg-[#16181c] p-3">
+            <div className="font-mono text-[10px] uppercase tracking-wider text-[#8f8e87]">{k.label}</div>
+            <div className="mt-1 text-lg font-semibold text-[#f4f2ec]">{k.value}</div>
+            <div className="truncate text-[11px] text-[#8f8e87]">{k.sub}</div>
+          </div>
+        ))}
+      </div>
+
+      {/* Horizontal Gantt + Cash-Flow Bars */}
+      <div className="rounded-sm border border-[#282b31] bg-[#121418] p-4 space-y-2.5">
+        <div className="flex items-center justify-between">
+          <div className="font-mono text-[10.5px] uppercase tracking-wider text-[#8f8e87]">
+            Construction Timeline &amp; Cumulative Spend
+          </div>
+          <div className="font-mono text-[10px] text-[#8f8e87]">W1 → W{totalWeeks}</div>
+        </div>
+        <div className="space-y-2">
+          {est.stages.map((st) => {
+            const leftPct = totalWeeks > 0 ? ((st.startWeek - 1) / totalWeeks) * 100 : 0;
+            const widthPct = totalWeeks > 0 ? (st.durationWeeks / totalWeeks) * 100 : 0;
+            return (
+              <div key={st.index} className="grid grid-cols-[200px_1fr_115px] items-center gap-3 text-[11.5px]">
+                <div className="truncate text-[#f4f2ec]" title={st.name}>
+                  {st.name}
+                </div>
+                <div className="relative h-5 rounded-sm bg-[#1d2026] overflow-hidden">
+                  <div
+                    className="absolute inset-y-0.5 rounded-sm transition-all"
+                    style={{
+                      left: `${leftPct}%`,
+                      width: `${Math.max(2, widthPct)}%`,
+                      backgroundColor: "var(--site-accent, #f59e0b)",
+                    }}
+                    title={`W${st.startWeek}–W${st.endWeek} (${st.durationWeeks} wks)`}
+                  />
+                  <span className="absolute right-2 top-0.5 font-mono text-[10px] text-[#c8c6be]">
+                    W{st.startWeek}–W{st.endWeek}
+                  </span>
+                </div>
+                <div className="text-right font-mono tabular-nums">
+                  <span className="text-[#f4f2ec]">{inrShort(st.amount)}</span>{" "}
+                  <span className="text-[#8f8e87]">({st.pct}%)</span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Stage-wise Procurement Schedule Table */}
+      <div className="overflow-x-auto rounded-sm border border-[#282b31]">
+        <table className="w-full min-w-[780px] text-[12px]">
+          <thead className="bg-[#16181c]">
+            <tr className="border-b border-[#282b31] text-left font-mono text-[10.5px] uppercase tracking-wider text-[#8f8e87]">
+              <th className="py-2 pl-3 pr-2 font-medium">Stage</th>
+              <th className="py-2 px-2 text-center font-medium">Weeks</th>
+              <th className="py-2 px-2 text-right font-medium">Payment (₹)</th>
+              <th className="py-2 px-2 text-right font-medium">Cumul. %</th>
+              <th className="py-2 px-2 text-right font-medium">Cement</th>
+              <th className="py-2 px-2 text-right font-medium">Steel</th>
+              <th className="py-2 px-2 text-right font-medium">Sand</th>
+              <th className="py-2 px-2 text-right font-medium">Aggregate</th>
+              <th className="py-2 pl-2 pr-3 text-right font-medium">{est.materials.masonryUnitLabel}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {est.stages.map((st) => (
+              <tr key={st.index} className="border-b border-[#1d2026] hover:bg-[#16181c]/70">
+                <td className="py-2 pl-3 pr-2 text-[#f4f2ec]">{st.name}</td>
+                <td className="py-2 px-2 text-center font-mono text-[#c8c6be]">W{st.startWeek}–W{st.endWeek}</td>
+                <td className="py-2 px-2 text-right font-mono text-amber-300">{inr(st.amount)}</td>
+                <td className="py-2 px-2 text-right font-mono text-[#c8c6be]">{st.cumulativePct}%</td>
+                <td className="py-2 px-2 text-right font-mono text-[#c8c6be]">{st.cementBags ? `${st.cementBags.toLocaleString("en-IN")} bags` : "—"}</td>
+                <td className="py-2 px-2 text-right font-mono text-[#c8c6be]">{st.steelKg ? `${(st.steelKg / 1000).toFixed(2)} t` : "—"}</td>
+                <td className="py-2 px-2 text-right font-mono text-[#c8c6be]">{st.sandM3 ? `${st.sandM3.toFixed(1)} m³` : "—"}</td>
+                <td className="py-2 px-2 text-right font-mono text-[#c8c6be]">{st.aggregateM3 ? `${st.aggregateM3.toFixed(1)} m³` : "—"}</td>
+                <td className="py-2 pl-2 pr-3 text-right font-mono text-[#c8c6be]">{st.masonryUnits ? st.masonryUnits.toLocaleString("en-IN") : "—"}</td>
+              </tr>
+            ))}
+            <tr className="bg-[#16181c] font-semibold">
+              <td className="py-2 pl-3 pr-2 text-[#f4f2ec]">Total</td>
+              <td className="py-2 px-2 text-center font-mono text-[#f4f2ec]">{totalWeeks} wks</td>
+              <td className="py-2 px-2 text-right font-mono text-amber-300">{inr(est.total)}</td>
+              <td className="py-2 px-2 text-right font-mono text-[#f4f2ec]">100%</td>
+              <td className="py-2 px-2 text-right font-mono text-[#f4f2ec]">{est.materials.cementBags.toLocaleString("en-IN")} bags</td>
+              <td className="py-2 px-2 text-right font-mono text-[#f4f2ec]">{(est.materials.steelKg / 1000).toFixed(2)} t</td>
+              <td className="py-2 px-2 text-right font-mono text-[#f4f2ec]">{est.materials.sandM3.toFixed(1)} m³</td>
+              <td className="py-2 px-2 text-right font-mono text-[#f4f2ec]">{est.materials.aggregateM3.toFixed(1)} m³</td>
+              <td className="py-2 pl-2 pr-3 text-right font-mono text-[#f4f2ec]">{est.materials.bricks.toLocaleString("en-IN")}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p className="text-[11px] text-[#8f8e87]">
+        Includes contractor overhead and contingency apportioned proportionally across stages. Timeline assumes sequential residential execution; curing overlaps can reduce total calendar duration.
+      </p>
+    </div>
   );
 }
 

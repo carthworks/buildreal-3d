@@ -3,10 +3,13 @@
  * testing and wall/room edits. No React, no canvas.
  */
 import {
+  ColumnElement,
   FloorData,
   OpeningElement,
   RoomElement,
   RoomType,
+  StaircaseElement,
+  StaircaseStyle,
   VehicleItem,
   VehicleType,
   WallElement,
@@ -131,7 +134,13 @@ export function fitView(
   pad = 70,
   extra?: { minX: number; maxX: number; minZ: number; maxZ: number } | null
 ): View {
-  const hasContent = floor.walls.length + floor.rooms.length + floor.balconies.length > 0;
+  const hasContent =
+    floor.walls.length +
+      floor.rooms.length +
+      floor.balconies.length +
+      floor.columns.length +
+      floor.staircases.length >
+    0;
   let b = hasContent ? computeFloorBounds(floor) : { minX: -7, maxX: 7, minZ: -5, maxZ: 5 };
   if (extra) {
     b = {
@@ -194,6 +203,8 @@ export interface SnapOptions {
   ortho?: boolean;
   /** joints that are being dragged, so they do not snap to themselves */
   exclude?: Pt[];
+  /** optional reference floor (usually the floor below) to snap walls/columns vertically */
+  ghostFloor?: FloorData | null;
 }
 
 export function snapPoint(raw: Pt, o: SnapOptions): SnapResult {
@@ -217,6 +228,21 @@ export function snapPoint(raw: Pt, o: SnapOptions): SnapResult {
       const m: Pt = [(w.start[0] + w.end[0]) / 2, (w.start[1] + w.end[1]) / 2];
       const d = dist(raw, m);
       if (d < tolMid && (!best || d < best.d)) best = { p: m, d, kind: "midpoint" };
+    }
+  }
+  // 1b. Ghost floor wall endpoints & column centres for vertical alignment.
+  if (!best && o.ghostFloor) {
+    for (const w of o.ghostFloor.walls) {
+      for (const e of [w.start, w.end]) {
+        if (excluded(e)) continue;
+        const d = dist(raw, e);
+        if (d < tolEnd && (!best || d < best.d)) best = { p: [e[0], e[1]], d, kind: "endpoint" };
+      }
+    }
+    for (const col of o.ghostFloor.columns) {
+      if (excluded(col.position)) continue;
+      const d = dist(raw, col.position);
+      if (d < tolEnd && (!best || d < best.d)) best = { p: [col.position[0], col.position[1]], d, kind: "endpoint" };
     }
   }
   if (best) return { p: rp(best.p), kind: best.kind, angleDeg: angleFrom(o.anchor, best.p) };
@@ -291,6 +317,9 @@ export type Target =
   | { kind: "opening"; id: string }
   | { kind: "vehicle"; id: string }
   | { kind: "vehicle-rotate"; id: string }
+  | { kind: "column"; id: string }
+  | { kind: "staircase"; id: string }
+  | { kind: "staircase-rotate"; id: string }
   | { kind: "wall"; id: string }
   | { kind: "room"; id: string }
   | { kind: "wall-end"; id: string; end: "start" | "end" }
@@ -351,6 +380,12 @@ export function hitTest(
       return { kind: "vehicle-rotate", id: v.id };
     }
   }
+  if (selected?.kind === "staircase") {
+    const s = floor.staircases.find((x) => x.id === selected.id);
+    if (s && dist(p, staircaseRotateHandle(s, view)) < 9 * px) {
+      return { kind: "staircase-rotate", id: s.id };
+    }
+  }
 
   for (const op of floor.openings) {
     const seg = openingSegment(floor, op);
@@ -358,6 +393,21 @@ export function hitTest(
     const w = floor.walls.find((x) => x.id === op.wallId)!;
     if (projectOnSegment(p, seg[0], seg[1]).d < Math.max(6 * px, w.thickness / 2 + 2 * px)) {
       return { kind: "opening", id: op.id };
+    }
+  }
+
+  // Columns are small structural markers — prefer grabbing them over walls/rooms.
+  for (let i = floor.columns.length - 1; i >= 0; i--) {
+    const col = floor.columns[i];
+    const pad = 4 * px;
+    if (col.shape === "round") {
+      const r = Math.max(col.width, col.depth) / 2 + pad;
+      if (dist(p, col.position) <= r) return { kind: "column", id: col.id };
+    } else if (
+      Math.abs(p[0] - col.position[0]) <= col.width / 2 + pad &&
+      Math.abs(p[1] - col.position[1]) <= col.depth / 2 + pad
+    ) {
+      return { kind: "column", id: col.id };
     }
   }
 
@@ -376,6 +426,18 @@ export function hitTest(
       Math.abs(lz) <= dims.length / 2 + 4 * px
     ) {
       return { kind: "vehicle", id: v.id };
+    }
+  }
+
+  // Staircases: check each local bounding rectangle in stair-local coordinates.
+  for (let i = floor.staircases.length - 1; i >= 0; i--) {
+    const st = floor.staircases[i];
+    const [lx, lz] = stairWorldToLocal(st, p);
+    const pad = 4 * px;
+    for (const r of staircaseLocalRects(st)) {
+      if (lx >= r.minX - pad && lx <= r.maxX + pad && lz >= r.minZ - pad && lz <= r.maxZ + pad) {
+        return { kind: "staircase", id: st.id };
+      }
     }
   }
 
@@ -582,7 +644,292 @@ export function deleteTarget(floor: FloorData, t: { kind: string; id: string }):
   if (t.kind === "opening") return { ...floor, openings: floor.openings.filter((o) => o.id !== t.id) };
   if (t.kind === "room") return { ...floor, rooms: floor.rooms.filter((r) => r.id !== t.id) };
   if (t.kind === "vehicle") return { ...floor, vehicles: floor.vehicles.filter((v) => v.id !== t.id) };
+  if (t.kind === "column") return { ...floor, columns: floor.columns.filter((c) => c.id !== t.id) };
+  if (t.kind === "staircase") return { ...floor, staircases: floor.staircases.filter((s) => s.id !== t.id) };
   return floor;
+}
+
+// ---------------------------------------------------------------------------
+// Structural Columns
+
+export function makeColumn(
+  floor: FloorData,
+  pos: Pt,
+  opts: { width?: number; depth?: number; shape?: "square" | "round"; color?: string } = {}
+): ColumnElement {
+  return {
+    id: generateId("col"),
+    floorId: floor.id,
+    position: rp(pos),
+    width: opts.width ?? 0.23,
+    depth: opts.depth ?? 0.3,
+    height: floor.wallHeight,
+    shape: opts.shape ?? "square",
+    color: opts.color ?? "#64748b",
+  };
+}
+
+export function moveColumn(floor: FloorData, columnId: string, delta: Pt): FloorData {
+  return {
+    ...floor,
+    columns: floor.columns.map((c) =>
+      c.id === columnId ? { ...c, position: rp([c.position[0] + delta[0], c.position[1] + delta[1]]) } : c
+    ),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Staircases (matching Three.js StaircaseMesh in ArchitecturalElements.tsx)
+
+export const STAIR_U_GAP = 0.15;
+
+export function makeStaircase(
+  floor: FloorData,
+  pos: Pt,
+  opts: {
+    style?: StaircaseStyle;
+    width?: number;
+    runLength?: number;
+    steps?: number;
+    rotation?: number;
+    railing?: boolean;
+    materialColor?: string;
+  } = {}
+): StaircaseElement {
+  return {
+    id: generateId("stair"),
+    floorId: floor.id,
+    position: rp(pos),
+    rotation: opts.rotation ?? 0,
+    width: opts.width ?? 1.05,
+    runLength: opts.runLength ?? 3.0,
+    style: opts.style ?? "l_shaped",
+    steps: opts.steps ?? 17,
+    railing: opts.railing ?? true,
+    materialColor: opts.materialColor ?? "#8f6544",
+  };
+}
+
+export function moveStaircase(floor: FloorData, stairId: string, delta: Pt): FloorData {
+  return {
+    ...floor,
+    staircases: floor.staircases.map((s) =>
+      s.id === stairId ? { ...s, position: rp([s.position[0] + delta[0], s.position[1] + delta[1]]) } : s
+    ),
+  };
+}
+
+export function rotateStaircase(floor: FloorData, stairId: string, rotation: number): FloorData {
+  return {
+    ...floor,
+    staircases: floor.staircases.map((s) => (s.id === stairId ? { ...s, rotation } : s)),
+  };
+}
+
+/** Three.js Y-rotation maps local (lx, lz) -> (lx*cos + lz*sin, -lx*sin + lz*cos). */
+export function stairLocalToWorld(s: StaircaseElement, local: Pt): Pt {
+  const cos = Math.cos(s.rotation);
+  const sin = Math.sin(s.rotation);
+  return [
+    s.position[0] + local[0] * cos + local[1] * sin,
+    s.position[1] - local[0] * sin + local[1] * cos,
+  ];
+}
+
+export function stairWorldToLocal(s: StaircaseElement, world: Pt): Pt {
+  const dx = world[0] - s.position[0];
+  const dz = world[1] - s.position[1];
+  const cos = Math.cos(s.rotation);
+  const sin = Math.sin(s.rotation);
+  return [dx * cos - dz * sin, dx * sin + dz * cos];
+}
+
+export interface LocalRect {
+  kind: "flight1" | "landing" | "flight2";
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+  steps?: number;
+  /** Direction of travel in stair-local coordinates */
+  dir?: "-z" | "+x" | "+z";
+}
+
+/** Flight & landing rectangles in stair-local coords (bottom-center of step 1 at [0,0]). */
+export function staircaseLocalRects(s: StaircaseElement): LocalRect[] {
+  const w = Math.max(0.5, s.width);
+  const hw = w / 2;
+  const steps = Math.max(4, s.steps);
+  if (s.style === "straight") {
+    return [{ kind: "flight1", minX: -hw, maxX: hw, minZ: -s.runLength, maxZ: 0, steps, dir: "-z" }];
+  }
+  const firstHalf = Math.floor(steps / 2);
+  const secondHalf = steps - firstHalf;
+  const flightLen = Math.max(0.6, s.runLength - w);
+  if (s.style === "u_shaped") {
+    const gap = STAIR_U_GAP;
+    return [
+      { kind: "flight1", minX: -hw, maxX: hw, minZ: -flightLen, maxZ: 0, steps: firstHalf, dir: "-z" },
+      { kind: "landing", minX: -hw, maxX: 1.5 * w + gap, minZ: -(flightLen + w), maxZ: -flightLen },
+      { kind: "flight2", minX: hw + gap, maxX: 1.5 * w + gap, minZ: -flightLen, maxZ: 0, steps: secondHalf, dir: "+z" },
+    ];
+  }
+  // l_shaped: lower flight goes -Z, landing at [-w/2..+w/2, -(flightLen+w)..-flightLen], upper flight goes +X
+  return [
+    { kind: "flight1", minX: -hw, maxX: hw, minZ: -flightLen, maxZ: 0, steps: firstHalf, dir: "-z" },
+    { kind: "landing", minX: -hw, maxX: hw, minZ: -(flightLen + w), maxZ: -flightLen },
+    { kind: "flight2", minX: hw, maxX: hw + flightLen, minZ: -(flightLen + w), maxZ: -flightLen, steps: secondHalf, dir: "+x" },
+  ];
+}
+
+export function staircaseRotateHandle(s: StaircaseElement, view: View): Pt {
+  const reach = 22 / view.scale;
+  return stairLocalToWorld(s, [0, reach]);
+}
+
+export function staircaseMetrics(
+  s: StaircaseElement,
+  floorHeight: number
+): { riserMm: number; treadMm: number; blondelMm: number; ok: boolean; note: string } {
+  const steps = Math.max(4, s.steps);
+  const riserMm = Math.round((floorHeight / steps) * 1000);
+  const treadMm =
+    s.style === "straight"
+      ? Math.round((s.runLength / steps) * 1000)
+      : Math.round((Math.max(0.6, s.runLength - s.width) / Math.max(1, Math.floor(steps / 2))) * 1000);
+  const blondelMm = 2 * riserMm + treadMm;
+  const issues: string[] = [];
+  if (riserMm > 195) issues.push(`Riser steep (${riserMm} > 195 mm)`);
+  if (riserMm < 140) issues.push(`Riser shallow (${riserMm} < 140 mm)`);
+  if (treadMm < 230) issues.push(`Tread narrow (${treadMm} < 230 mm)`);
+  if (blondelMm < 570 || blondelMm > 660) issues.push(`2R+T=${blondelMm} mm (ideal 570–660)`);
+  const ok = issues.length === 0;
+  return {
+    riserMm,
+    treadMm,
+    blondelMm,
+    ok,
+    note: ok ? "Comfortable residential proportion (NBC)" : issues.join(" · "),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Floor cloning (Copy previous / source floor)
+
+/**
+ * Deep-copies geometry from `source` into `target` with fresh IDs and remapped
+ * wall/room references, preserving `target`'s identity, level, name and calibration.
+ */
+export function cloneFloorContent(
+  source: FloorData,
+  target: FloorData,
+  mode: "all" | "structure"
+): FloorData {
+  const fid = target.id;
+  const wallIdMap = new Map<string, string>();
+  const walls = source.walls.map((w) => {
+    const id = generateId("w");
+    wallIdMap.set(w.id, id);
+    return {
+      ...w,
+      id,
+      floorId: fid,
+      start: [...w.start] as [number, number],
+      end: [...w.end] as [number, number],
+    };
+  });
+  const columns = source.columns.map((c) => ({
+    ...c,
+    id: generateId("col"),
+    floorId: fid,
+    position: [...c.position] as [number, number],
+    height: target.wallHeight || c.height,
+  }));
+  const beams = source.beams.map((b) => ({
+    ...b,
+    id: generateId("bm"),
+    floorId: fid,
+    start: [...b.start] as [number, number],
+    end: [...b.end] as [number, number],
+  }));
+  const staircases = source.staircases.map((s) => ({
+    ...s,
+    id: generateId("stair"),
+    floorId: fid,
+    position: [...s.position] as [number, number],
+  }));
+
+  if (mode === "structure") {
+    return {
+      ...target,
+      walls,
+      columns,
+      beams,
+      staircases,
+      openings: [],
+      rooms: [],
+      balconies: [],
+      furniture: [],
+      vehicles: [],
+    };
+  }
+
+  const openings = source.openings.flatMap((o) => {
+    const newWallId = wallIdMap.get(o.wallId);
+    if (!newWallId) return [];
+    return [{ ...o, id: generateId("op"), floorId: fid, wallId: newWallId }];
+  });
+
+  const roomIdMap = new Map<string, string>();
+  const rooms = source.rooms.map((r) => {
+    const id = generateId("rm");
+    roomIdMap.set(r.id, id);
+    return {
+      ...r,
+      id,
+      floorId: fid,
+      polygon: r.polygon.map((p) => [...p] as [number, number]),
+      bounds: { ...r.bounds },
+    };
+  });
+
+  const balconies = source.balconies.map((b) => ({
+    ...b,
+    id: generateId("balc"),
+    floorId: fid,
+    bounds: { ...b.bounds },
+    openSides: [...b.openSides],
+  }));
+
+  const vehicles =
+    target.level === 0
+      ? source.vehicles.flatMap((v) => {
+          const newRoomId = roomIdMap.get(v.roomId) ?? rooms.find((r) => r.type === "parking")?.id;
+          if (!newRoomId) return [];
+          return [
+            {
+              ...v,
+              id: generateId("veh"),
+              floorId: fid,
+              roomId: newRoomId,
+              position: [...v.position] as [number, number, number],
+            },
+          ];
+        })
+      : [];
+
+  return {
+    ...target,
+    walls,
+    openings,
+    rooms,
+    columns,
+    beams,
+    staircases,
+    balconies,
+    furniture: [],
+    vehicles,
+  };
 }
 
 /** Scales the whole drawing about the origin (scale calibration). */

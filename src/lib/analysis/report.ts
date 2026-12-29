@@ -7,7 +7,7 @@ import { fitView } from "@/components/editor/plan/geometry";
 import { renderPlan } from "@/components/editor/plan/renderPlan";
 import { A3_LANDSCAPE_PT, canvasesToPdfBlob, downloadBlob } from "@/lib/drawings/pdf";
 import { drawSheetFrame, drawTable, newSheet, sheetTitle } from "@/lib/drawings/sheet";
-import { Estimate, SQFT, inr, inrShort } from "./estimate";
+import { Estimate, MASONRY_SPECS, RCC_SPECS, SQFT, inr, inrShort } from "./estimate";
 import { VastuResult, ZONE_NAMES } from "./vastu";
 
 export function exportReportPDF(
@@ -32,12 +32,14 @@ export function exportReportPDF(
   // Page 1: estimate
   const [c1, x1] = newSheet();
   const b1 = drawSheetFrame(x1, info("Cost estimate", "E-01"));
+  const mas = MASONRY_SPECS[est.specs.masonry];
+  const rcc = RCC_SPECS[est.specs.concreteGrade];
   sheetTitle(
     x1,
     b1.x,
     b1.y + 30,
     `Cost estimate · ${inrShort(est.total)}`,
-    `Built-up ${Math.round(est.builtUpM2 * SQFT).toLocaleString("en-IN")} sq ft · ${inr(est.perSqFt)} per sq ft · Indicative estimate, not a quotation. Rates are editable defaults.`
+    `Spec: ${mas.label} · ${rcc.label} · Built-up ${Math.round(est.builtUpM2 * SQFT).toLocaleString("en-IN")} sq ft · ${inr(est.perSqFt)}/sq ft`
   );
   const rows: string[][] = [];
   let group = "";
@@ -92,12 +94,67 @@ export function exportReportPDF(
     `Steel: ${(m.steelKg / 1000).toFixed(1)} t`,
     `Sand: ${(m.sandM3 * 35.315).toFixed(0)} cft`,
     `Aggregate: ${(m.aggregateM3 * 35.315).toFixed(0)} cft`,
-    `Bricks: ${m.bricks.toLocaleString("en-IN")}`,
+    `${m.masonryUnitLabel}: ${m.bricks.toLocaleString("en-IN")}`,
   ].forEach((t, i) => x1.fillText(t, mx + 20, b1.y + 155 + i * 46));
 
-  // Page 2: Vastu
+  // Page 2: Stage-wise cash flow & procurement schedule
+  const [cCf, xCf] = newSheet();
+  const bCf = drawSheetFrame(xCf, info("Cash flow & procurement", "E-02"));
+  const totalWeeks = est.stages[est.stages.length - 1]?.endWeek ?? 0;
+  sheetTitle(
+    xCf,
+    bCf.x,
+    bCf.y + 30,
+    `Stage-wise cash flow & procurement · ${totalWeeks} weeks`,
+    `Spec: ${mas.label} · ${rcc.label} · Amounts include overhead & contingency apportioned by stage.`
+  );
+  const cfRows = est.stages.map((st) => [
+    st.name,
+    `W${st.startWeek}–W${st.endWeek}`,
+    inr(st.amount),
+    `${st.pct}%`,
+    `${st.cumulativePct}%`,
+    st.cementBags ? `${st.cementBags.toLocaleString("en-IN")} bags` : "—",
+    st.steelKg ? `${(st.steelKg / 1000).toFixed(2)} t` : "—",
+    st.sandM3 ? `${st.sandM3.toFixed(1)} m³` : "—",
+    st.aggregateM3 ? `${st.aggregateM3.toFixed(1)} m³` : "—",
+    st.masonryUnits ? st.masonryUnits.toLocaleString("en-IN") : "—",
+  ]);
+  cfRows.push([
+    "Total",
+    `${totalWeeks} wks`,
+    inr(est.total),
+    "100%",
+    "100%",
+    `${m.cementBags.toLocaleString("en-IN")} bags`,
+    `${(m.steelKg / 1000).toFixed(2)} t`,
+    `${m.sandM3.toFixed(1)} m³`,
+    `${m.aggregateM3.toFixed(1)} m³`,
+    m.bricks.toLocaleString("en-IN"),
+  ]);
+  drawTable(
+    xCf,
+    bCf.x,
+    bCf.y + 80,
+    [
+      { label: "Construction stage", width: 560 },
+      { label: "Timeline", width: 170, align: "center" },
+      { label: "Payment", width: 220, align: "right" },
+      { label: "Share", width: 120, align: "right" },
+      { label: "Cumul.", width: 120, align: "right" },
+      { label: "Cement", width: 180, align: "right" },
+      { label: "Steel", width: 150, align: "right" },
+      { label: "Sand", width: 150, align: "right" },
+      { label: "Aggregate", width: 170, align: "right" },
+      { label: m.masonryUnitLabel, width: 200, align: "right" },
+    ],
+    cfRows,
+    { rowH: 52, font: 19, boldRows: [cfRows.length - 1] }
+  );
+
+  // Page 3: Vastu
   const [c2, x2] = newSheet();
-  const b2 = drawSheetFrame(x2, info("Vastu check", "E-02"));
+  const b2 = drawSheetFrame(x2, info("Vastu check", "E-03"));
   sheetTitle(
     x2,
     b2.x,
@@ -153,5 +210,5 @@ export function exportReportPDF(
     { rowH: 40, font: 19 }
   );
 
-  downloadBlob(canvasesToPdfBlob([c1, c2], A3_LANDSCAPE_PT, 0.9), `${fileName}.pdf`);
+  downloadBlob(canvasesToPdfBlob([c1, cCf, c2], A3_LANDSCAPE_PT, 0.9), `${fileName}.pdf`);
 }

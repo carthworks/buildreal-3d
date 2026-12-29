@@ -14,6 +14,87 @@
 import { DoorVariant, InteriorFloorMaterialType } from "@/types/building";
 import { ProjectTakeoff } from "./takeoff";
 
+export type MasonrySpec = "clay_brick" | "aac_block" | "flyash_brick" | "solid_block";
+export type ConcreteGrade = "M20" | "M25";
+
+export interface EstimateSpecs {
+  masonry: MasonrySpec;
+  concreteGrade: ConcreteGrade;
+}
+
+export const RCC_SPECS: Record<
+  ConcreteGrade,
+  { label: string; cementBag: number; sandM3: number; aggregateM3: number; steelKg: number }
+> = {
+  M20: { label: "M20 (1:1.5:3)", cementBag: 8, sandM3: 0.42, aggregateM3: 0.84, steelKg: 125 },
+  M25: { label: "M25 (1:1:2)", cementBag: 9.2, sandM3: 0.4, aggregateM3: 0.8, steelKg: 135 },
+};
+
+export const MASONRY_SPECS: Record<
+  MasonrySpec,
+  {
+    label: string;
+    shortLabel: string;
+    unitLabel: string;
+    unitsPerM3: number;
+    cementBagPerM3: number;
+    sandM3PerM3: number;
+    labourFactor: number;
+    plasterFactor: number;
+    rateKey: "brick" | "aacBlock" | "flyashBrick" | "solidBlock";
+    itemPrefix: string;
+  }
+> = {
+  clay_brick: {
+    label: "Red clay bricks",
+    shortLabel: "Clay Brick",
+    unitLabel: "Bricks",
+    unitsPerM3: 500,
+    cementBagPerM3: 1.36,
+    sandM3PerM3: 0.28,
+    labourFactor: 1.0,
+    plasterFactor: 1.0,
+    rateKey: "brick",
+    itemPrefix: "Brickwork",
+  },
+  aac_block: {
+    label: "AAC lightweight blocks",
+    shortLabel: "AAC Block",
+    unitLabel: "AAC blocks",
+    unitsPerM3: 55,
+    cementBagPerM3: 0.45,
+    sandM3PerM3: 0.08,
+    labourFactor: 0.72,
+    plasterFactor: 0.75,
+    rateKey: "aacBlock",
+    itemPrefix: "AAC block masonry",
+  },
+  flyash_brick: {
+    label: "Fly-ash bricks",
+    shortLabel: "Fly-Ash",
+    unitLabel: "Fly-ash bricks",
+    unitsPerM3: 500,
+    cementBagPerM3: 1.2,
+    sandM3PerM3: 0.25,
+    labourFactor: 0.95,
+    plasterFactor: 0.88,
+    rateKey: "flyashBrick",
+    itemPrefix: "Fly-ash brickwork",
+  },
+  solid_block: {
+    label: "Solid concrete blocks",
+    shortLabel: "Solid Block",
+    unitLabel: "Solid blocks",
+    unitsPerM3: 70,
+    cementBagPerM3: 0.95,
+    sandM3PerM3: 0.2,
+    labourFactor: 0.85,
+    plasterFactor: 0.9,
+    rateKey: "solidBlock",
+    itemPrefix: "Solid block masonry",
+  },
+};
+
 export interface EstimateRates {
   /** ₹ per unit */
   material: {
@@ -21,8 +102,13 @@ export interface EstimateRates {
     steelKg: number; // TMT Fe500D
     sandM3: number; // M-sand
     aggregateM3: number; // 20 mm blue metal
-    brick: number; // per brick
+    brick: number; // per red clay brick
+    aacBlock: number; // per 600×200×150/200 AAC block
+    flyashBrick: number; // per fly-ash brick
+    solidBlock: number; // per solid concrete block
   };
+  /** Selected construction specification */
+  specs: EstimateSpecs;
   /** ₹ labour (and shuttering for RCC) per unit of work */
   labour: {
     rccM3: number;
@@ -56,7 +142,20 @@ export interface EstimateRates {
  * clay bricks ₹8–14). Labour and finish rates are typical mid-range values.
  */
 export const DEFAULT_RATES: EstimateRates = {
-  material: { cementBag: 400, steelKg: 62, sandM3: 2200, aggregateM3: 2000, brick: 10 },
+  material: {
+    cementBag: 400,
+    steelKg: 62,
+    sandM3: 2200,
+    aggregateM3: 2000,
+    brick: 10,
+    aacBlock: 68,
+    flyashBrick: 8,
+    solidBlock: 48,
+  },
+  specs: {
+    masonry: "clay_brick",
+    concreteGrade: "M20",
+  },
   labour: { rccM3: 4500, brick230M3: 1800, brick115M2: 260, plasterIntM2: 110, plasterExtM2: 150, excavationM2: 350 },
   flooringM2: {
     marble: 2400,
@@ -122,7 +221,26 @@ export interface MaterialSummary {
   steelKg: number;
   sandM3: number;
   aggregateM3: number;
+  /** Unit count of selected masonry (bricks / AAC blocks / fly-ash / solid blocks). */
   bricks: number;
+  masonryUnitLabel: string;
+}
+
+export interface CashFlowStage {
+  index: number;
+  name: string;
+  startWeek: number;
+  endWeek: number;
+  durationWeeks: number;
+  amount: number;
+  pct: number;
+  cumulativeAmount: number;
+  cumulativePct: number;
+  cementBags: number;
+  steelKg: number;
+  sandM3: number;
+  aggregateM3: number;
+  masonryUnits: number;
 }
 
 export interface Estimate {
@@ -135,6 +253,8 @@ export interface Estimate {
   carpetM2: number;
   perSqFt: number;
   materials: MaterialSummary;
+  specs: EstimateSpecs;
+  stages: CashFlowStage[];
 }
 
 const SQFT_PER_M2 = 10.7639;
@@ -158,6 +278,14 @@ const LABEL_DOOR: Record<DoorVariant, string> = {
 
 export function buildEstimate(t: ProjectTakeoff, r: EstimateRates = DEFAULT_RATES): Estimate {
   const m = r.material;
+  const specs: EstimateSpecs = {
+    masonry: r.specs?.masonry ?? "clay_brick",
+    concreteGrade: r.specs?.concreteGrade ?? "M20",
+  };
+  const rccSpec = RCC_SPECS[specs.concreteGrade];
+  const masSpec = MASONRY_SPECS[specs.masonry];
+  const masUnitRate = m[masSpec.rateKey] ?? m.brick;
+
   const lines: BoqLine[] = [];
   const add = (l: Omit<BoqLine, "amount">) => {
     if (l.qty <= 0.0001) return;
@@ -166,19 +294,23 @@ export function buildEstimate(t: ProjectTakeoff, r: EstimateRates = DEFAULT_RATE
 
   // Composite rates from consumption × material price + labour
   const rccRate =
-    CONSUMPTION.rcc.cementBag * m.cementBag +
-    CONSUMPTION.rcc.sandM3 * m.sandM3 +
-    CONSUMPTION.rcc.aggregateM3 * m.aggregateM3 +
-    CONSUMPTION.rcc.steelKg * m.steelKg +
+    rccSpec.cementBag * m.cementBag +
+    rccSpec.sandM3 * m.sandM3 +
+    rccSpec.aggregateM3 * m.aggregateM3 +
+    rccSpec.steelKg * m.steelKg +
     r.labour.rccM3;
   const brickRateM3 =
-    CONSUMPTION.brick.bricks * m.brick +
-    CONSUMPTION.brick.cementBag * m.cementBag +
-    CONSUMPTION.brick.sandM3 * m.sandM3;
+    masSpec.unitsPerM3 * masUnitRate +
+    masSpec.cementBagPerM3 * m.cementBag +
+    masSpec.sandM3PerM3 * m.sandM3;
   const plasterIntRate =
-    CONSUMPTION.plasterInt.cementBag * m.cementBag + CONSUMPTION.plasterInt.sandM3 * m.sandM3 + r.labour.plasterIntM2;
+    CONSUMPTION.plasterInt.cementBag * masSpec.plasterFactor * m.cementBag +
+    CONSUMPTION.plasterInt.sandM3 * masSpec.plasterFactor * m.sandM3 +
+    r.labour.plasterIntM2;
   const plasterExtRate =
-    CONSUMPTION.plasterExt.cementBag * m.cementBag + CONSUMPTION.plasterExt.sandM3 * m.sandM3 + r.labour.plasterExtM2;
+    CONSUMPTION.plasterExt.cementBag * masSpec.plasterFactor * m.cementBag +
+    CONSUMPTION.plasterExt.sandM3 * masSpec.plasterFactor * m.sandM3 +
+    r.labour.plasterExtM2;
 
   const sum = <K extends keyof (typeof t.floors)[number]>(k: K) =>
     t.floors.reduce((s, f) => s + (f[k] as unknown as number), 0);
@@ -186,21 +318,46 @@ export function buildEstimate(t: ProjectTakeoff, r: EstimateRates = DEFAULT_RATE
   // 1. Substructure
   const foundationRcc = t.groundBuiltUpM2 * CONSUMPTION.foundationRccPerM2;
   add({ group: "Substructure", item: "Excavation, PCC and backfilling", qty: t.groundBuiltUpM2, unit: "m²", rate: r.labour.excavationM2, basis: "allowance", note: "per m² of ground floor built-up" });
-  add({ group: "Substructure", item: "RCC footings and plinth beam (M20)", qty: foundationRcc, unit: "m³", rate: rccRate, basis: "allowance", note: `${CONSUMPTION.foundationRccPerM2} m³ per m² of ground floor` });
+  add({ group: "Substructure", item: `RCC footings and plinth beam (${specs.concreteGrade})`, qty: foundationRcc, unit: "m³", rate: rccRate, basis: "allowance", note: `${CONSUMPTION.foundationRccPerM2} m³ per m² of ground floor` });
 
   // 2. Superstructure RCC
   const slabM3 = t.floors.reduce((s, f) => s + f.builtUpM2 * f.slabThickness, 0);
-  add({ group: "RCC frame", item: "RCC roof/floor slabs (M20)", qty: slabM3, unit: "m³", rate: rccRate, basis: "measured", note: "built-up area × slab thickness, per floor" });
-  add({ group: "RCC frame", item: "RCC columns, beams, lintels and sunshades (M20)", qty: slabM3 * CONSUMPTION.frameFractionOfSlab, unit: "m³", rate: rccRate, basis: "allowance", note: `${Math.round(CONSUMPTION.frameFractionOfSlab * 100)}% of slab concrete` });
+  const frameM3 = slabM3 * CONSUMPTION.frameFractionOfSlab;
+  add({ group: "RCC frame", item: `RCC roof/floor slabs (${specs.concreteGrade})`, qty: slabM3, unit: "m³", rate: rccRate, basis: "measured", note: "built-up area × slab thickness, per floor" });
+  add({ group: "RCC frame", item: `RCC columns, beams, lintels and sunshades (${specs.concreteGrade})`, qty: frameM3, unit: "m³", rate: rccRate, basis: "allowance", note: `${Math.round(CONSUMPTION.frameFractionOfSlab * 100)}% of slab concrete` });
   add({ group: "RCC frame", item: "Staircase (RCC, finished)", qty: sum("staircases"), unit: "nos", rate: r.staircaseEach, basis: "measured" });
 
   // 3. Masonry
-  add({ group: "Masonry", item: "Brickwork 230 mm (9\") in CM 1:6", qty: sum("brick230M3"), unit: "m³", rate: brickRateM3 + r.labour.brick230M3, basis: "measured", note: "net of door and window openings" });
-  add({ group: "Masonry", item: "Brickwork 115 mm (4.5\") in CM 1:4", qty: sum("brick115M2"), unit: "m²", rate: brickRateM3 * 0.115 + r.labour.brick115M2, basis: "measured", note: "net of openings" });
+  add({
+    group: "Masonry",
+    item: `${masSpec.itemPrefix} 230 mm (9")`,
+    qty: sum("brick230M3"),
+    unit: "m³",
+    rate: brickRateM3 + r.labour.brick230M3 * masSpec.labourFactor,
+    basis: "measured",
+    note: "net of door and window openings",
+  });
+  add({
+    group: "Masonry",
+    item: `${masSpec.itemPrefix} 115 mm (4.5")`,
+    qty: sum("brick115M2"),
+    unit: "m²",
+    rate: brickRateM3 * 0.115 + r.labour.brick115M2 * masSpec.labourFactor,
+    basis: "measured",
+    note: "net of openings",
+  });
 
   const top = t.floors[t.floors.length - 1];
   const parapetM2 = top ? top.extWallLen * CONSUMPTION.parapetHeightM : 0;
-  add({ group: "Masonry", item: `Roof parapet ${CONSUMPTION.parapetHeightM} m high, 115 mm, plastered both sides`, qty: parapetM2, unit: "m²", rate: brickRateM3 * 0.115 + r.labour.brick115M2 + plasterExtRate * 2, basis: "measured", note: "length of top floor external walls" });
+  add({
+    group: "Masonry",
+    item: `Roof parapet ${CONSUMPTION.parapetHeightM} m high, 115 mm, plastered both sides`,
+    qty: parapetM2,
+    unit: "m²",
+    rate: brickRateM3 * 0.115 + r.labour.brick115M2 * masSpec.labourFactor + plasterExtRate * 2,
+    basis: "measured",
+    note: "length of top floor external walls",
+  });
 
   // 4. Plastering
   add({ group: "Plastering", item: "Internal plaster 12 mm", qty: sum("plasterIntM2"), unit: "m²", rate: plasterIntRate, basis: "measured" });
@@ -247,27 +404,144 @@ export function buildEstimate(t: ProjectTakeoff, r: EstimateRates = DEFAULT_RATE
   const total = subtotal + overhead + contingency;
 
   // Material quantities for procurement (from the same consumption figures)
-  const rccTotal = foundationRcc + slabM3 * (1 + CONSUMPTION.frameFractionOfSlab);
+  const rccSuperM3 = slabM3 + frameM3;
+  const rccTotal = foundationRcc + rccSuperM3;
   const brickM3 = sum("brick230M3") + (sum("brick115M2") + parapetM2) * 0.115;
   const floorM2 = Object.values(floorTotals).reduce((s, v) => s + (v ?? 0), 0);
+  const plasterIntM2 = sum("plasterIntM2");
+  const plasterExtM2 = sum("plasterExtM2");
+  const plasterCement =
+    (plasterIntM2 * CONSUMPTION.plasterInt.cementBag + plasterExtM2 * CONSUMPTION.plasterExt.cementBag) *
+    masSpec.plasterFactor;
+  const plasterSand =
+    (plasterIntM2 * CONSUMPTION.plasterInt.sandM3 + plasterExtM2 * CONSUMPTION.plasterExt.sandM3) *
+    masSpec.plasterFactor;
+
   const materials: MaterialSummary = {
     cementBags: Math.ceil(
-      rccTotal * CONSUMPTION.rcc.cementBag +
-        brickM3 * CONSUMPTION.brick.cementBag +
-        sum("plasterIntM2") * CONSUMPTION.plasterInt.cementBag +
-        sum("plasterExtM2") * CONSUMPTION.plasterExt.cementBag +
+      rccTotal * rccSpec.cementBag +
+        brickM3 * masSpec.cementBagPerM3 +
+        plasterCement +
         floorM2 * CONSUMPTION.flooringBed.cementBag
     ),
-    steelKg: Math.ceil(rccTotal * CONSUMPTION.rcc.steelKg),
+    steelKg: Math.ceil(rccTotal * rccSpec.steelKg),
     sandM3:
-      rccTotal * CONSUMPTION.rcc.sandM3 +
-      brickM3 * CONSUMPTION.brick.sandM3 +
-      sum("plasterIntM2") * CONSUMPTION.plasterInt.sandM3 +
-      sum("plasterExtM2") * CONSUMPTION.plasterExt.sandM3 +
+      rccTotal * rccSpec.sandM3 +
+      brickM3 * masSpec.sandM3PerM3 +
+      plasterSand +
       floorM2 * CONSUMPTION.flooringBed.sandM3,
-    aggregateM3: rccTotal * CONSUMPTION.rcc.aggregateM3,
-    bricks: Math.ceil(brickM3 * CONSUMPTION.brick.bricks),
+    aggregateM3: rccTotal * rccSpec.aggregateM3,
+    bricks: Math.ceil(brickM3 * masSpec.unitsPerM3),
+    masonryUnitLabel: masSpec.unitLabel,
   };
+
+  // Stage-wise construction cash flow & procurement schedule (7 stages)
+  const groupSum = (g: string) =>
+    lines.filter((l) => l.group === g).reduce((s, l) => s + l.amount, 0);
+  const mult = subtotal > 0 ? total / subtotal : 1;
+  const servicesAmt = groupSum("Services");
+  const scaleFactor = Math.max(0.75, Math.min(2.2, (t.builtUpM2 * SQFT_PER_M2) / 2000));
+  const floorMult = Math.max(1, t.floors.length * 0.45 + 0.55);
+
+  const rawStages = [
+    {
+      name: "1. Excavation, Foundation & Plinth",
+      rawAmt: groupSum("Substructure"),
+      dur: Math.max(3, Math.round(4 * scaleFactor)),
+      cement: Math.ceil(foundationRcc * rccSpec.cementBag),
+      steel: Math.ceil(foundationRcc * rccSpec.steelKg),
+      sand: foundationRcc * rccSpec.sandM3,
+      agg: foundationRcc * rccSpec.aggregateM3,
+      mas: 0,
+    },
+    {
+      name: "2. RCC Frame & Roof Slabs",
+      rawAmt: groupSum("RCC frame"),
+      dur: Math.max(4, Math.round(6 * floorMult)),
+      cement: Math.ceil(rccSuperM3 * rccSpec.cementBag),
+      steel: Math.ceil(rccSuperM3 * rccSpec.steelKg),
+      sand: rccSuperM3 * rccSpec.sandM3,
+      agg: rccSuperM3 * rccSpec.aggregateM3,
+      mas: 0,
+    },
+    {
+      name: "3. Masonry & Parapet Walls",
+      rawAmt: groupSum("Masonry"),
+      dur: Math.max(2, Math.round(4 * floorMult)),
+      cement: Math.ceil(brickM3 * masSpec.cementBagPerM3),
+      steel: 0,
+      sand: brickM3 * masSpec.sandM3PerM3,
+      agg: 0,
+      mas: materials.bricks,
+    },
+    {
+      name: "4. Plastering & Waterproofing",
+      rawAmt: groupSum("Plastering") + groupSum("Roof"),
+      dur: Math.max(2, Math.round(3 * floorMult)),
+      cement: Math.ceil(plasterCement),
+      steel: 0,
+      sand: plasterSand,
+      agg: 0,
+      mas: 0,
+    },
+    {
+      name: "5. Doors, Windows & MEP Rough-In",
+      rawAmt: groupSum("Doors & windows") + servicesAmt * 0.55,
+      dur: Math.max(2, Math.round(3 * scaleFactor)),
+      cement: 0,
+      steel: 0,
+      sand: 0,
+      agg: 0,
+      mas: 0,
+    },
+    {
+      name: "6. Flooring & Tiling",
+      rawAmt: groupSum("Flooring"),
+      dur: Math.max(2, Math.round(3 * floorMult)),
+      cement: Math.ceil(floorM2 * CONSUMPTION.flooringBed.cementBag),
+      steel: 0,
+      sand: floorM2 * CONSUMPTION.flooringBed.sandM3,
+      agg: 0,
+      mas: 0,
+    },
+    {
+      name: "7. MEP Finishing, Painting & Handover",
+      rawAmt: groupSum("Painting") + servicesAmt * 0.45,
+      dur: Math.max(2, Math.round(3 * scaleFactor)),
+      cement: 0,
+      steel: 0,
+      sand: 0,
+      agg: 0,
+      mas: 0,
+    },
+  ];
+
+  let weekCursor = 1;
+  let runningAmt = 0;
+  const stages: CashFlowStage[] = rawStages.map((s, idx) => {
+    const isLast = idx === rawStages.length - 1;
+    const amount = isLast ? Math.max(0, total - runningAmt) : Math.round(s.rawAmt * mult);
+    runningAmt += amount;
+    const startWeek = weekCursor;
+    const endWeek = startWeek + s.dur - 1;
+    weekCursor = endWeek + 1;
+    return {
+      index: idx + 1,
+      name: s.name,
+      startWeek,
+      endWeek,
+      durationWeeks: s.dur,
+      amount,
+      pct: total > 0 ? Math.round((amount / total) * 1000) / 10 : 0,
+      cumulativeAmount: runningAmt,
+      cumulativePct: isLast ? (total > 0 ? 100 : 0) : total > 0 ? Math.round((runningAmt / total) * 1000) / 10 : 0,
+      cementBags: s.cement,
+      steelKg: s.steel,
+      sandM3: Math.round(s.sand * 10) / 10,
+      aggregateM3: Math.round(s.agg * 10) / 10,
+      masonryUnits: s.mas,
+    };
+  });
 
   const builtUpSqFt = t.builtUpM2 * SQFT_PER_M2;
   return {
@@ -280,6 +554,8 @@ export function buildEstimate(t: ProjectTakeoff, r: EstimateRates = DEFAULT_RATE
     carpetM2: t.carpetM2,
     perSqFt: builtUpSqFt > 0 ? Math.round(total / builtUpSqFt) : 0,
     materials,
+    specs,
+    stages,
   };
 }
 
@@ -296,7 +572,13 @@ export function inrShort(n: number): string {
 }
 
 export function estimateToCsv(e: Estimate): string {
-  const rows = [["Group", "Item", "Quantity", "Unit", "Rate (INR)", "Amount (INR)", "Basis", "Note"]];
+  const mas = MASONRY_SPECS[e.specs.masonry];
+  const rcc = RCC_SPECS[e.specs.concreteGrade];
+  const rows = [
+    ["Spec", `${mas.label} | ${rcc.label}`],
+    [],
+    ["Group", "Item", "Quantity", "Unit", "Rate (INR)", "Amount (INR)", "Basis", "Note"],
+  ];
   for (const l of e.lines)
     rows.push([l.group, l.item, l.qty.toFixed(2), l.unit, l.rate.toFixed(0), String(l.amount), l.basis, l.note ?? ""]);
   rows.push([], ["", "Subtotal", "", "", "", String(e.subtotal)]);
@@ -309,7 +591,23 @@ export function estimateToCsv(e: Estimate): string {
   rows.push(["Materials", "Steel (kg)", String(e.materials.steelKg)]);
   rows.push(["Materials", "Sand (m³)", e.materials.sandM3.toFixed(1)]);
   rows.push(["Materials", "Aggregate (m³)", e.materials.aggregateM3.toFixed(1)]);
-  rows.push(["Materials", "Bricks (nos)", String(e.materials.bricks)]);
+  rows.push(["Materials", `${e.materials.masonryUnitLabel} (nos)`, String(e.materials.bricks)]);
+  rows.push([]);
+  rows.push(["Stage", "Weeks", "Amount (INR)", "Share %", "Cumulative %", "Cement (bags)", "Steel (kg)", "Sand (m³)", "Aggregate (m³)", e.materials.masonryUnitLabel]);
+  for (const st of e.stages) {
+    rows.push([
+      st.name,
+      `W${st.startWeek}-W${st.endWeek}`,
+      String(st.amount),
+      String(st.pct),
+      String(st.cumulativePct),
+      String(st.cementBags),
+      String(st.steelKg),
+      st.sandM3.toFixed(1),
+      st.aggregateM3.toFixed(1),
+      String(st.masonryUnits),
+    ]);
+  }
   return rows.map((r) => r.map((c) => (/[",\n]/.test(c ?? "") ? `"${String(c).replace(/"/g, '""')}"` : c ?? "")).join(",")).join("\n");
 }
 

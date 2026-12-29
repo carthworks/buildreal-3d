@@ -272,6 +272,14 @@ export interface LandscapingConfig {
   plotMargin: number; // meters around building
 }
 
+export interface SunStudyConfig {
+  enabled: boolean;
+  /** Day of year, 1..365 */
+  dayOfYear: number;
+  /** Local solar/clock time, 0..24 decimal hours */
+  localHour: number;
+}
+
 export interface LightingConfig {
   preset: LightingPreset;
   sunAzimuth: number; // degrees 0-360
@@ -280,6 +288,8 @@ export interface LightingConfig {
   ambientIntensity: number;
   interiorLightsOn: boolean;
   exteriorLightsOn: boolean;
+  /** Optional real Lat/Lng astronomical sun study state. */
+  sunStudy?: SunStudyConfig;
 }
 
 export type SiteLocationSource =

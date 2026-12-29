@@ -11,10 +11,13 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import {
   AppWindow,
   Check,
+  Columns3,
+  Copy,
   DoorOpen,
   Download,
   Eraser,
   FileDown,
+  Footprints,
   Hand,
   Keyboard,
   Magnet,
@@ -39,7 +42,7 @@ import {
   Layers,
   ChevronDown,
 } from "lucide-react";
-import { useBuildingStore } from "@/store/useBuildingStore";
+import { defaultFloorName, useBuildingStore } from "@/store/useBuildingStore";
 import { useSettingsStore } from "@/store/useSettingsStore";
 import { FloorData, OpeningElement, WallElement } from "@/types/building";
 import { Button } from "@/components/ui/button";
@@ -55,19 +58,25 @@ import {
   SnapResult,
   View,
   addRectWalls,
+  cloneFloorContent,
   deleteTarget,
   dist,
   fitView,
   hitTest,
+  makeColumn,
   makeRoom,
+  makeStaircase,
   makeVehicleForParking,
   makeWall,
+  moveColumn,
   moveJoint,
+  moveStaircase,
   moveVehicle,
   moveWall,
   nearestWallForOpening,
   projectOnSegment,
   r2,
+  rotateStaircase,
   rotateVehicle,
   rp,
   scaleFloor,
@@ -84,7 +93,7 @@ import { useUndoable } from "./plan/useUndoable";
 import { DEFAULT_TOOL_OPTIONS, Inspector, ROOM_LABELS, Tool, ToolOptions } from "./plan/Inspector";
 import { DisplayUnit, fmtLen, parseLengthInput } from "./plan/units";
 
-type Sel = { kind: "wall" | "opening" | "room" | "vehicle"; id: string } | null;
+type Sel = { kind: "wall" | "opening" | "room" | "vehicle" | "column" | "staircase"; id: string } | null;
 
 type Drag =
   | { type: "pan"; start: Pt; view: View; moved: boolean }
@@ -95,9 +104,20 @@ type Drag =
   | { type: "opening"; id: string; orig: FloorData; downScreen: Pt; moved: boolean }
   | { type: "vehicle"; id: string; start: Pt; orig: FloorData; downScreen: Pt; moved: boolean }
   | { type: "vehicle-rotate"; id: string; orig: FloorData; moved: boolean }
+  | { type: "column"; id: string; start: Pt; orig: FloorData; downScreen: Pt; moved: boolean }
+  | { type: "staircase"; id: string; start: Pt; orig: FloorData; downScreen: Pt; moved: boolean }
+  | { type: "staircase-rotate"; id: string; orig: FloorData; moved: boolean }
   | { type: "room-draw"; a: Pt; b: Pt }
   | { type: "measure"; a: Pt; b: Pt }
   | { type: "wall-first"; downScreen: Pt };
+
+type NewFloorSpec = {
+  kind: "create";
+  level: number;
+  name: string;
+  copyFromFloorId: string | null;
+  copyMode: "all" | "structure" | "blank";
+};
 
 const TOOLS: { id: Tool; label: string; key: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: "select", label: "Select", key: "V", icon: MousePointer2 },
@@ -106,6 +126,8 @@ const TOOLS: { id: Tool; label: string; key: string; icon: React.ComponentType<{
   { id: "room", label: "Room", key: "R", icon: Square },
   { id: "door", label: "Door", key: "D", icon: DoorOpen },
   { id: "window", label: "Window", key: "N", icon: AppWindow },
+  { id: "column", label: "Column", key: "C", icon: Columns3 },
+  { id: "staircase", label: "Staircase", key: "S", icon: Footprints },
   { id: "measure", label: "Measure & scale", key: "M", icon: Ruler },
   { id: "eraser", label: "Eraser", key: "E", icon: Eraser },
 ];
@@ -117,6 +139,8 @@ const STATUS_HINT: Record<Tool, string> = {
   room: "Drag to draw a room",
   door: "Click a wall to place a door",
   window: "Click a wall to place a window",
+  column: "Click to place an RCC column (snaps to corners & floor below)",
+  staircase: "Click to place a staircase · rotate in Select mode",
   measure: "Drag across a known dimension to set the scale",
   eraser: "Click anything to delete it",
 };
@@ -134,7 +158,7 @@ export const FloorPlanEditorModal: React.FC = () => {
   const northAngleDeg = useBuildingStore((s) => s.project.site?.northAngleDeg ?? 0);
   const updateSite = useBuildingStore((s) => s.updateSite);
   const setActiveFloorIndex = useBuildingStore((s) => s.setActiveFloorIndex);
-  const addNewUpperFloor = useBuildingStore((s) => s.addNewUpperFloor);
+  const createFloor = useBuildingStore((s) => s.createFloor);
 
   const hist = useUndoable<FloorData>();
   const draft = hist.present;
@@ -163,10 +187,12 @@ export const FloorPlanEditorModal: React.FC = () => {
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   /** Floor the editor is showing (an index into project.floors). */
   const [editIndex, setEditIndex] = useState(0);
-  /** Floor the user asked to switch to while this one has unsaved edits. */
-  const [pendingSwitch, setPendingSwitch] = useState<number | "new" | null>(null);
+  /** Floor the user asked to switch to (or new floor spec) while this one has unsaved edits. */
+  const [pendingSwitch, setPendingSwitch] = useState<number | NewFloorSpec | null>(null);
   const [floorMenuOpen, setFloorMenuOpen] = useState(false);
   const [showBelow, setShowBelow] = useState(true);
+  /** "below" = floor directly below editIndex, or an explicit floor.id */
+  const [ghostFloorId, setGhostFloorId] = useState<string>("below");
   const [dragTick, setDragTick] = useState(0);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -177,11 +203,19 @@ export const FloorPlanEditorModal: React.FC = () => {
 
   const step = snapStep(view.scale, unit);
 
-  // The floor under the one being edited, drawn faintly to line walls up.
+  // The floor immediately below the one being edited.
   const floorBelow = useMemo(
     () => (editIndex > 0 ? project.floors[editIndex - 1] ?? null : null),
     [project.floors, editIndex]
   );
+
+  // Chosen underlay floor for tracing and vertical snapping.
+  const ghostFloor = useMemo(() => {
+    if (ghostFloorId === "below") return floorBelow;
+    const found = project.floors.find((f) => f.id === ghostFloorId);
+    if (found && draft && found.id === draft.id) return floorBelow;
+    return found ?? floorBelow;
+  }, [ghostFloorId, floorBelow, project.floors, draft]);
 
   // ---- open / close / switch floor ----------------------------------------
   /** Loads one floor of the project into the editor (fresh undo history). */
@@ -291,6 +325,26 @@ export const FloorPlanEditorModal: React.FC = () => {
       const hit = nearestWallForOpening(draft, cursor.world, 22 / view.scale + 0.15, width);
       if (hit) return { kind: "opening", wallId: hit.wall.id, offset: hit.offset, width, type: tool };
     }
+    if (tool === "column" && cursor) {
+      return {
+        kind: "column",
+        pos: cursor.snap.p,
+        width: opts.columnWidth,
+        depth: opts.columnDepth,
+        shape: opts.columnShape,
+      };
+    }
+    if (tool === "staircase" && cursor) {
+      return {
+        kind: "staircase",
+        stair: makeStaircase(draft, cursor.snap.p, {
+          style: opts.stairStyle,
+          width: opts.stairWidth,
+          runLength: opts.stairRunLength,
+          steps: opts.stairSteps,
+        }),
+      };
+    }
     return null;
     // dragTick re-evaluates while dragging (dragRef is a ref)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -312,8 +366,12 @@ export const FloorPlanEditorModal: React.FC = () => {
       const showSnap =
         cursor &&
         !spaceDown &&
-        (tool === "wall" || tool === "room" || tool === "measure" ||
-          (dragRef.current && ["joint", "room-corner", "room-draw"].includes(dragRef.current.type)));
+        (tool === "wall" ||
+          tool === "room" ||
+          tool === "column" ||
+          tool === "staircase" ||
+          tool === "measure" ||
+          (dragRef.current && ["joint", "room-corner", "room-draw", "column", "staircase"].includes(dragRef.current.type)));
       renderPlan(ctx, {
         width: size.w,
         height: size.h,
@@ -341,11 +399,11 @@ export const FloorPlanEditorModal: React.FC = () => {
         showNorth: true,
         northAngleDeg,
         vastuGrid: showVastu,
-        ghostFloor: showBelow ? floorBelow : null,
+        ghostFloor: showBelow ? ghostFloor : null,
       });
     });
     return () => cancelAnimationFrame(raf);
-  }, [show2DEditor, draft, size, view, theme, unit, showDims, bgImg, bg, sel, hover, preview, cursor, chain, tool, spaceDown, northAngleDeg, showVastu, showBelow, floorBelow]);
+  }, [show2DEditor, draft, size, view, theme, unit, showDims, bgImg, bg, sel, hover, preview, cursor, chain, tool, spaceDown, northAngleDeg, showVastu, showBelow, ghostFloor]);
 
   // ---- helpers ------------------------------------------------------------
   const setTool = (t: Tool) => {
@@ -363,7 +421,16 @@ export const FloorPlanEditorModal: React.FC = () => {
   };
 
   const snap = (raw: Pt, anchor?: Pt | null, exclude?: Pt[], ortho = shiftDown): SnapResult =>
-    snapPoint(raw, { floor: draft!, view, gridOn: snapOn, gridStep: step, anchor, ortho, exclude });
+    snapPoint(raw, {
+      floor: draft!,
+      view,
+      gridOn: snapOn,
+      gridStep: step,
+      anchor,
+      ortho,
+      exclude,
+      ghostFloor: showBelow ? ghostFloor : null,
+    });
 
   const commit = hist.commit;
 
@@ -400,6 +467,8 @@ export const FloorPlanEditorModal: React.FC = () => {
     if (!sel || !draft) return;
     if (sel.kind === "wall") commit(moveWall(draft, sel.id, [dx, dz]));
     else if (sel.kind === "vehicle") commit(moveVehicle(draft, sel.id, [dx, dz]));
+    else if (sel.kind === "column") commit(moveColumn(draft, sel.id, [dx, dz]));
+    else if (sel.kind === "staircase") commit(moveStaircase(draft, sel.id, [dx, dz]));
     else if (sel.kind === "room") {
       const r = draft.rooms.find((x) => x.id === sel.id);
       if (r) {
@@ -434,17 +503,20 @@ export const FloorPlanEditorModal: React.FC = () => {
       // outer boundary walls become external
       next = { ...next, walls: next.walls.map((w) => markExternal(w, next)) };
     }
-    integrateFloorPlan(autoFurnishFloor(next), next.level);
+    integrateFloorPlan(next.rooms.length > 0 ? autoFurnishFloor(next) : next, next.level);
   };
 
-  const goToFloor = (target: number | "new") => {
-    if (target !== "new") {
+  const goToFloor = (target: number | NewFloorSpec) => {
+    if (typeof target === "number") {
       const n = useBuildingStore.getState().project.floors.length;
       target = Math.max(0, Math.min(target, n - 1));
+      if (target === editIndex) {
+        setFloorMenuOpen(false);
+        return;
+      }
     }
     setFloorMenuOpen(false);
     setConfirmDiscard(false);
-    if (target === editIndex) return;
     if (isDirty()) {
       setPendingSwitch(target);
       return;
@@ -452,11 +524,15 @@ export const FloorPlanEditorModal: React.FC = () => {
     switchNow(target);
   };
 
-  const switchNow = (target: number | "new") => {
+  const switchNow = (target: number | NewFloorSpec) => {
     let index: number;
-    if (target === "new") {
-      addNewUpperFloor(false);
-      index = useBuildingStore.getState().project.floors.length - 1;
+    if (typeof target !== "number") {
+      index = createFloor({
+        level: target.level,
+        name: target.name,
+        copyFromFloorId: target.copyFromFloorId,
+        copyMode: target.copyMode,
+      });
     } else index = target;
     setActiveFloorIndex(index);
     loadFloor(index, false);
@@ -464,8 +540,21 @@ export const FloorPlanEditorModal: React.FC = () => {
 
   const resolvePendingSwitch = (save: boolean) => {
     if (pendingSwitch === null) return;
-    if (save && draft && (draft.walls.length > 0 || draft.rooms.length > 0)) saveDraftToProject();
+    if (save && draft) saveDraftToProject();
     switchNow(pendingSwitch);
+  };
+
+  const copyFromSourceFloor = (source: FloorData, mode: "all" | "structure") => {
+    if (!draft) return;
+    const copied = cloneFloorContent(source, draft, mode);
+    commit(copied);
+    setSel(null);
+    setChain(null);
+    setFloorMenuOpen(false);
+    setToolState("select");
+    if (size.w > 0 && copied.walls.length + copied.rooms.length + copied.columns.length > 0) {
+      setView(fitView(copied, size.w, size.h, 80));
+    }
   };
 
   const requestClose = () => {
@@ -512,12 +601,16 @@ export const FloorPlanEditorModal: React.FC = () => {
         dragRef.current = { type: "room-corner", id: r.id, fixed: c[(t.corner + 2) % 4], orig: draft, moved: false };
       } else if (t.kind === "vehicle-rotate") {
         dragRef.current = { type: "vehicle-rotate", id: t.id, orig: draft, moved: false };
+      } else if (t.kind === "staircase-rotate") {
+        dragRef.current = { type: "staircase-rotate", id: t.id, orig: draft, moved: false };
       } else {
         setSel({ kind: t.kind, id: t.id });
         const start = snap(world).p;
         if (t.kind === "wall") dragRef.current = { type: "wall", id: t.id, start, orig: draft, downScreen: screen, moved: false };
         else if (t.kind === "room") dragRef.current = { type: "room", id: t.id, start, orig: draft, downScreen: screen, moved: false };
         else if (t.kind === "vehicle") dragRef.current = { type: "vehicle", id: t.id, start: snapOn ? start : world, orig: draft, downScreen: screen, moved: false };
+        else if (t.kind === "column") dragRef.current = { type: "column", id: t.id, start, orig: draft, downScreen: screen, moved: false };
+        else if (t.kind === "staircase") dragRef.current = { type: "staircase", id: t.id, start, orig: draft, downScreen: screen, moved: false };
         else dragRef.current = { type: "opening", id: t.id, orig: draft, downScreen: screen, moved: false };
       }
       setDragTick((x) => x + 1);
@@ -526,10 +619,35 @@ export const FloorPlanEditorModal: React.FC = () => {
 
     if (tool === "eraser") {
       const t = hitTest(draft, view, world, null);
-      if (t && (t.kind === "wall" || t.kind === "opening" || t.kind === "room" || t.kind === "vehicle")) {
+      if (t && (t.kind === "wall" || t.kind === "opening" || t.kind === "room" || t.kind === "vehicle" || t.kind === "column" || t.kind === "staircase")) {
         commit(deleteTarget(draft, t));
         setHover(null);
       }
+      return;
+    }
+
+    if (tool === "column") {
+      const p = snap(world).p;
+      const col = makeColumn(draft, p, {
+        width: opts.columnWidth,
+        depth: opts.columnDepth,
+        shape: opts.columnShape,
+      });
+      commit({ ...draft, columns: [...draft.columns, col] });
+      setSel({ kind: "column", id: col.id });
+      return;
+    }
+
+    if (tool === "staircase") {
+      const p = snap(world).p;
+      const st = makeStaircase(draft, p, {
+        style: opts.stairStyle,
+        width: opts.stairWidth,
+        runLength: opts.stairRunLength,
+        steps: opts.stairSteps,
+      });
+      commit({ ...draft, staircases: [...draft.staircases, st] });
+      setSel({ kind: "staircase", id: st.id });
       return;
     }
 
@@ -605,7 +723,7 @@ export const FloorPlanEditorModal: React.FC = () => {
       if (tool === "select" || tool === "eraser") {
         const t = hitTest(draft, view, world, tool === "select" ? sel : null);
         setHover(
-          t && (t.kind === "wall" || t.kind === "opening" || t.kind === "room" || t.kind === "vehicle")
+          t && (t.kind === "wall" || t.kind === "opening" || t.kind === "room" || t.kind === "vehicle" || t.kind === "column" || t.kind === "staircase")
             ? { kind: t.kind, id: t.id }
             : null
         );
@@ -677,6 +795,30 @@ export const FloorPlanEditorModal: React.FC = () => {
         hist.preview(rotateVehicle(d.orig, d.id, ang));
         return;
       }
+      case "column": {
+        if (!d.moved && !movedEnough(d.downScreen)) return;
+        d.moved = true;
+        const p = snap(world, null, undefined, false).p;
+        hist.preview(moveColumn(d.orig, d.id, [p[0] - d.start[0], p[1] - d.start[1]]));
+        return;
+      }
+      case "staircase": {
+        if (!d.moved && !movedEnough(d.downScreen)) return;
+        d.moved = true;
+        const p = snap(world, null, undefined, false).p;
+        hist.preview(moveStaircase(d.orig, d.id, [p[0] - d.start[0], p[1] - d.start[1]]));
+        return;
+      }
+      case "staircase-rotate": {
+        const st = d.orig.staircases.find((x) => x.id === d.id);
+        if (!st) return;
+        d.moved = true;
+        let ang = Math.atan2(world[0] - st.position[0], world[1] - st.position[1]);
+        const snapRad = ortho ? Math.PI / 4 : snapOn ? Math.PI / 12 : 0;
+        if (snapRad > 0) ang = Math.round(ang / snapRad) * snapRad;
+        hist.preview(rotateStaircase(d.orig, d.id, ang));
+        return;
+      }
       case "room-corner": {
         d.moved = true;
         const p = sr.p;
@@ -723,6 +865,9 @@ export const FloorPlanEditorModal: React.FC = () => {
       case "opening":
       case "vehicle":
       case "vehicle-rotate":
+      case "column":
+      case "staircase":
+      case "staircase-rotate":
         if (d.moved) hist.commitFrom(d.orig);
         break;
       case "room-draw": {
@@ -1007,8 +1152,15 @@ export const FloorPlanEditorModal: React.FC = () => {
     downloadBlob(new Blob([dxf], { type: "application/dxf" }), `${makeFileBase()}.dxf`);
   };
 
-  const isEmpty = draft.walls.length === 0 && draft.rooms.length === 0;
+  const isEmpty =
+    draft.walls.length === 0 &&
+    draft.rooms.length === 0 &&
+    draft.columns.length === 0 &&
+    draft.staircases.length === 0;
   const zoomPct = Math.round((view.scale / 38) * 100);
+  const floorBelowHasContent =
+    !!floorBelow &&
+    floorBelow.walls.length + floorBelow.rooms.length + floorBelow.columns.length + floorBelow.staircases.length > 0;
 
   const cursorCss =
     spaceDown || tool === "pan"
@@ -1052,16 +1204,29 @@ export const FloorPlanEditorModal: React.FC = () => {
             <FloorSwitcher
               floors={project.floors.map((f, i) => ({
                 index: i,
+                id: f.id,
                 name: i === editIndex ? draft.name || f.name : f.name,
                 level: f.level,
                 walls: (i === editIndex ? draft : f).walls.length,
                 rooms: (i === editIndex ? draft : f).rooms.length,
+                columns: (i === editIndex ? draft : f).columns.length,
               }))}
               current={editIndex}
               open={floorMenuOpen}
               onOpenChange={setFloorMenuOpen}
               onPick={goToFloor}
-              canAdd={project.floors.length < 5}
+              onCopyPrev={
+                floorBelowHasContent && floorBelow
+                  ? (mode) => copyFromSourceFloor(floorBelow, mode)
+                  : undefined
+              }
+              prevFloorName={floorBelow?.name}
+              onClear={() => {
+                setFloorMenuOpen(false);
+                clearDrawing();
+              }}
+              canClear={!isEmpty}
+              canAdd={project.floors.length < 10}
               dirty={isDirty()}
             />
           </div>
@@ -1149,7 +1314,7 @@ export const FloorPlanEditorModal: React.FC = () => {
                 color: "var(--site-accent-ink, #111214)",
               }}
               onClick={applyTo3D}
-              disabled={isEmpty}
+              disabled={isEmpty && !isDirty()}
             >
               <Check className="h-4 w-4" />
               <span className="hidden sm:inline">Apply to 3D</span>
@@ -1170,8 +1335,8 @@ export const FloorPlanEditorModal: React.FC = () => {
             <span className="mr-auto">
               <b>{draft.name}</b> has changes that aren’t in the 3D model yet. Before opening{" "}
               <b>
-                {pendingSwitch === "new"
-                  ? "a new floor"
+                {typeof pendingSwitch !== "number"
+                  ? `${pendingSwitch.name} (Level ${pendingSwitch.level})`
                   : project.floors[pendingSwitch]?.name ?? "the other floor"}
               </b>
               :
@@ -1184,7 +1349,6 @@ export const FloorPlanEditorModal: React.FC = () => {
             </Button>
             <Button
               size="sm"
-              disabled={isEmpty}
               onClick={() => resolvePendingSwitch(true)}
               style={{ backgroundColor: "var(--site-accent, #f59e0b)", color: "var(--site-accent-ink, #111214)" }}
             >
@@ -1280,6 +1444,16 @@ export const FloorPlanEditorModal: React.FC = () => {
                     <StartCard icon={Square} label="Draw a room" k="R" onClick={() => setTool("room")} />
                     <StartCard icon={LayoutGrid} label={unit === "ft" ? "40' × 30' shell" : "12 × 9 m shell"} onClick={quickShell} />
                   </div>
+                  {floorBelowHasContent && floorBelow && (
+                    <button
+                      type="button"
+                      onClick={() => copyFromSourceFloor(floorBelow, "all")}
+                      className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-xl border border-amber-500/50 bg-amber-500/15 px-3 py-2 text-[12px] font-medium text-amber-100 transition hover:bg-amber-500/25 cursor-pointer"
+                    >
+                      <Copy className="h-3.5 w-3.5" />
+                      Copy from {floorBelow.name}
+                    </button>
+                  )}
                   <p className="mt-3 text-[11px] text-zinc-500">Scroll to zoom · Space + drag to pan · Ctrl+Z to undo</p>
                 </div>
               </div>
@@ -1323,14 +1497,33 @@ export const FloorPlanEditorModal: React.FC = () => {
           <Toggle on={snapOn} onClick={() => setSnapOn((v) => !v)} title="Snap (G)">
             <Magnet className="h-3.5 w-3.5" /> Snap {snapOn ? fmtLen(step, unit) : "off"}
           </Toggle>
-          {floorBelow && (
-            <Toggle
-              on={showBelow}
-              onClick={() => setShowBelow((v) => !v)}
-              title={`Show ${floorBelow.name} faintly underneath, to line up walls`}
-            >
-              <Layers className="h-3.5 w-3.5" /> Floor below
-            </Toggle>
+          {project.floors.length > 1 && (
+            <div className="flex items-center gap-1">
+              <Toggle
+                on={showBelow}
+                onClick={() => setShowBelow((v) => !v)}
+                title="Show reference floor faintly underneath for alignment & snapping"
+              >
+                <Layers className="h-3.5 w-3.5" /> Underlay
+              </Toggle>
+              {showBelow && (
+                <select
+                  value={ghostFloorId}
+                  onChange={(e) => setGhostFloorId(e.target.value)}
+                  aria-label="Underlay reference floor"
+                  className="h-6 rounded border border-zinc-800 bg-zinc-900 px-1.5 text-[10.5px] text-zinc-300 outline-none focus:border-amber-500/60"
+                >
+                  {floorBelow && <option value="below">{floorBelow.name} (below)</option>}
+                  {project.floors
+                    .filter((f) => f.id !== draft.id && f.id !== floorBelow?.id)
+                    .map((f) => (
+                      <option key={f.id} value={f.id}>
+                        {f.name}
+                      </option>
+                    ))}
+                </select>
+              )}
+            </div>
           )}
           <Toggle on={showVastu} onClick={() => setShowVastu((v) => !v)} title="Vastu zones (3 × 3 grid by compass direction)">
             <Compass className="h-3.5 w-3.5" /> Vastu
@@ -1440,7 +1633,7 @@ function StartCard({
 
 function ShortcutSheet({ onClose }: { onClose: () => void }) {
   const rows: [string, string][] = [
-    ["V H W R D N M E", "Select · Pan · Wall · Room · Door · Window · Measure · Eraser"],
+    ["V H W R D N C S M E", "Select · Pan · Wall · Room · Door · Window · Column · Stair · Measure · Eraser"],
     ["Ctrl+Z / Ctrl+Shift+Z", "Undo / redo"],
     ["Del", "Delete selection"],
     ["Arrows (+Shift)", "Nudge selection"],
@@ -1475,19 +1668,25 @@ function ShortcutSheet({ onClose }: { onClose: () => void }) {
 
 interface FloorChoice {
   index: number;
+  id: string;
   name: string;
   level: number;
   walls: number;
   rooms: number;
+  columns: number;
 }
 
-/** Header dropdown that switches the editor to another floor of the project. */
+/** Header dropdown that switches floors, copies from a previous floor, clears, or creates a numbered floor. */
 function FloorSwitcher({
   floors,
   current,
   open,
   onOpenChange,
   onPick,
+  onCopyPrev,
+  prevFloorName,
+  onClear,
+  canClear,
   canAdd,
   dirty,
 }: {
@@ -1495,23 +1694,63 @@ function FloorSwitcher({
   current: number;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onPick: (target: number | "new") => void;
+  onPick: (target: number | NewFloorSpec) => void;
+  onCopyPrev?: (mode: "all" | "structure") => void;
+  prevFloorName?: string;
+  onClear: () => void;
+  canClear: boolean;
   canAdd: boolean;
   dirty: boolean;
 }) {
   const ref = useRef<HTMLDivElement | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [newLevel, setNewLevel] = useState(1);
+  const [newName, setNewName] = useState("");
+  const [nameTouched, setNameTouched] = useState(false);
+  const [copyMode, setCopyMode] = useState<"all" | "structure" | "blank">("all");
+  const [sourceFloorId, setSourceFloorId] = useState<string>("");
+
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setCreating(false);
+      return;
+    }
+    const maxLvl = floors.reduce((m, f) => Math.max(m, f.level), -1);
+    const nextLvl = Math.min(10, maxLvl + 1);
+    setNewLevel(nextLvl);
+    setNewName(defaultFloorName(nextLvl));
+    setNameTouched(false);
+    setCopyMode("all");
+    const defaultSrc =
+      [...floors].sort((a, b) => b.level - a.level).find((f) => f.level < nextLvl) ??
+      floors[current] ??
+      floors[0];
+    setSourceFloorId(defaultSrc?.id ?? "");
+
     const onDown = (e: PointerEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) onOpenChange(false);
     };
     window.addEventListener("pointerdown", onDown);
     return () => window.removeEventListener("pointerdown", onDown);
-  }, [open, onOpenChange]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
 
   const cur = floors[current];
-  // Highest floor first, like a lift panel.
   const ordered = [...floors].sort((a, b) => b.level - a.level);
+  const levelTaken = floors.some((f) => f.level === newLevel);
+
+  const submitCreate = () => {
+    if (levelTaken || !Number.isFinite(newLevel) || newLevel < 0 || newLevel > 10) return;
+    onPick({
+      kind: "create",
+      level: Math.round(newLevel),
+      name: newName.trim() || defaultFloorName(Math.round(newLevel)),
+      copyFromFloorId: copyMode === "blank" ? null : sourceFloorId || null,
+      copyMode,
+    });
+    setCreating(false);
+  };
+
   return (
     <div ref={ref} className="relative">
       <button
@@ -1519,13 +1758,13 @@ function FloorSwitcher({
         onClick={() => onOpenChange(!open)}
         aria-haspopup="listbox"
         aria-expanded={open}
-        title="Switch floor (PgUp / PgDn)"
+        title="Switch, copy, clear or add floors (PgUp / PgDn)"
         className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-[#282b31] bg-[#16181c] px-2.5 text-[12px] font-medium text-[#f4f2ec] hover:bg-[#1d2026] cursor-pointer"
       >
         <Layers className="h-3.5 w-3.5" style={{ color: "var(--site-accent-text, #fbbf24)" }} />
         <span className="hidden sm:inline">Floor</span>
         <span className="font-mono text-[11px] text-[#c8c6be]">
-          {floors.length > 0 ? `${current + 1}/${floors.length}` : "–"}
+          {cur ? (cur.level === 0 ? "G" : `L${cur.level}`) : "–"} · {current + 1}/{floors.length}
         </span>
         <ChevronDown className="h-3.5 w-3.5 text-[#8f8e87]" />
       </button>
@@ -1533,54 +1772,188 @@ function FloorSwitcher({
         <div
           role="listbox"
           aria-label="Floors"
-          className="absolute left-0 top-full z-30 mt-1 w-64 overflow-hidden rounded-sm border border-[#3d424b] bg-[#0f1012] shadow-2xl"
+          className="absolute left-0 top-full z-30 mt-1 w-72 overflow-hidden rounded-sm border border-[#3d424b] bg-[#0f1012] shadow-2xl"
         >
           <div className="border-b border-[#282b31] px-3 py-1.5 font-mono text-[10px] uppercase tracking-wider text-[#8f8e87]">
             Edit floor
           </div>
-          {ordered.map((f) => {
-            const active = f.index === current;
-            return (
-              <button
-                key={f.index}
-                type="button"
-                role="option"
-                aria-selected={active}
-                onClick={() => onPick(f.index)}
-                className={cn(
-                  "flex w-full items-center gap-2.5 px-3 py-2 text-left text-[12px] cursor-pointer",
-                  active ? "bg-[#1d2026] text-[#f4f2ec]" : "text-[#c8c6be] hover:bg-[#16181c]"
-                )}
-              >
-                <span
-                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-sm border font-mono text-[10.5px]"
-                  style={
-                    active
-                      ? { backgroundColor: "var(--site-accent, #f59e0b)", color: "var(--site-accent-ink, #111214)", borderColor: "transparent" }
-                      : { borderColor: "#3d424b" }
-                  }
+          <div className="max-h-52 overflow-y-auto">
+            {ordered.map((f) => {
+              const active = f.index === current;
+              return (
+                <button
+                  key={f.id}
+                  type="button"
+                  role="option"
+                  aria-selected={active}
+                  onClick={() => onPick(f.index)}
+                  className={cn(
+                    "flex w-full items-center gap-2.5 px-3 py-2 text-left text-[12px] cursor-pointer",
+                    active ? "bg-[#1d2026] text-[#f4f2ec]" : "text-[#c8c6be] hover:bg-[#16181c]"
+                  )}
                 >
-                  {f.level === 0 ? "G" : f.level}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium">{f.name}</span>
-                  <span className="block text-[10.5px] text-[#8f8e87]">
-                    {f.walls === 0 && f.rooms === 0 ? "Empty" : `${f.rooms} rooms · ${f.walls} walls`}
-                    {active && dirty ? " · unsaved changes" : ""}
+                  <span
+                    className="flex h-6 w-6 shrink-0 items-center justify-center rounded-sm border font-mono text-[10.5px]"
+                    style={
+                      active
+                        ? { backgroundColor: "var(--site-accent, #f59e0b)", color: "var(--site-accent-ink, #111214)", borderColor: "transparent" }
+                        : { borderColor: "#3d424b" }
+                    }
+                  >
+                    {f.level === 0 ? "G" : f.level}
                   </span>
-                </span>
-                {active && <Check className="h-3.5 w-3.5 shrink-0" style={{ color: "var(--site-accent-text, #fbbf24)" }} />}
-              </button>
-            );
-          })}
-          {canAdd && (
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium">{f.name}</span>
+                    <span className="block text-[10.5px] text-[#8f8e87]">
+                      {f.walls === 0 && f.rooms === 0 && f.columns === 0
+                        ? "Empty"
+                        : `${f.rooms} rm · ${f.walls} wl${f.columns ? ` · ${f.columns} col` : ""}`}
+                      {active && dirty ? " · unsaved" : ""}
+                    </span>
+                  </span>
+                  {active && <Check className="h-3.5 w-3.5 shrink-0" style={{ color: "var(--site-accent-text, #fbbf24)" }} />}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Current floor actions */}
+          <div className="border-t border-[#282b31] p-1.5 space-y-1 bg-[#121418]">
+            {onCopyPrev && prevFloorName && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => onCopyPrev("all")}
+                  className="flex w-full items-center gap-2 rounded-sm px-2.5 py-1.5 text-left text-[11.5px] text-[#f4f2ec] hover:bg-[#1d2026] cursor-pointer"
+                >
+                  <Copy className="h-3.5 w-3.5 text-amber-400" />
+                  <span className="truncate">Copy {prevFloorName} (full)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onCopyPrev("structure")}
+                  className="flex w-full items-center gap-2 rounded-sm px-2.5 py-1.5 text-left text-[11.5px] text-[#c8c6be] hover:bg-[#1d2026] cursor-pointer"
+                >
+                  <Columns3 className="h-3.5 w-3.5 text-cyan-400" />
+                  <span className="truncate">Copy structure only (walls/cols/stairs)</span>
+                </button>
+              </>
+            )}
             <button
               type="button"
-              onClick={() => onPick("new")}
-              className="flex w-full items-center gap-2 border-t border-[#282b31] px-3 py-2 text-left text-[12px] text-[#c8c6be] hover:bg-[#16181c] cursor-pointer"
+              onClick={onClear}
+              disabled={!canClear}
+              className="flex w-full items-center gap-2 rounded-sm px-2.5 py-1.5 text-left text-[11.5px] text-red-300 hover:bg-red-500/10 disabled:opacity-35 disabled:pointer-events-none cursor-pointer"
             >
-              <Plus className="h-3.5 w-3.5" /> Add a floor on top
+              <Trash2 className="h-3.5 w-3.5" /> Clear current floor &amp; redraw
             </button>
+          </div>
+
+          {/* New numbered floor form */}
+          {canAdd && !creating && (
+            <button
+              type="button"
+              onClick={() => setCreating(true)}
+              className="flex w-full items-center gap-2 border-t border-[#282b31] px-3 py-2 text-left text-[12px] font-medium text-[#f4f2ec] hover:bg-[#16181c] cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5 text-amber-400" /> New floor (choose number &amp; copy)…
+            </button>
+          )}
+          {canAdd && creating && (
+            <div className="border-t border-[#282b31] bg-[#16181c] p-3 space-y-2.5 text-[11.5px]">
+              <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-wider text-[#8f8e87]">
+                <span>Create new floor</span>
+                <button type="button" onClick={() => setCreating(false)} className="hover:text-[#f4f2ec] cursor-pointer">
+                  Cancel
+                </button>
+              </div>
+              <div className="grid grid-cols-[72px_1fr] gap-2">
+                <label className="space-y-1">
+                  <span className="block text-[10px] text-[#8f8e87]">Floor #</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={10}
+                    value={newLevel}
+                    onChange={(e) => {
+                      const val = Math.max(0, Math.min(10, Math.round(Number(e.target.value) || 0)));
+                      setNewLevel(val);
+                      if (!nameTouched) setNewName(defaultFloorName(val));
+                    }}
+                    className={cn(
+                      "h-7 w-full rounded-sm border bg-[#0f1012] px-2 font-mono text-[11.5px] text-[#f4f2ec] outline-none",
+                      levelTaken ? "border-red-500/70" : "border-[#282b31] focus:border-amber-500/70"
+                    )}
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="block text-[10px] text-[#8f8e87]">Name</span>
+                  <input
+                    type="text"
+                    value={newName}
+                    onChange={(e) => {
+                      setNameTouched(true);
+                      setNewName(e.target.value.slice(0, 40));
+                    }}
+                    className="h-7 w-full rounded-sm border border-[#282b31] bg-[#0f1012] px-2 text-[11.5px] text-[#f4f2ec] outline-none focus:border-amber-500/70"
+                  />
+                </label>
+              </div>
+              {levelTaken && (
+                <div className="text-[10.5px] text-red-300">Floor {newLevel} already exists. Pick another number.</div>
+              )}
+              <div className="space-y-1">
+                <span className="block text-[10px] text-[#8f8e87]">Start from</span>
+                <div className="grid grid-cols-3 gap-1">
+                  {(
+                    [
+                      ["all", "Copy full"],
+                      ["structure", "Structure"],
+                      ["blank", "Blank"],
+                    ] as const
+                  ).map(([m, label]) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => setCopyMode(m)}
+                      className={cn(
+                        "rounded-sm border py-1 text-[10.5px] font-medium cursor-pointer",
+                        copyMode === m
+                          ? "border-amber-500/70 bg-amber-500/15 text-amber-100"
+                          : "border-[#282b31] bg-[#0f1012] text-[#8f8e87] hover:text-[#f4f2ec]"
+                      )}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {copyMode !== "blank" && (
+                <label className="block space-y-1">
+                  <span className="block text-[10px] text-[#8f8e87]">Copy from</span>
+                  <select
+                    value={sourceFloorId}
+                    onChange={(e) => setSourceFloorId(e.target.value)}
+                    className="h-7 w-full rounded-sm border border-[#282b31] bg-[#0f1012] px-2 text-[11.5px] text-[#f4f2ec] outline-none focus:border-amber-500/70"
+                  >
+                    {ordered.map((f) => (
+                      <option key={f.id} value={f.id}>
+                        L{f.level} · {f.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              <Button
+                size="sm"
+                className="w-full h-7 rounded-sm font-semibold"
+                disabled={levelTaken}
+                onClick={submitCreate}
+                style={{ backgroundColor: "var(--site-accent, #f59e0b)", color: "var(--site-accent-ink, #111214)" }}
+              >
+                Create &amp; edit floor
+              </Button>
+            </div>
           )}
           <div className="border-t border-[#282b31] px-3 py-1.5 text-[10.5px] text-[#6b6a64]">
             {cur ? `Editing ${cur.name}. ` : ""}PgUp / PgDn also switch floors.

@@ -1,4 +1,4 @@
-export const APP_VERSION = "2.5.0";
+export const APP_VERSION = "2.6.0";
 export const RELEASE_DATE = "December 2026";
 
 export interface ReleaseUpdate {
@@ -14,6 +14,54 @@ export interface ReleaseUpdate {
 }
 
 export const RELEASE_UPDATES: ReleaseUpdate[] = [
+  {
+    id: "2d-floors-struct",
+    version: "2.6.0",
+    date: "December 2026",
+    badge: "New · 2D CAD & Floors",
+    title: "Multi-floor manager, RCC columns & staircases in 2D",
+    summary:
+      "Create numbered floors (0–10), copy previous floors in full or structure-only, clear and redraw any level, and place structural RCC columns and Straight/L/U staircases directly in the 2D editor with DXF export.",
+    highlights: [
+      "Specify floor numbers (0..10) & names, copy previous floor (full or structure-only), or clear & redraw",
+      "Trace and snap to any underlay floor's walls, columns & staircases",
+      "Place rectangular/round RCC columns (C) and Straight/L/U staircases (S) with live NBC riser/tread checks & DXF S-COLS export",
+    ],
+    ctaLabel: "Open the 2D editor",
+    ctaHref: "/studio?mode=scratch",
+  },
+  {
+    id: "real-sun-path",
+    version: "2.6.0",
+    date: "December 2026",
+    badge: "New · Solar Study",
+    title: "Real Lat/Lng sun-path & shadow scrubber",
+    summary:
+      "Calculate real astronomical sun altitude and azimuth from your site coordinates and North bearing, then scrub through the day or play an animated shadow sweep.",
+    highlights: [
+      "Astronomical sun altitude & azimuth computed from site Lat/Lng and project North angle",
+      "Solstice/Equinox presets (Jun 21, Mar 21, Dec 21, Today) and date picker",
+      "Interactive time-of-day scrubber with animated sunrise-to-sunset Sweep playback",
+    ],
+    ctaLabel: "Open the studio",
+    ctaHref: "/studio",
+  },
+  {
+    id: "boq-specs-cashflow",
+    version: "2.6.0",
+    date: "December 2026",
+    badge: "New · BOQ & Cash Flow",
+    title: "Masonry/RCC spec switcher & 7-stage cash flow",
+    summary:
+      "Compare brick, block, and concrete grade specifications live in the BOQ estimator, then plan contractor payments and material orders across a 7-stage schedule.",
+    highlights: [
+      "Switch Clay Brick, AAC Block, Fly-Ash, or Solid Block and M20 vs M25 concrete with live savings comparison",
+      "7-stage construction timeline, payment milestones, and stage-wise material procurement table",
+      "Exported to CSV and a 3-page branded PDF report (E-01 BOQ, E-02 Cash flow, E-03 Vastu)",
+    ],
+    ctaLabel: "Open Estimate & Vastu",
+    ctaHref: "/studio?panel=analysis",
+  },
   {
     id: "guided-tour",
     version: "2.5.0",

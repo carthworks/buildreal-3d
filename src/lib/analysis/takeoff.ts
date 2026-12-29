@@ -46,6 +46,8 @@ export interface FloorTakeoff {
   bathrooms: number;
   kitchens: number;
   staircases: number;
+  columnCount: number;
+  columnRccM3: number;
 }
 
 export interface ProjectTakeoff {
@@ -126,6 +128,15 @@ export function takeoffFloor(f: FloorData): FloorTakeoff {
   const bathrooms = f.rooms.filter((r) => r.type === "bathroom").length;
   const kitchens = f.rooms.filter((r) => r.type === "kitchen").length;
   const staircases = Math.max(f.staircases.length, named(/stair/).length ? 1 : 0);
+  const columnCount = f.columns.length;
+  const columnRccM3 = f.columns.reduce((s, c) => {
+    const h = c.height || f.wallHeight;
+    const area =
+      c.shape === "round"
+        ? Math.PI * (c.width / 2) * (c.depth / 2)
+        : c.width * c.depth;
+    return s + area * h;
+  }, 0);
 
   return {
     floorId: f.id,
@@ -152,6 +163,8 @@ export function takeoffFloor(f: FloorData): FloorTakeoff {
     bathrooms,
     kitchens,
     staircases,
+    columnCount,
+    columnRccM3,
   };
 }
 

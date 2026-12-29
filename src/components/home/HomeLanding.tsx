@@ -54,12 +54,12 @@ const WORKSPACE_CALLOUTS = [
   {
     num: "01",
     title: "2D ↔ 3D Sync, Every Floor",
-    desc: "Switch between the blueprint editor and live WebGL model, and between floors with PgUp / PgDn, without losing room names, wall thickness, or North bearing.",
+    desc: "Create numbered floors (0–10), copy/clear levels, snap to any underlay floor, and place RCC columns (C) and staircases (S) without losing room names or North bearing.",
   },
   {
     num: "02",
-    title: "Cinematic Lighting",
-    desc: "Day, Evening, Dusk and Night presets with fitted soft shadows, glowing lamps and windows after dark, corner shading, and four colour looks.",
+    title: "Cinematic Lighting & Sun Path",
+    desc: "Day, Evening, Dusk and Night presets plus a Real Lat/Lng sun-path shadow scrubber with animated Sweep playback, fitted shadows, and four colour looks.",
   },
   {
     num: "03",
@@ -74,8 +74,8 @@ const WORKSPACE_CALLOUTS = [
 ];
 
 const SAMPLE_BOQ_ROWS = [
-  { trade: "Masonry & Brickwork", basis: "Net of openings · 9\" / 4.5\"", qty: "Measured", rate: "₹ / m³" },
-  { trade: "RCC Slab & Structural Frame", basis: "Floor slabs + allowance", qty: "Measured + Std", rate: "₹ / m³" },
+  { trade: "Masonry (Clay / AAC / Fly-Ash / Solid)", basis: "Net of openings · 9\" / 4.5\"", qty: "Measured", rate: "₹ / m³" },
+  { trade: "RCC Frame (M20 / M25)", basis: "Floor slabs + frame allowance", qty: "Measured + Std", rate: "₹ / m³" },
   { trade: "Plaster & Interior Paint", basis: "Internal & external wall faces", qty: "Measured", rate: "₹ / sq ft" },
   { trade: "Flooring by Room Finish", basis: "Tile / marble / wood swap sim", qty: "Measured", rate: "₹ / sq ft" },
   { trade: "Doors, Windows & Openings", basis: "Scheduled sizes & frames", qty: "Counted", rate: "₹ / unit" },
@@ -633,7 +633,7 @@ export const HomeLanding: React.FC = () => {
                           Drafting
                         </div>
                         <div className="mt-1 text-sm font-medium text-[var(--site-ink)]">
-                          Exact ft-in / m typing &amp; snap
+                          Walls, rooms, doors, windows, columns (C) &amp; stairs (S)
                         </div>
                       </div>
                       <div>
@@ -641,7 +641,7 @@ export const HomeLanding: React.FC = () => {
                           Floors
                         </div>
                         <div className="mt-1 text-sm font-medium text-[var(--site-ink)]">
-                          Switch with PgUp / PgDn, trace the floor below
+                          Numbered floors (0–10), copy previous/structure, clear &amp; underlay snap
                         </div>
                       </div>
                       <div>
@@ -704,7 +704,7 @@ export const HomeLanding: React.FC = () => {
                           Rendering
                         </div>
                         <div className="mt-1 text-sm font-medium text-[var(--site-ink)]">
-                          Night glow, soft shadows &amp; colour looks
+                          Real Lat/Lng sun-path sweep &amp; colour looks
                         </div>
                       </div>
                     </div>
@@ -724,7 +724,7 @@ export const HomeLanding: React.FC = () => {
                     <div className="border border-[var(--site-border-strong)] bg-[var(--site-surface)]">
                       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--site-border)] px-4 py-3">
                         <div className="font-mono text-[11px] uppercase tracking-wider text-[var(--site-muted)]">
-                          Illustrative Structure · Chennai 2026 Defaults
+                          Clay/AAC/Fly-Ash/Solid · M20/M25 · Chennai 2026 Defaults
                         </div>
                         <div className="font-mono text-[11px] font-semibold text-[var(--site-accent-text)]">
                           CSV · PDF EXPORT
@@ -759,8 +759,8 @@ export const HomeLanding: React.FC = () => {
                         </table>
                       </div>
                       <div className="border-t border-[var(--site-border)] px-4 py-3 font-mono text-[11px] text-[var(--site-muted)]">
-                        Outputs cement bags, TMT steel (kg), sand, aggregate, and bricks. Edit every
-                        rate directly in the studio rate card.
+                        Includes a 7-stage cash-flow timeline, procurement schedule (cement, TMT
+                        steel, sand, aggregate, masonry units), CSV, and a 3-page PDF report.
                       </div>
                     </div>
                     <Link

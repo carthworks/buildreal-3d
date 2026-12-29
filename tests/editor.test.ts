@@ -7,7 +7,7 @@ import { createCanvas } from "@napi-rs/canvas";
 import { FloorData } from "@/types/building";
 import { sampleProjects } from "./fixtures";
 import {
-  addRectWalls, deleteTarget, fitView, hitTest, makeRoom, makeVehicleForParking, moveJoint, moveVehicle, moveWall, nearestWallForOpening, rotateVehicle, scaleFloor, snapPoint, snapStep, vehicleRotateHandle, View,
+  addRectWalls, cloneFloorContent, deleteTarget, fitView, hitTest, makeColumn, makeRoom, makeStaircase, makeVehicleForParking, moveColumn, moveJoint, moveStaircase, moveVehicle, moveWall, nearestWallForOpening, rotateStaircase, rotateVehicle, scaleFloor, snapPoint, snapStep, stairLocalToWorld, staircaseMetrics, staircaseRotateHandle, vehicleRotateHandle, View,
 } from "@/components/editor/plan/geometry";
 import { autoFurnishFloor } from "@/lib/autoFurnish";
 import { parseLengthInput, fmtLen } from "@/components/editor/plan/units";
@@ -105,6 +105,67 @@ check(
 );
 const fpDeleted = deleteTarget(fpMoved, { kind: "vehicle", id: car.id });
 check("deleteTarget removes car", fpDeleted.vehicles.length === 0);
+
+// columns: create, hit-test, move, ghost snap, delete
+const col = makeColumn(f, [0, 0], { width: 0.23, depth: 0.3, shape: "square" });
+const fc: FloorData = { ...f, columns: [col] };
+const colHit = hitTest(fc, view, [0.05, 0.05], null);
+check("hitTest selects column over wall", colHit?.kind === "column" && colHit.id === col.id, JSON.stringify(colHit));
+const fcMoved = moveColumn(fc, col.id, [1, 2]);
+check("moveColumn shifts position", near(fcMoved.columns[0].position[0], 1) && near(fcMoved.columns[0].position[1], 2));
+const fcGhostSnap = snapPoint([1.05, 2.04], { floor: empty(), view, gridOn: true, gridStep: g, ghostFloor: fcMoved });
+check("snapPoint snaps to ghost column center", fcGhostSnap.kind === "endpoint" && near(fcGhostSnap.p[0], 1) && near(fcGhostSnap.p[1], 2), JSON.stringify(fcGhostSnap));
+const fcGhostWallSnap = snapPoint([4.04, 3.04], { floor: empty(), view, gridOn: true, gridStep: g, ghostFloor: fcMoved });
+check("snapPoint snaps to ghost wall endpoint", fcGhostWallSnap.kind === "endpoint" && near(fcGhostWallSnap.p[0], 4) && near(fcGhostWallSnap.p[1], 3), JSON.stringify(fcGhostWallSnap));
+check("deleteTarget removes column", deleteTarget(fcMoved, { kind: "column", id: col.id }).columns.length === 0);
+
+// staircases: create, ergonomics, hit-test, rotate handle, move, delete
+const stOk = makeStaircase(f, [2, 2], { style: "l_shaped", width: 1.05, runLength: 3.1, steps: 17 });
+const mOk = staircaseMetrics(stOk, 3.048);
+check("staircaseMetrics passes standard residential stair", mOk.ok, JSON.stringify(mOk));
+const stSteep = makeStaircase(f, [2, 2], { style: "straight", width: 0.9, runLength: 1.8, steps: 10 });
+const mSteep = staircaseMetrics(stSteep, 3.048);
+check("staircaseMetrics flags steep/narrow stair", !mSteep.ok, JSON.stringify(mSteep));
+const stU = makeStaircase(f, [0, 0], { style: "u_shaped", width: 1.0, runLength: 3.0, steps: 16 });
+const fs: FloorData = { ...f, staircases: [stU] };
+const stHit = hitTest(fs, view, stairLocalToWorld(stU, [0, -1.0]), null);
+check("hitTest selects u_shaped staircase flight", stHit?.kind === "staircase" && stHit.id === stU.id, JSON.stringify(stHit));
+const stRh = staircaseRotateHandle(stU, view);
+const stRhHit = hitTest(fs, view, stRh, { kind: "staircase", id: stU.id });
+check("hitTest selects staircase rotate handle", stRhHit?.kind === "staircase-rotate" && stRhHit.id === stU.id, JSON.stringify(stRhHit));
+const fsRot = rotateStaircase(fs, stU.id, Math.PI / 2);
+const fsMoved = moveStaircase(fsRot, stU.id, [1, -0.5]);
+check("moveStaircase shifts position", near(fsMoved.staircases[0].position[0], 1) && near(fsMoved.staircases[0].position[1], -0.5));
+check("deleteTarget removes staircase", deleteTarget(fsMoved, { kind: "staircase", id: stU.id }).staircases.length === 0);
+
+// floor cloning (full + structure-only) with remapped opening wallIds
+const srcFloor: FloorData = { ...fo, columns: [col], staircases: [stOk], rooms: [parkRoom], vehicles: [car] };
+const dstTarget: FloorData = { ...empty(), id: "floor_1", level: 1, name: "First Floor" };
+const clonedAll = cloneFloorContent(srcFloor, dstTarget, "all");
+check(
+  "cloneFloorContent(all) remaps opening wallId & drops ground vehicles",
+  clonedAll.walls.length === srcFloor.walls.length &&
+    clonedAll.openings.length === 1 &&
+    clonedAll.walls.some((w) => w.id === clonedAll.openings[0].wallId) &&
+    clonedAll.openings[0].wallId !== srcFloor.openings[0].wallId &&
+    clonedAll.columns.length === 1 &&
+    clonedAll.staircases.length === 1 &&
+    clonedAll.rooms.length === 1 &&
+    clonedAll.vehicles.length === 0 &&
+    clonedAll.id === "floor_1" &&
+    clonedAll.level === 1,
+  JSON.stringify({ walls: clonedAll.walls.length, openings: clonedAll.openings.length, veh: clonedAll.vehicles.length })
+);
+const clonedStruct = cloneFloorContent(srcFloor, dstTarget, "structure");
+check(
+  "cloneFloorContent(structure) keeps walls/cols/stairs only",
+  clonedStruct.walls.length === srcFloor.walls.length &&
+    clonedStruct.columns.length === 1 &&
+    clonedStruct.staircases.length === 1 &&
+    clonedStruct.openings.length === 0 &&
+    clonedStruct.rooms.length === 0 &&
+    clonedStruct.vehicles.length === 0
+);
 
 // render smoke + PNGs
 mkdirSync(".tmp-tests", { recursive: true });

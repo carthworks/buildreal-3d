@@ -166,13 +166,14 @@ const CHAPTERS: Chapter[] = [
           "Press W for the Wall tool. Click to start, click at each corner and click the first point to close. For an exact length, type it while drawing (12'6 or 3.6m) and press Enter. Hold Shift for straight lines; press Esc to finish.",
           "Press R and drag to draw a room. Pick its type and rename it in the panel on the right; walls are added around it.",
           "Press D for a door or N for a window, hover a wall to preview, and click to place. Choose the size and style on the right.",
-          "Press V to select. Drag walls, rooms, doors and windows to move them, drag handles to resize, or type exact sizes on the right.",
-          "Click Apply to 3D to build the house.",
-          "To edit another floor, open the Floor menu next to the floor name (or press PgUp / PgDn). Add a floor on top creates a new upper floor. If the current floor has changes, you can apply them to 3D first, discard them or stay.",
+          "Press C to place structural RCC columns (rectangular or round, with Indian presets like 9\"×9\", 9\"×12\", 9\"×15\", and 12\"×12\") or S to place Straight, L-shaped, or U-shaped staircases with live NBC riser/tread/2R+T ergonomics checks and a rotate handle.",
+          "Press V to select. Drag walls, rooms, doors, windows, columns, and staircases to move them, drag handles to resize or rotate, or type exact sizes on the right.",
+          "Click Apply to 3D to build the house (including applying a deliberately cleared floor).",
+          "Open the Floor menu next to the floor name (or press PgUp / PgDn) to switch floors, Copy previous floor (full), Copy structure only (walls/cols/stairs), Clear current floor & redraw, or create a New floor with a custom floor number (0–10), name, copy mode, and source floor. If the current floor has unsaved changes, you can apply them to 3D first, discard them or stay.",
         ],
         tips: [
-          "On an empty floor, the 40' × 30' shell card gives you a rectangle to start from.",
-          "On upper floors the floor below shows faintly in dashed lines, so walls and columns line up. Turn it off with Floor below in the bottom bar.",
+          "On an empty floor, the 40' × 30' shell card gives you a rectangle to start from, or click Copy from {previous floor} directly on the canvas.",
+          "In the bottom bar, switch on Underlay and pick any reference floor from the dropdown to see its walls, columns, and staircases in dashed lines—new walls and columns snap directly to them for vertical alignment.",
           "Press ? in the editor for every shortcut. The full list is also in the Keyboard shortcuts section below.",
         ],
       },
@@ -268,6 +269,7 @@ const CHAPTERS: Chapter[] = [
         steps: [
           "In the right panel under Lighting & Atmosphere, pick Day, Evening, Dusk or Night.",
           "Fine-tune with the Sun Azimuth and Sun Elevation sliders.",
+          "Turn on Real Sun Path to compute true solar altitude and azimuth from your Site Location (or the default Chennai coordinates) and project North angle. Pick a season preset (Jun 21, Mar 21, Dec 21, Today) or any date, drag the time slider, or click Sweep to animate shadows from sunrise to sunset.",
           "Switch Interior LED Lights and Outdoor & Car Lights on or off.",
           "Under Section Cut & Quality, choose the rendering quality. Lower it on a slow computer; raise it before a render.",
           "Medium and above add glow around lit lamps and windows at night, a colour look and a soft lens vignette. High and Ultra also add soft contact shading in corners.",
@@ -302,10 +304,11 @@ const CHAPTERS: Chapter[] = [
         summary:
           "An itemised estimate measured from your drawing: brickwork net of openings, plaster, flooring by finish, slabs, doors, windows and services.",
         steps: [
-          "Open Tools → Estimate & Vastu in the top toolbar. The Cost estimate tab lists every item with quantity, rate and amount, grouped by trade, plus cement bags, steel, sand, aggregate and bricks.",
-          "Measured lines come from the drawing. Allowance lines (foundations, columns and beams, electrical, tanks) use standard ratios on the built-up area.",
-          "Edit your rates in the Rate card (cement, steel, sand, tiles, windows, margins). Brickwork, RCC and plaster follow the material prices. Rates are saved in this browser.",
-          "Switch between sq ft and m², then download the CSV (for Excel) or the PDF report.",
+          "Open Tools → Estimate & Vastu in the top toolbar. Use the Specification Switcher at the top of the Cost estimate tab to toggle Masonry (Clay Brick, AAC Block, Fly-Ash Brick, Solid Block) and Concrete Grade (M20 or M25) with live savings comparison against the Clay Brick + M20 baseline.",
+          "The table lists every item with quantity, rate and amount, grouped by trade, plus cement bags, steel, sand, aggregate and selected masonry units. Measured lines come from the drawing; allowance lines (foundations, columns and beams, electrical, tanks) use standard ratios on the built-up area.",
+          "Edit your rates in the Rate card (cement, steel, sand, active masonry unit, tiles, windows, margins). Brickwork/blocks, RCC and plaster follow the material prices. Rates are saved in this browser.",
+          "Switch to the Cash flow tab to review the 7-stage construction timeline, payment milestones, and stage-wise material procurement schedule.",
+          "Switch between sq ft and m², then download the CSV (including cash-flow stages for Excel) or the 3-page branded PDF report (E-01 BOQ, E-02 Cash flow & procurement, E-03 Vastu).",
         ],
         tips: [
           "The green band shows the typical Chennai cost per sq ft. If you're far outside it, check the rate card and wall heights.",
@@ -349,7 +352,7 @@ const CHAPTERS: Chapter[] = [
         summary: "Construction-style drawings generated from the model.",
         steps: [
           "Export → Drawing Set (.PDF) produces A3 sheets: one plan per floor, front, right, rear and left elevations, and a door and window schedule with an area statement.",
-          "Export → Floor Plans for AutoCAD (.DXF) writes every floor in millimetres on standard layers (A-WALL, A-DOOR, A-GLAZ, room labels, dimensions).",
+          "Export → Floor Plans for AutoCAD (.DXF) writes every floor in millimetres on standard layers (A-WALL, A-DOOR, A-GLAZ, S-COLS for RCC columns, A-FLOR-STRS with staircase flight outlines and tread lines, room labels, dimensions).",
           "The 2D editor can also export the current floor as PNG, PDF or DXF.",
         ],
         tips: ["Set North first: it turns the north arrow on every sheet and names the direction each elevation faces."],
@@ -403,7 +406,7 @@ const VIEW_SHORTCUTS = [
 ];
 
 const EDITOR_SHORTCUTS = [
-  { keys: "V H W R D N M E", action: "Select, Pan, Wall, Room, Door, Window, Measure & scale, Eraser" },
+  { keys: "V H W R D N C S M E", action: "Select, Pan, Wall, Room, Door, Window, Column, Staircase, Measure & scale, Eraser" },
   { keys: "Type 12'6 + Enter", action: "Exact wall length while drawing (or 3.6m)" },
   { keys: "Shift", action: "Straight (0° / 90°) lines" },
   { keys: "Esc / double-click", action: "Finish the wall chain, cancel, deselect" },

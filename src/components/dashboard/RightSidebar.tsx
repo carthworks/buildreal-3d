@@ -4,7 +4,10 @@ import React, { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   CloudSun,
+  Compass,
   Moon,
+  Pause,
+  Play,
   RotateCw,
   ShieldCheck,
   Sparkles,
@@ -17,6 +20,15 @@ import {
 import { useBuildingStore } from "@/store/useBuildingStore";
 import { detectFloorCollisions } from "@/lib/furnitureCollision";
 import { COLOR_GRADES } from "@/lib/render/colorGrades";
+import {
+  DEFAULT_SOLAR_COORDS,
+  computeSolarPosition,
+  dayOfYearToIsoDate,
+  formatDayOfYear,
+  formatSolarHour,
+  getSolarSeasonPresets,
+  isoDateToDayOfYear,
+} from "@/lib/analysis/sunPath";
 import {
   ColorGrade,
   InteriorFloorMaterialType,
@@ -42,6 +54,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
   onClose,
 }) => {
   const [panelTab, setPanelTab] = useState<"scene" | "inspector">("scene");
+  const [sunPlaying, setSunPlaying] = useState(false);
   const project = useBuildingStore((s) => s.project);
   const view = useBuildingStore((s) => s.view);
   const setView = useBuildingStore((s) => s.setView);
@@ -78,6 +91,115 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
       setPanelTab("inspector");
     }
   }, [selectedObject]);
+
+  const solarCoords = useMemo(() => {
+    const loc = project.site?.location;
+    if (loc && Number.isFinite(loc.lat) && Number.isFinite(loc.lng)) {
+      return {
+        lat: loc.lat,
+        lng: loc.lng,
+        label: loc.areaLabel || loc.address || `${loc.lat.toFixed(3)}, ${loc.lng.toFixed(3)}`,
+      };
+    }
+    return DEFAULT_SOLAR_COORDS;
+  }, [project.site?.location]);
+
+  const northAngleDeg = project.site?.northAngleDeg ?? 0;
+  const sunStudy = project.lighting.sunStudy;
+  const sunStudyEnabled = Boolean(sunStudy?.enabled);
+  const sunStudyDay = sunStudy?.dayOfYear ?? 172;
+  const sunStudyHour = sunStudy?.localHour ?? 10.5;
+  const seasonPresets = useMemo(() => getSolarSeasonPresets(), []);
+
+  const currentSolar = useMemo(
+    () =>
+      computeSolarPosition({
+        lat: solarCoords.lat,
+        lng: solarCoords.lng,
+        dayOfYear: sunStudyDay,
+        localHour: sunStudyHour,
+        northAngleDeg,
+      }),
+    [solarCoords.lat, solarCoords.lng, sunStudyDay, sunStudyHour, northAngleDeg]
+  );
+
+  const applySolarTime = (dayOfYear: number, localHour: number) => {
+    const pos = computeSolarPosition({
+      lat: solarCoords.lat,
+      lng: solarCoords.lng,
+      dayOfYear,
+      localHour,
+      northAngleDeg,
+    });
+    updateLighting({
+      preset: pos.suggestedPreset,
+      sunAzimuth: pos.sceneAzimuthDeg,
+      sunElevation: pos.sceneElevationDeg,
+      sunIntensity: pos.sunIntensity,
+      ambientIntensity: pos.ambientIntensity,
+      exteriorLightsOn: !pos.isDaylight || pos.altitudeDeg < 14,
+      sunStudy: { enabled: true, dayOfYear, localHour },
+    });
+  };
+
+  // Re-sync sun angles when site location or North direction changes while Sun Study is active.
+  useEffect(() => {
+    if (!sunStudyEnabled) return;
+    const pos = computeSolarPosition({
+      lat: solarCoords.lat,
+      lng: solarCoords.lng,
+      dayOfYear: sunStudyDay,
+      localHour: sunStudyHour,
+      northAngleDeg,
+    });
+    const cur = useBuildingStore.getState().project.lighting;
+    if (
+      Math.abs(cur.sunAzimuth - pos.sceneAzimuthDeg) > 0.5 ||
+      Math.abs(cur.sunElevation - pos.sceneElevationDeg) > 0.5
+    ) {
+      updateLighting({
+        preset: pos.suggestedPreset,
+        sunAzimuth: pos.sceneAzimuthDeg,
+        sunElevation: pos.sceneElevationDeg,
+        sunIntensity: pos.sunIntensity,
+        ambientIntensity: pos.ambientIntensity,
+        exteriorLightsOn: !pos.isDaylight || pos.altitudeDeg < 14,
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [solarCoords.lat, solarCoords.lng, northAngleDeg, sunStudyEnabled]);
+
+  // Animate sunrise → sunset shadow sweep while playing.
+  useEffect(() => {
+    if (!sunPlaying || !sunStudyEnabled) return;
+    const timer = window.setInterval(() => {
+      const state = useBuildingStore.getState().project;
+      const ss = state.lighting.sunStudy;
+      if (!ss?.enabled) {
+        setSunPlaying(false);
+        return;
+      }
+      const nextHour = ss.localHour + 0.15;
+      const wrapped = nextHour > 19.25 ? 5.5 : Number(nextHour.toFixed(2));
+      const pos = computeSolarPosition({
+        lat: solarCoords.lat,
+        lng: solarCoords.lng,
+        dayOfYear: ss.dayOfYear,
+        localHour: wrapped,
+        northAngleDeg: state.site?.northAngleDeg ?? 0,
+      });
+      useBuildingStore.getState().updateLighting({
+        preset: pos.suggestedPreset,
+        sunAzimuth: pos.sceneAzimuthDeg,
+        sunElevation: pos.sceneElevationDeg,
+        sunIntensity: pos.sunIntensity,
+        ambientIntensity: pos.ambientIntensity,
+        exteriorLightsOn: !pos.isDaylight || pos.altitudeDeg < 14,
+        sunStudy: { enabled: true, dayOfYear: ss.dayOfYear, localHour: wrapped },
+      });
+    }, 120);
+    return () => window.clearInterval(timer);
+  }, [sunPlaying, sunStudyEnabled, solarCoords.lat, solarCoords.lng]);
 
   const renderInspector = () => {
     if (!selectedObject || !selectedFloor) {
@@ -764,7 +886,10 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
                   return (
                     <button
                       key={mode.id}
-                      onClick={() => setLightingPreset(mode.id)}
+                      onClick={() => {
+                        setSunPlaying(false);
+                        setLightingPreset(mode.id);
+                      }}
                       style={
                         active
                           ? {
@@ -799,7 +924,13 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
                   min={0}
                   max={360}
                   step={2}
-                  onValueChange={([v]) => updateLighting({ sunAzimuth: v })}
+                  onValueChange={([v]) => {
+                    setSunPlaying(false);
+                    updateLighting({
+                      sunAzimuth: v,
+                      sunStudy: sunStudy ? { ...sunStudy, enabled: false } : undefined,
+                    });
+                  }}
                 />
               </div>
 
@@ -818,8 +949,118 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
                   min={5}
                   max={85}
                   step={1}
-                  onValueChange={([v]) => updateLighting({ sunElevation: v })}
+                  onValueChange={([v]) => {
+                    setSunPlaying(false);
+                    updateLighting({
+                      sunElevation: v,
+                      sunStudy: sunStudy ? { ...sunStudy, enabled: false } : undefined,
+                    });
+                  }}
                 />
+              </div>
+
+              {/* Real Lat/Lng Sun-Path & Shadow Scrubber */}
+              <div className="space-y-2.5 rounded-sm border border-[#282b31] bg-[#16181c] p-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#f4f2ec]">
+                      <Compass className="h-3.5 w-3.5 shrink-0" style={{ color: "var(--site-accent-text, #fbbf24)" }} />
+                      <span className="truncate">Real Sun Path</span>
+                    </div>
+                    <div className="truncate text-[9.5px] text-[#8f8e87]">
+                      {solarCoords.label} · N {northAngleDeg}°
+                    </div>
+                  </div>
+                  <Switch
+                    checked={sunStudyEnabled}
+                    onCheckedChange={(checked) => {
+                      if (!checked) {
+                        setSunPlaying(false);
+                        updateLighting({
+                          sunStudy: { enabled: false, dayOfYear: sunStudyDay, localHour: sunStudyHour },
+                        });
+                      } else {
+                        applySolarTime(sunStudyDay, sunStudyHour);
+                      }
+                    }}
+                  />
+                </div>
+
+                {sunStudyEnabled && (
+                  <>
+                    <div className="grid grid-cols-4 gap-1">
+                      {seasonPresets.map((sp) => {
+                        const active = Math.abs(sunStudyDay - sp.dayOfYear) <= 1;
+                        return (
+                          <button
+                            key={sp.id}
+                            type="button"
+                            onClick={() => applySolarTime(sp.dayOfYear, sunStudyHour)}
+                            className={cn(
+                              "rounded-sm px-1 py-1 text-[9.5px] font-medium cursor-pointer",
+                              active
+                                ? "bg-[#282b31] text-[#f4f2ec] border border-[var(--site-accent,#f59e0b)]/60"
+                                : "bg-[#0f1012] text-[#8f8e87] hover:text-[#f4f2ec]"
+                            )}
+                          >
+                            {sp.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <input
+                      type="date"
+                      value={dayOfYearToIsoDate(sunStudyDay)}
+                      onChange={(e) => applySolarTime(isoDateToDayOfYear(e.target.value), sunStudyHour)}
+                      aria-label="Sun study date"
+                      className="h-7 w-full rounded-sm border border-[#282b31] bg-[#0f1012] px-2 font-mono text-[10.5px] text-[#f4f2ec]"
+                    />
+
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-[10.5px] text-[#f4f2ec] tabular-nums">
+                          {formatDayOfYear(sunStudyDay)} · {formatSolarHour(sunStudyHour)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setSunPlaying((p) => !p)}
+                          aria-label={sunPlaying ? "Pause sun sweep" : "Play sun sweep"}
+                          className="inline-flex h-6 items-center gap-1 rounded-sm border border-[#282b31] bg-[#0f1012] px-2 text-[10px] font-medium text-[#f4f2ec] hover:bg-[#1d2026] cursor-pointer"
+                        >
+                          {sunPlaying ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
+                          {sunPlaying ? "Pause" : "Sweep"}
+                        </button>
+                      </div>
+                      <Slider
+                        value={[sunStudyHour]}
+                        min={5}
+                        max={19.5}
+                        step={0.25}
+                        onValueChange={([h]) => applySolarTime(sunStudyDay, h)}
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-1.5 font-mono text-[9.5px] text-[#c8c6be]">
+                      <div className="rounded-sm bg-[#0f1012] px-1.5 py-1">
+                        <div className="text-[#8f8e87]">Altitude</div>
+                        <div className={currentSolar.isDaylight ? "text-[#f4f2ec]" : "text-amber-300"}>
+                          {currentSolar.isDaylight ? `${currentSolar.altitudeDeg}°` : "Night"}
+                        </div>
+                      </div>
+                      <div className="rounded-sm bg-[#0f1012] px-1.5 py-1">
+                        <div className="text-[#8f8e87]">Azimuth</div>
+                        <div className="text-[#f4f2ec]">
+                          {Math.round(currentSolar.compassAzimuthDeg)}° {currentSolar.cardinalLabel}
+                        </div>
+                      </div>
+                      <div className="col-span-2 rounded-sm bg-[#0f1012] px-1.5 py-1 flex justify-between">
+                        <span className="text-[#8f8e87]">Sunrise {formatSolarHour(currentSolar.sunriseHour)}</span>
+                        <span className="text-[#8f8e87]">Sunset {formatSolarHour(currentSolar.sunsetHour)}</span>
+                      </div>
+                    </div>
+                  </>
+                )}
               </div>
 
               <div className="flex items-center justify-between pt-1">

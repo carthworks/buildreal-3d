@@ -3,11 +3,14 @@
 import React, { useEffect, useState } from "react";
 import { Car, FlipHorizontal2, ImageIcon, RotateCw, Trash2, X } from "lucide-react";
 import {
+  ColumnElement,
   DoorVariant,
   FloorData,
   OpeningElement,
   RoomElement,
   RoomType,
+  StaircaseElement,
+  StaircaseStyle,
   VehicleItem,
   VehicleType,
   WallElement,
@@ -23,14 +26,26 @@ import {
   moveJoint,
   moveWall,
   r2,
+  rotateStaircase,
   rotateVehicle,
   setRoomBounds,
+  staircaseMetrics,
   wallLength,
 } from "./geometry";
 import { ROOM_COLORS } from "./renderPlan";
 import { DisplayUnit, INCH, fmtArea, fmtLen, parseLengthInput } from "./units";
 
-export type Tool = "select" | "pan" | "wall" | "room" | "door" | "window" | "measure" | "eraser";
+export type Tool =
+  | "select"
+  | "pan"
+  | "wall"
+  | "room"
+  | "door"
+  | "window"
+  | "column"
+  | "staircase"
+  | "measure"
+  | "eraser";
 
 export interface ToolOptions {
   wallExternal: boolean;
@@ -40,6 +55,13 @@ export interface ToolOptions {
   doorVariant: DoorVariant;
   windowWidth: number;
   windowVariant: WindowVariant;
+  columnWidth: number;
+  columnDepth: number;
+  columnShape: "square" | "round";
+  stairStyle: StaircaseStyle;
+  stairWidth: number;
+  stairRunLength: number;
+  stairSteps: number;
 }
 
 export const DEFAULT_TOOL_OPTIONS: ToolOptions = {
@@ -50,6 +72,13 @@ export const DEFAULT_TOOL_OPTIONS: ToolOptions = {
   doorVariant: "single",
   windowWidth: 1.524, // 5'0"
   windowVariant: "casement",
+  columnWidth: 0.23,
+  columnDepth: 0.3,
+  columnShape: "square",
+  stairStyle: "l_shaped",
+  stairWidth: 1.05,
+  stairRunLength: 3.0,
+  stairSteps: 17,
 };
 
 export const ROOM_LABELS: Record<RoomType, string> = {
@@ -123,6 +152,20 @@ const TOOL_HELP: Record<Tool, { title: string; lines: [string, string][] }> = {
   },
   door: { title: "Place doors", lines: [["Hover a wall", "preview position"], ["Click", "place the door"]] },
   window: { title: "Place windows", lines: [["Hover a wall", "preview position"], ["Click", "place the window"]] },
+  column: {
+    title: "Place RCC columns",
+    lines: [
+      ["Click", "drop column (snaps to corners/ghost)"],
+      ["Drag", "reposition column in Select mode"],
+    ],
+  },
+  staircase: {
+    title: "Place staircase",
+    lines: [
+      ["Click", "place staircase bottom-center"],
+      ["Drag handle", "rotate direction in Select mode"],
+    ],
+  },
   measure: {
     title: "Measure & set scale",
     lines: [
@@ -161,6 +204,8 @@ export function Inspector(p: Props) {
   const opening = p.selection?.kind === "opening" ? p.floor.openings.find((o) => o.id === p.selection!.id) : undefined;
   const room = p.selection?.kind === "room" ? p.floor.rooms.find((r) => r.id === p.selection!.id) : undefined;
   const vehicle = p.selection?.kind === "vehicle" ? p.floor.vehicles.find((v) => v.id === p.selection!.id) : undefined;
+  const column = p.selection?.kind === "column" ? p.floor.columns.find((c) => c.id === p.selection!.id) : undefined;
+  const staircase = p.selection?.kind === "staircase" ? p.floor.staircases.find((s) => s.id === p.selection!.id) : undefined;
 
   return (
     <aside
@@ -189,7 +234,9 @@ export function Inspector(p: Props) {
         {opening && <OpeningPanel {...p} opening={opening} />}
         {room && <RoomPanel {...p} room={room} />}
         {vehicle && <VehiclePanel {...p} vehicle={vehicle} />}
-        {!wall && !opening && !room && !vehicle && <ToolPanel {...p} />}
+        {column && <ColumnPanel {...p} column={column} />}
+        {staircase && <StaircasePanel {...p} stair={staircase} />}
+        {!wall && !opening && !room && !vehicle && !column && !staircase && <ToolPanel {...p} />}
       </div>
       <FloorPanel {...p} />
     </aside>
@@ -651,6 +698,157 @@ function VehiclePanel(p: Props & { vehicle: VehicleItem }) {
   );
 }
 
+const COLUMN_PRESETS: { label: string; w: number; d: number }[] = [
+  { label: '9"×9"', w: 0.23, d: 0.23 },
+  { label: '9"×12"', w: 0.23, d: 0.3 },
+  { label: '9"×15"', w: 0.23, d: 0.38 },
+  { label: '12"×12"', w: 0.3, d: 0.3 },
+];
+
+const STAIR_STYLES: { v: StaircaseStyle; label: string }[] = [
+  { v: "straight", label: "Straight" },
+  { v: "l_shaped", label: "L-Shaped" },
+  { v: "u_shaped", label: "U-Shaped" },
+];
+
+function ColumnPanel(p: Props & { column: ColumnElement }) {
+  const { column, floor } = p;
+  const update = (patch: Partial<ColumnElement>) =>
+    p.onCommit({
+      ...floor,
+      columns: floor.columns.map((c) => (c.id === column.id ? { ...c, ...patch } : c)),
+    });
+  return (
+    <Section title="Structural column">
+      <Segmented
+        value={column.shape}
+        options={[
+          { v: "square", label: "Rectangular" },
+          { v: "round", label: "Round" },
+        ]}
+        onChange={(shape) => update({ shape })}
+      />
+      <div className="flex flex-wrap gap-1.5">
+        {COLUMN_PRESETS.map((pr) => (
+          <button
+            key={pr.label}
+            type="button"
+            onClick={() => update({ width: pr.w, depth: pr.d })}
+            className="rounded-full border border-zinc-800 bg-zinc-900 px-2.5 py-1 font-mono text-[11px] text-zinc-300 hover:border-amber-500/70"
+          >
+            {pr.label}
+          </button>
+        ))}
+      </div>
+      <Field label="Width">
+        <LengthInput value={column.width} unit={p.unit} min={0.15} onCommit={(m) => update({ width: Math.min(1.5, m) })} />
+      </Field>
+      <Field label="Depth">
+        <LengthInput value={column.depth} unit={p.unit} min={0.15} onCommit={(m) => update({ depth: Math.min(1.5, m) })} />
+      </Field>
+      <Field label="Height">
+        <LengthInput value={column.height} unit={p.unit} min={1} onCommit={(m) => update({ height: Math.min(8, m) })} />
+      </Field>
+      <Field label="Color">
+        <input
+          type="color"
+          value={column.color}
+          onChange={(e) => update({ color: e.target.value })}
+          className="h-7 w-full rounded border border-zinc-700 bg-zinc-900 cursor-pointer"
+        />
+      </Field>
+      <Field label="Pos X">
+        <LengthInput value={column.position[0]} unit={p.unit} min={-50} onCommit={(m) => update({ position: [m, column.position[1]] })} />
+      </Field>
+      <Field label="Pos Z">
+        <LengthInput value={column.position[1]} unit={p.unit} min={-50} onCommit={(m) => update({ position: [column.position[0], m] })} />
+      </Field>
+      <DeleteButton onClick={p.onDelete} label="Delete column" />
+    </Section>
+  );
+}
+
+function StaircasePanel(p: Props & { stair: StaircaseElement }) {
+  const { stair, floor } = p;
+  const update = (patch: Partial<StaircaseElement>) =>
+    p.onCommit({
+      ...floor,
+      staircases: floor.staircases.map((s) => (s.id === stair.id ? { ...s, ...patch } : s)),
+    });
+  const rotDeg = Math.round((((stair.rotation * 180) / Math.PI) % 360 + 360) % 360);
+  const metrics = staircaseMetrics(stair, floor.wallHeight);
+  return (
+    <Section title="Staircase" right={<span className="font-mono text-[11px] text-zinc-400">{rotDeg}°</span>}>
+      <Segmented value={stair.style} options={STAIR_STYLES} onChange={(style) => update({ style })} />
+      <Field label="Width">
+        <LengthInput value={stair.width} unit={p.unit} min={0.6} onCommit={(m) => update({ width: Math.min(2.5, m) })} />
+      </Field>
+      <Field label="Run length">
+        <LengthInput value={stair.runLength} unit={p.unit} min={1.2} onCommit={(m) => update({ runLength: Math.min(8, m) })} />
+      </Field>
+      <Field label="Steps">
+        <input
+          type="number"
+          min={6}
+          max={30}
+          value={stair.steps}
+          onChange={(e) => update({ steps: Math.max(6, Math.min(30, Number(e.target.value) || 16)) })}
+          className={cn(inputCls, "font-mono")}
+        />
+      </Field>
+      <label className="flex items-center justify-between text-[12px] text-zinc-300">
+        Handrail
+        <Switch checked={stair.railing} onCheckedChange={(railing) => update({ railing })} />
+      </label>
+      <div
+        className={cn(
+          "rounded-md border p-2.5 text-[11px] space-y-1",
+          metrics.ok
+            ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-200"
+            : "border-amber-500/40 bg-amber-500/10 text-amber-200"
+        )}
+      >
+        <div className="flex justify-between font-mono font-semibold">
+          <span>R {metrics.riserMm} mm</span>
+          <span>T {metrics.treadMm} mm</span>
+          <span>2R+T {metrics.blondelMm}</span>
+        </div>
+        <div className="leading-snug opacity-90">{metrics.note}</div>
+      </div>
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between text-[12px]">
+          <span className="text-zinc-400">Rotation</span>
+          <span className="font-mono text-amber-400">{rotDeg}°</span>
+        </div>
+        <input
+          type="range"
+          min={0}
+          max={360}
+          step={15}
+          value={rotDeg}
+          onChange={(e) => p.onCommit(rotateStaircase(floor, stair.id, (Number(e.target.value) * Math.PI) / 180))}
+          className="w-full accent-amber-500"
+        />
+        <Button
+          variant="outline"
+          size="sm"
+          className="w-full"
+          onClick={() => p.onCommit(rotateStaircase(floor, stair.id, stair.rotation + Math.PI / 2))}
+        >
+          <RotateCw className="h-3.5 w-3.5" /> Rotate 90°
+        </Button>
+      </div>
+      <Field label="Pos X">
+        <LengthInput value={stair.position[0]} unit={p.unit} min={-50} onCommit={(m) => update({ position: [m, stair.position[1]] })} />
+      </Field>
+      <Field label="Pos Z">
+        <LengthInput value={stair.position[1]} unit={p.unit} min={-50} onCommit={(m) => update({ position: [stair.position[0], m] })} />
+      </Field>
+      <DeleteButton onClick={p.onDelete} label="Delete staircase" />
+    </Section>
+  );
+}
+
 function ToolPanel(p: Props) {
   const help = TOOL_HELP[p.tool];
   const ftLabel = (m: number) => (p.unit === "m" ? `${m.toFixed(2)} m` : fmtLen(m, "ft"));
@@ -720,6 +918,104 @@ function ToolPanel(p: Props) {
             </select>
           </>
         )}
+        {p.tool === "column" && (
+          <>
+            <Segmented
+              value={p.options.columnShape}
+              options={[
+                { v: "square", label: "Rectangular" },
+                { v: "round", label: "Round" },
+              ]}
+              onChange={(columnShape) => p.onOptions({ columnShape })}
+            />
+            <div className="flex flex-wrap gap-1.5">
+              {COLUMN_PRESETS.map((pr) => {
+                const active =
+                  Math.abs(p.options.columnWidth - pr.w) < 0.01 &&
+                  Math.abs(p.options.columnDepth - pr.d) < 0.01;
+                return (
+                  <button
+                    key={pr.label}
+                    type="button"
+                    onClick={() => p.onOptions({ columnWidth: pr.w, columnDepth: pr.d })}
+                    className={cn(
+                      "rounded-full border px-2.5 py-1 font-mono text-[11px]",
+                      active
+                        ? "border-amber-500/70 bg-amber-500/15 text-amber-100"
+                        : "border-zinc-800 bg-zinc-900 text-zinc-300"
+                    )}
+                  >
+                    {pr.label}
+                  </button>
+                );
+              })}
+            </div>
+          </>
+        )}
+        {p.tool === "staircase" && (() => {
+          const previewMetrics = staircaseMetrics(
+            {
+              id: "",
+              floorId: "",
+              position: [0, 0],
+              rotation: 0,
+              width: p.options.stairWidth,
+              runLength: p.options.stairRunLength,
+              style: p.options.stairStyle,
+              steps: p.options.stairSteps,
+              railing: true,
+              materialColor: "#8f6544",
+            },
+            p.floor.wallHeight
+          );
+          return (
+            <>
+              <Segmented
+                value={p.options.stairStyle}
+                options={STAIR_STYLES}
+                onChange={(stairStyle) => p.onOptions({ stairStyle })}
+              />
+              <Field label="Width">
+                <LengthInput
+                  value={p.options.stairWidth}
+                  unit={p.unit}
+                  min={0.6}
+                  onCommit={(stairWidth) => p.onOptions({ stairWidth: Math.min(2.5, stairWidth) })}
+                />
+              </Field>
+              <Field label="Run length">
+                <LengthInput
+                  value={p.options.stairRunLength}
+                  unit={p.unit}
+                  min={1.2}
+                  onCommit={(stairRunLength) => p.onOptions({ stairRunLength: Math.min(8, stairRunLength) })}
+                />
+              </Field>
+              <Field label="Steps">
+                <input
+                  type="number"
+                  min={6}
+                  max={30}
+                  value={p.options.stairSteps}
+                  onChange={(e) =>
+                    p.onOptions({ stairSteps: Math.max(6, Math.min(30, Number(e.target.value) || 17)) })
+                  }
+                  className={cn(inputCls, "font-mono")}
+                />
+              </Field>
+              <div
+                className={cn(
+                  "rounded-md border px-2 py-1.5 font-mono text-[10.5px]",
+                  previewMetrics.ok
+                    ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-200"
+                    : "border-amber-500/40 bg-amber-500/10 text-amber-200"
+                )}
+              >
+                R {previewMetrics.riserMm} mm · T {previewMetrics.treadMm} mm · 2R+T {previewMetrics.blondelMm}
+              </div>
+            </>
+          );
+        })()}
         {p.tool === "measure" && p.measure && <ScaleForm {...p} measured={p.measure.length} />}
         <ul className="space-y-1.5">
           {help.lines.map(([k, v]) => (
@@ -772,12 +1068,14 @@ function FloorPanel(p: Props) {
   const windows = p.floor.openings.length - doors;
   return (
     <div className="border-t border-zinc-800 bg-zinc-900/40 px-4 py-3 space-y-3">
-      <div className="grid grid-cols-4 gap-1 text-center">
+      <div className="grid grid-cols-3 gap-1 text-center">
         {[
           ["Walls", p.floor.walls.length],
           ["Rooms", p.floor.rooms.length],
           ["Doors", doors],
           ["Windows", windows],
+          ["Columns", p.floor.columns.length],
+          ["Stairs", p.floor.staircases.length],
         ].map(([k, v]) => (
           <div key={k as string} className="rounded-md bg-zinc-900 py-1.5">
             <div className="text-[13px] font-semibold text-zinc-100">{v}</div>

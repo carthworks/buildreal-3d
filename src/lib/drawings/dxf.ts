@@ -5,6 +5,7 @@
  */
 import { BuildingProject, FloorData, WallElement } from "@/types/building";
 import { computeFloorBounds } from "@/lib/autoFurnish";
+import { stairLocalToWorld, staircaseLocalRects } from "@/components/editor/plan/geometry";
 
 const LAYERS: [string, number][] = [
   ["A-WALL", 7],
@@ -14,6 +15,7 @@ const LAYERS: [string, number][] = [
   ["A-ANNO-DIMS", 1],
   ["A-ANNO-TTLB", 2],
   ["A-FLOR-STRS", 6],
+  ["S-COLS", 4],
 ];
 
 type P = [number, number];
@@ -147,7 +149,60 @@ function wallFloorPlan(d: Dxf, f: FloorData, ox: number, sqft: boolean) {
     d.text("A-AREA-IDEN", [at[0], at[1] - 160], 160, sqft ? `${Math.round(area * 10.7639)} SQ FT` : `${area.toFixed(1)} SQ M`);
   }
 
+  f.columns.forEach((col, i) => {
+    const [cx, cz] = col.position;
+    if (col.shape === "round") {
+      const rx = col.width / 2;
+      const rz = col.depth / 2;
+      const segs = 12;
+      for (let k = 0; k < segs; k++) {
+        const a0 = (k / segs) * Math.PI * 2;
+        const a1 = ((k + 1) / segs) * Math.PI * 2;
+        d.line("S-COLS", T([cx + Math.cos(a0) * rx, cz + Math.sin(a0) * rz]), T([cx + Math.cos(a1) * rx, cz + Math.sin(a1) * rz]));
+      }
+    } else {
+      const hw = col.width / 2;
+      const hd = col.depth / 2;
+      const p1: P = [cx - hw, cz - hd];
+      const p2: P = [cx + hw, cz - hd];
+      const p3: P = [cx + hw, cz + hd];
+      const p4: P = [cx - hw, cz + hd];
+      d.line("S-COLS", T(p1), T(p2));
+      d.line("S-COLS", T(p2), T(p3));
+      d.line("S-COLS", T(p3), T(p4));
+      d.line("S-COLS", T(p4), T(p1));
+      d.line("S-COLS", T(p1), T(p3));
+      d.line("S-COLS", T(p2), T(p4));
+    }
+    d.text("S-COLS", T([cx + col.width / 2 + 0.18, cz - col.depth / 2 - 0.12]), 140, `C${i + 1}`, false);
+  });
+
   for (const s of f.staircases) {
+    for (const r of staircaseLocalRects(s)) {
+      const p1 = stairLocalToWorld(s, [r.minX, r.minZ]);
+      const p2 = stairLocalToWorld(s, [r.maxX, r.minZ]);
+      const p3 = stairLocalToWorld(s, [r.maxX, r.maxZ]);
+      const p4 = stairLocalToWorld(s, [r.minX, r.maxZ]);
+      d.line("A-FLOR-STRS", T(p1), T(p2));
+      d.line("A-FLOR-STRS", T(p2), T(p3));
+      d.line("A-FLOR-STRS", T(p3), T(p4));
+      d.line("A-FLOR-STRS", T(p4), T(p1));
+      if (r.kind !== "landing" && r.steps && r.steps > 1 && r.dir) {
+        if (r.dir === "-z" || r.dir === "+z") {
+          const dz = (r.maxZ - r.minZ) / r.steps;
+          for (let i = 1; i < r.steps; i++) {
+            const z = r.minZ + i * dz;
+            d.line("A-FLOR-STRS", T(stairLocalToWorld(s, [r.minX, z])), T(stairLocalToWorld(s, [r.maxX, z])));
+          }
+        } else {
+          const dx = (r.maxX - r.minX) / r.steps;
+          for (let i = 1; i < r.steps; i++) {
+            const x = r.minX + i * dx;
+            d.line("A-FLOR-STRS", T(stairLocalToWorld(s, [x, r.minZ])), T(stairLocalToWorld(s, [x, r.maxZ])));
+          }
+        }
+      }
+    }
     const c = T(s.position);
     d.text("A-FLOR-STRS", c, 180, "STAIR UP");
   }

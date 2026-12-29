@@ -2,7 +2,15 @@
  * Draws the plan onto a 2D canvas. Pure: everything it needs is passed in, so
  * the same function renders the live editor and the PNG/PDF export.
  */
-import { FloorData, OpeningElement, RoomType, VehicleItem, WallElement } from "@/types/building";
+import {
+  ColumnElement,
+  FloorData,
+  OpeningElement,
+  RoomType,
+  StaircaseElement,
+  VehicleItem,
+  WallElement,
+} from "@/types/building";
 import { computeFloorBounds } from "@/lib/autoFurnish";
 import {
   Pt,
@@ -12,6 +20,9 @@ import {
   gridSteps,
   openingSegment,
   roomCorners,
+  stairLocalToWorld,
+  staircaseLocalRects,
+  staircaseRotateHandle,
   toScreen,
   vehicleRotateHandle,
   wallLength,
@@ -39,6 +50,8 @@ export type Preview =
   | { kind: "wall"; a: Pt; b: Pt; thickness: number; isExternal: boolean; lengthText?: string }
   | { kind: "room"; a: Pt; b: Pt; type: RoomType }
   | { kind: "opening"; wallId: string; offset: number; width: number; type: "door" | "window" }
+  | { kind: "column"; pos: Pt; width: number; depth: number; shape: "square" | "round" }
+  | { kind: "staircase"; stair: StaircaseElement }
   | { kind: "measure"; a: Pt; b: Pt };
 
 export interface RenderOptions {
@@ -158,6 +171,12 @@ export function renderPlan(ctx: CanvasRenderingContext2D, o: RenderOptions) {
   // Openings
   for (const op of o.floor.openings) drawOpening(ctx, o, c, op, false);
 
+  // Staircases (under room labels? no — draw clearly above walls/openings)
+  for (const st of o.floor.staircases) drawStaircase(ctx, o, c, st, false);
+
+  // Structural columns (drawn above walls so they read crisply at intersections)
+  o.floor.columns.forEach((col, i) => drawColumn(ctx, o, c, col, `C${i + 1}`, false));
+
   // Room labels on top of walls (drawn under vehicles so cars stay crisp and grabbable)
   for (const r of o.floor.rooms) {
     const [x1, y1] = S([r.bounds.minX, r.bounds.minZ]);
@@ -243,6 +262,18 @@ export function renderPlan(ctx: CanvasRenderingContext2D, o: RenderOptions) {
       ctx.strokeStyle = c.sel;
       ctx.lineWidth = 1.5;
       line(ctx, S(frontWorld), rh);
+      ctx.restore();
+      handle(ctx, rh, c, "circle");
+    }
+  }
+  if (o.selection?.kind === "staircase") {
+    const st = o.floor.staircases.find((x) => x.id === o.selection!.id);
+    if (st) {
+      const rh = S(staircaseRotateHandle(st, o.view));
+      ctx.save();
+      ctx.strokeStyle = c.sel;
+      ctx.lineWidth = 1.5;
+      line(ctx, S(st.position), rh);
       ctx.restore();
       handle(ctx, rh, c, "circle");
     }
@@ -544,6 +575,17 @@ function drawPreview(ctx: CanvasRenderingContext2D, o: RenderOptions, c: Palette
     }
   } else if (p.kind === "opening") {
     drawOpening(ctx, o, c, { wallId: p.wallId, offset: p.offset, width: p.width, type: p.type }, true);
+  } else if (p.kind === "column") {
+    drawColumn(
+      ctx,
+      o,
+      c,
+      { id: "__preview__", floorId: o.floor.id, position: p.pos, width: p.width, depth: p.depth, height: o.floor.wallHeight, shape: p.shape, color: "#64748b" },
+      "C",
+      true
+    );
+  } else if (p.kind === "staircase") {
+    drawStaircase(ctx, o, c, p.stair, true);
   } else if (p.kind === "measure") {
     const a = S(p.a);
     const b = S(p.b);
@@ -908,6 +950,46 @@ function drawGhostFloor(ctx: CanvasRenderingContext2D, o: RenderOptions, g: Floo
     ctx.stroke();
   }
   ctx.setLineDash([]);
+  // Ghost columns
+  for (const col of g.columns) {
+    const [cx, cy] = toScreen(o.view, col.position);
+    const w = Math.max(4, col.width * sc);
+    const d = Math.max(4, col.depth * sc);
+    ctx.strokeStyle = ink;
+    ctx.fillStyle = fill;
+    ctx.lineWidth = 1.25;
+    if (col.shape === "round") {
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, w / 2, d / 2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      ctx.fillRect(cx - w / 2, cy - d / 2, w, d);
+      ctx.strokeRect(cx - w / 2, cy - d / 2, w, d);
+    }
+  }
+  // Ghost staircases
+  ctx.setLineDash([4, 3]);
+  for (const st of g.staircases) {
+    for (const r of staircaseLocalRects(st)) {
+      const pts: Pt[] = [
+        toScreen(o.view, stairLocalToWorld(st, [r.minX, r.minZ])),
+        toScreen(o.view, stairLocalToWorld(st, [r.maxX, r.minZ])),
+        toScreen(o.view, stairLocalToWorld(st, [r.maxX, r.maxZ])),
+        toScreen(o.view, stairLocalToWorld(st, [r.minX, r.maxZ])),
+      ];
+      ctx.beginPath();
+      ctx.moveTo(pts[0][0], pts[0][1]);
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+      ctx.closePath();
+      ctx.fillStyle = fill;
+      ctx.fill();
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+  }
+  ctx.setLineDash([]);
   if (sc > 14) {
     ctx.fillStyle = ink;
     ctx.font = "600 10px ui-sans-serif, system-ui, sans-serif";
@@ -919,9 +1001,149 @@ function drawGhostFloor(ctx: CanvasRenderingContext2D, o: RenderOptions, g: Floo
       minX = Math.min(minX, w.start[0], w.end[0]);
       minZ = Math.min(minZ, w.start[1], w.end[1]);
     }
+    for (const col of g.columns) {
+      minX = Math.min(minX, col.position[0]);
+      minZ = Math.min(minZ, col.position[1]);
+    }
     if (Number.isFinite(minX)) {
       const [lx, ly] = toScreen(o.view, [minX, minZ]);
-      ctx.fillText(`${g.name} (below)`, lx + 4, ly - 14);
+      ctx.fillText(`${g.name} (underlay)`, lx + 4, ly - 14);
+    }
+  }
+  ctx.restore();
+}
+
+function drawColumn(
+  ctx: CanvasRenderingContext2D,
+  o: RenderOptions,
+  c: Palette,
+  col: ColumnElement,
+  tag: string,
+  ghost: boolean
+) {
+  const sc = o.view.scale;
+  const [cx, cy] = toScreen(o.view, col.position);
+  const w = Math.max(6, col.width * sc);
+  const d = Math.max(6, col.depth * sc);
+  const isSel = !ghost && o.selection?.kind === "column" && o.selection.id === col.id;
+  const isHover = !ghost && o.hover?.kind === "column" && o.hover.id === col.id;
+  ctx.save();
+  if (ghost) ctx.globalAlpha = 0.6;
+  const fillCol = isSel ? c.sel : o.theme === "light" ? "#0f172a" : "#38bdf8";
+  const strokeCol = isSel ? "#ffffff" : isHover ? c.hover : o.theme === "light" ? "#0f172a" : "#e0f2fe";
+  if (col.shape === "round") {
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, w / 2, d / 2, 0, 0, Math.PI * 2);
+    ctx.fillStyle = withAlpha(fillCol, o.theme === "light" ? 0.85 : 0.72);
+    ctx.fill();
+    ctx.lineWidth = isSel || isHover ? 2.2 : 1.3;
+    ctx.strokeStyle = strokeCol;
+    ctx.stroke();
+  } else {
+    ctx.fillStyle = withAlpha(fillCol, o.theme === "light" ? 0.82 : 0.65);
+    ctx.fillRect(cx - w / 2, cy - d / 2, w, d);
+    ctx.lineWidth = isSel || isHover ? 2.2 : 1.3;
+    ctx.strokeStyle = strokeCol;
+    ctx.strokeRect(cx - w / 2, cy - d / 2, w, d);
+    // Structural X cross-hatch
+    ctx.strokeStyle = o.theme === "light" ? "rgba(255,255,255,0.45)" : "rgba(15,23,42,0.55)";
+    ctx.lineWidth = 0.9;
+    line(ctx, [cx - w / 2, cy - d / 2], [cx + w / 2, cy + d / 2]);
+    line(ctx, [cx + w / 2, cy - d / 2], [cx - w / 2, cy + d / 2]);
+  }
+  if (isSel || isHover) {
+    ctx.strokeStyle = isSel ? c.sel : c.hover;
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash(isSel ? [] : [4, 2]);
+    ctx.strokeRect(cx - w / 2 - 4, cy - d / 2 - 4, w + 8, d + 8);
+    ctx.setLineDash([]);
+  }
+  if (!ghost && sc > 26) {
+    ctx.fillStyle = o.theme === "light" ? "#0e7490" : "#7dd3fc";
+    ctx.font = "700 9.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "bottom";
+    ctx.fillText(tag, cx + w / 2 + 3, cy - d / 2 + 1);
+  }
+  ctx.restore();
+}
+
+function drawStaircase(
+  ctx: CanvasRenderingContext2D,
+  o: RenderOptions,
+  c: Palette,
+  st: StaircaseElement,
+  ghost: boolean
+) {
+  const S = (local: Pt) => toScreen(o.view, stairLocalToWorld(st, local));
+  const isSel = !ghost && o.selection?.kind === "staircase" && o.selection.id === st.id;
+  const isHover = !ghost && o.hover?.kind === "staircase" && o.hover.id === st.id;
+  const rects = staircaseLocalRects(st);
+
+  ctx.save();
+  if (ghost) ctx.globalAlpha = 0.6;
+  const fill = isSel
+    ? withAlpha(c.sel, 0.22)
+    : o.theme === "light"
+    ? "rgba(180,145,105,0.22)"
+    : "rgba(217,178,125,0.18)";
+  const stroke = isSel ? c.sel : isHover ? c.hover : o.theme === "light" ? "#78350f" : "#fbbf24";
+
+  for (const r of rects) {
+    const corners = [
+      S([r.minX, r.minZ]),
+      S([r.maxX, r.minZ]),
+      S([r.maxX, r.maxZ]),
+      S([r.minX, r.maxZ]),
+    ];
+    ctx.beginPath();
+    ctx.moveTo(corners[0][0], corners[0][1]);
+    for (let i = 1; i < corners.length; i++) ctx.lineTo(corners[i][0], corners[i][1]);
+    ctx.closePath();
+    ctx.fillStyle = fill;
+    ctx.fill();
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = isSel || isHover ? 2 : 1.3;
+    ctx.stroke();
+
+    // Treads inside flights
+    if (r.kind !== "landing" && r.steps && r.steps > 1 && r.dir) {
+      ctx.strokeStyle = withAlpha(stroke, 0.7);
+      ctx.lineWidth = 0.9;
+      if (r.dir === "-z" || r.dir === "+z") {
+        const dz = (r.maxZ - r.minZ) / r.steps;
+        for (let i = 1; i < r.steps; i++) {
+          const z = r.minZ + i * dz;
+          line(ctx, S([r.minX, z]), S([r.maxX, z]));
+        }
+      } else {
+        const dx = (r.maxX - r.minX) / r.steps;
+        for (let i = 1; i < r.steps; i++) {
+          const x = r.minX + i * dx;
+          line(ctx, S([x, r.minZ]), S([x, r.maxZ]));
+        }
+      }
+
+      // Direction arrow on first flight
+      if (r.kind === "flight1") {
+        const mx = (r.minX + r.maxX) / 2;
+        const a = S([mx, r.maxZ - 0.25]);
+        const b = S([mx, r.minZ + 0.25]);
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = 1.4;
+        line(ctx, a, b);
+        const ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
+        line(ctx, b, [b[0] - Math.cos(ang - 0.5) * 6, b[1] - Math.sin(ang - 0.5) * 6]);
+        line(ctx, b, [b[0] - Math.cos(ang + 0.5) * 6, b[1] - Math.sin(ang + 0.5) * 6]);
+        if (o.view.scale > 18) {
+          const lp = S([mx, (r.minZ + r.maxZ) / 2]);
+          ctx.fillStyle = o.theme === "light" ? "#78350f" : "#fde68a";
+          ctx.font = "700 9px ui-monospace, SFMono-Regular, Menlo, monospace";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText("UP", lp[0], lp[1]);
+        }
+      }
     }
   }
   ctx.restore();
