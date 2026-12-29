@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useMemo } from "react";
+import React, { Component, Suspense, useEffect, useMemo } from "react";
 import * as THREE from "three";
+import { useGLTF } from "@react-three/drei";
 import { VehicleItem, VehicleType } from "@/types/building";
 
 interface VehicleMeshProps {
@@ -10,6 +11,268 @@ interface VehicleMeshProps {
   lightsOn: boolean;
   onSelect: () => void;
   clippingPlanes?: THREE.Plane[];
+}
+
+interface VehicleGlbConfig {
+  url: string;
+  targetLength: number;
+  targetWidth: number;
+  /** Y-axis rotation in radians so the vehicle's front headlights face +Z. */
+  yawOffset: number;
+  /** Matches exterior body paint material names inside the GLB. */
+  paintPattern: RegExp;
+  /** If true, strips a palette map before applying custom vehicle.color. */
+  clearPaintMap?: boolean;
+  headlightPattern?: RegExp;
+  taillightPattern?: RegExp;
+}
+
+const VEHICLE_GLB_CONFIG: Record<VehicleType, VehicleGlbConfig> = {
+  hatchback: {
+    url: "/models/vehicles/hatchback.glb",
+    targetLength: 3.9,
+    targetWidth: 1.74,
+    yawOffset: 0,
+    paintPattern: /^BMW_E30_M3_PAINT$/i,
+    taillightPattern: /TAILLIGHT_REFLECTOR/i,
+  },
+  sedan: {
+    url: "/models/vehicles/sedan.glb",
+    targetLength: 4.6,
+    targetWidth: 1.82,
+    yawOffset: Math.PI,
+    paintPattern: /^(PaletteMaterial002|primary\.001|primary\.002)$/i,
+    clearPaintMap: true,
+    headlightPattern: /light_pantulan/i,
+    taillightPattern: /right_rear_light|breaklight_l|pantulans/i,
+  },
+  suv: {
+    url: "/models/vehicles/suv.glb",
+    targetLength: 4.72,
+    targetWidth: 1.92,
+    yawOffset: 0,
+    paintPattern: /^Paint_SatinGraphite$/i,
+    headlightPattern: /^Light_White$/i,
+    taillightPattern: /^Light_Red$/i,
+  },
+  luxury: {
+    url: "/models/vehicles/luxury.glb",
+    targetLength: 4.86,
+    targetWidth: 1.94,
+    yawOffset: Math.PI,
+    paintPattern: /^Body_Color$/i,
+    headlightPattern: /^Projector_Glass$/i,
+    taillightPattern: /^Taillight_Glass$/i,
+  },
+};
+
+function isColorableMaterial(
+  mat: THREE.Material
+): mat is THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial {
+  return (
+    mat instanceof THREE.MeshStandardMaterial ||
+    mat instanceof THREE.MeshPhysicalMaterial
+  );
+}
+
+/**
+ * Ground selection outline matching VEHICLE_DIMS without tinting realistic paint.
+ */
+const VehicleSelectionFrame: React.FC<{
+  width: number;
+  length: number;
+  clippingPlanes: THREE.Plane[];
+}> = ({ width, length, clippingPlanes }) => {
+  const hw = width / 2 + 0.14;
+  const hl = length / 2 + 0.16;
+  const bar = 0.055;
+  return (
+    <group position={[0, 0.024, 0]}>
+      {/* Soft glow pad */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[hw * 2, hl * 2]} />
+        <meshBasicMaterial
+          color="#f59e0b"
+          transparent
+          opacity={0.14}
+          depthWrite={false}
+          clippingPlanes={clippingPlanes}
+        />
+      </mesh>
+      {/* Crisp perimeter border bars */}
+      {[
+        { pos: [0, 0.004, hl] as [number, number, number], size: [hw * 2 + bar, 0.012, bar] as [number, number, number] },
+        { pos: [0, 0.004, -hl] as [number, number, number], size: [hw * 2 + bar, 0.012, bar] as [number, number, number] },
+        { pos: [hw, 0.004, 0] as [number, number, number], size: [bar, 0.012, hl * 2] as [number, number, number] },
+        { pos: [-hw, 0.004, 0] as [number, number, number], size: [bar, 0.012, hl * 2] as [number, number, number] },
+      ].map((edge, i) => (
+        <mesh key={i} position={edge.pos}>
+          <boxGeometry args={edge.size} />
+          <meshBasicMaterial color="#fbbf24" clippingPlanes={clippingPlanes} />
+        </mesh>
+      ))}
+    </group>
+  );
+};
+
+const RealisticGlbVehicle: React.FC<VehicleMeshProps> = ({
+  vehicle,
+  isSelected,
+  lightsOn,
+  onSelect,
+  clippingPlanes = [],
+}) => {
+  const cfg = VEHICLE_GLB_CONFIG[vehicle.type];
+  // Offline Draco decoder (/draco/) + built-in Three.js Meshopt decoder.
+  const gltf = useGLTF(cfg.url, "/draco/", true);
+
+  const prepared = useMemo(() => {
+    const clone = gltf.scene.clone(true);
+    const clonedMaterials: THREE.Material[] = [];
+    const paintMats: (THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial)[] = [];
+    const headlightMats: (THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial)[] = [];
+    const taillightMats: (THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial)[] = [];
+
+    // Orient forward axis along +Z before measuring bounds.
+    const yawGroup = new THREE.Group();
+    yawGroup.rotation.y = cfg.yawOffset;
+    yawGroup.add(clone);
+    yawGroup.updateMatrixWorld(true);
+
+    const box = new THREE.Box3().setFromObject(yawGroup);
+    const size = new THREE.Vector3();
+    const center = new THREE.Vector3();
+    box.getSize(size);
+    box.getCenter(center);
+
+    const safeLen = Math.max(size.z, 0.001);
+    const safeWid = Math.max(size.x, 0.001);
+    const scale = Math.min(cfg.targetLength / safeLen, (cfg.targetWidth * 1.06) / safeWid);
+
+    const root = new THREE.Group();
+    yawGroup.scale.setScalar(scale);
+    yawGroup.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
+    root.add(yawGroup);
+
+    const matMap = new Map<THREE.Material, THREE.Material>();
+
+    clone.traverse((node) => {
+      if (!(node instanceof THREE.Mesh)) return;
+      node.castShadow = true;
+      node.receiveShadow = true;
+
+      const remap = (orig: THREE.Material): THREE.Material => {
+        const cached = matMap.get(orig);
+        if (cached) return cached;
+
+        const m = orig.clone();
+        matMap.set(orig, m);
+        clonedMaterials.push(m);
+
+        const name = orig.name || "";
+        if (isColorableMaterial(m)) {
+          if (cfg.paintPattern.test(name)) {
+            if (cfg.clearPaintMap && m.map) {
+              m.map = null;
+            }
+            m.metalness = Math.max(m.metalness ?? 0, 0.48);
+            m.roughness = Math.min(m.roughness ?? 1, 0.24);
+            m.envMapIntensity = 1.5;
+            if (m instanceof THREE.MeshPhysicalMaterial) {
+              m.clearcoat = 1;
+              m.clearcoatRoughness = 0.07;
+            }
+            m.needsUpdate = true;
+            paintMats.push(m);
+          } else if (cfg.headlightPattern?.test(name)) {
+            headlightMats.push(m);
+          } else if (cfg.taillightPattern?.test(name)) {
+            taillightMats.push(m);
+          }
+        }
+        return m;
+      };
+
+      if (Array.isArray(node.material)) {
+        node.material = node.material.map(remap);
+      } else if (node.material) {
+        node.material = remap(node.material);
+      }
+    });
+
+    return { root, clonedMaterials, paintMats, headlightMats, taillightMats };
+  }, [gltf.scene, cfg]);
+
+  // Dispose only our per-instance cloned materials; never dispose cached useGLTF geometries/textures.
+  useEffect(() => {
+    return () => {
+      for (const m of prepared.clonedMaterials) {
+        m.dispose();
+      }
+    };
+  }, [prepared.clonedMaterials]);
+
+  // Sync dynamic paint colour, light states, and section-cut clipping planes.
+  useEffect(() => {
+    for (const m of prepared.clonedMaterials) {
+      m.clippingPlanes = clippingPlanes;
+      m.needsUpdate = true;
+    }
+    for (const m of prepared.paintMats) {
+      m.color.set(vehicle.color);
+    }
+    for (const m of prepared.headlightMats) {
+      m.emissive.set(lightsOn ? "#fff5d6" : "#ffffff");
+      m.emissiveIntensity = lightsOn ? 2.6 : 0.15;
+    }
+    for (const m of prepared.taillightMats) {
+      m.emissive.set("#ef4444");
+      m.emissiveIntensity = lightsOn ? 2.2 : 0.18;
+    }
+  }, [prepared, vehicle.color, lightsOn, clippingPlanes]);
+
+  return (
+    <group
+      position={vehicle.position}
+      rotation={[0, vehicle.rotation, 0]}
+      onClick={(e) => {
+        e.stopPropagation();
+        onSelect();
+      }}
+    >
+      <primitive object={prepared.root} />
+      {isSelected && (
+        <VehicleSelectionFrame
+          width={cfg.targetWidth}
+          length={cfg.targetLength}
+          clippingPlanes={clippingPlanes}
+        />
+      )}
+    </group>
+  );
+};
+
+// ---------------------------------------------------------------------------
+// Error boundary + procedural fallback (shown while loading or if GLB fails)
+
+class VehicleErrorBoundary extends Component<
+  { fallback: React.ReactNode; children: React.ReactNode },
+  { hasError: boolean }
+> {
+  state = { hasError: false };
+
+  static getDerivedStateFromError(): { hasError: boolean } {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error: unknown) {
+    console.warn("[VehicleManager] Falling back to procedural vehicle:", error);
+  }
+
+  render() {
+    if (this.state.hasError) return this.props.fallback;
+    return this.props.children;
+  }
 }
 
 interface VehicleSpec {
@@ -154,13 +417,12 @@ function buildExtrudedShape(
     bevelSize,
     bevelThickness,
   });
-  // Center extrusion along local Z so rotating Y by -PI/2 centers vehicle on X
   geo.translate(0, 0, -depth / 2);
   geo.computeVertexNormals();
   return geo;
 }
 
-export const VehicleMesh: React.FC<VehicleMeshProps> = ({
+const ProceduralVehicleFallback: React.FC<VehicleMeshProps> = ({
   vehicle,
   isSelected,
   lightsOn,
@@ -172,14 +434,16 @@ export const VehicleMesh: React.FC<VehicleMeshProps> = ({
 
   const { bodyGeo, glassGeo } = useMemo(() => {
     const bGeo = buildExtrudedShape(spec.profile, spec.width - 0.14, 0.07, 0.055);
-    const gGeo = buildExtrudedShape(
-      spec.glassProfile,
-      spec.width - 0.09,
-      0.015,
-      0.015
-    );
+    const gGeo = buildExtrudedShape(spec.glassProfile, spec.width - 0.09, 0.015, 0.015);
     return { bodyGeo: bGeo, glassGeo: gGeo };
   }, [spec]);
+
+  useEffect(() => {
+    return () => {
+      bodyGeo.dispose();
+      glassGeo.dispose();
+    };
+  }, [bodyGeo, glassGeo]);
 
   const wheelOffsetX = spec.width / 2 - 0.06;
   const wheelOffsetZ = spec.length * 0.31;
@@ -193,13 +457,7 @@ export const VehicleMesh: React.FC<VehicleMeshProps> = ({
         onSelect();
       }}
     >
-      {/* Smooth Aerodynamic Sculpted Chassis & Cabin */}
-      <mesh
-        geometry={bodyGeo}
-        rotation={[0, -Math.PI / 2, 0]}
-        castShadow
-        receiveShadow
-      >
+      <mesh geometry={bodyGeo} rotation={[0, -Math.PI / 2, 0]} castShadow receiveShadow>
         <meshPhysicalMaterial
           color={paintColor}
           metalness={0.55}
@@ -210,8 +468,6 @@ export const VehicleMesh: React.FC<VehicleMeshProps> = ({
           clippingPlanes={clippingPlanes}
         />
       </mesh>
-
-      {/* Dark Tinted Wraparound Glass Greenhouse */}
       <mesh geometry={glassGeo} rotation={[0, -Math.PI / 2, 0]}>
         <meshPhysicalMaterial
           color="#131f2b"
@@ -222,37 +478,10 @@ export const VehicleMesh: React.FC<VehicleMeshProps> = ({
           clippingPlanes={clippingPlanes}
         />
       </mesh>
-
-      {/* Matte Black Lower Rocker Sill & Diffuser Skirt */}
       <mesh position={[0, spec.groundClearance + 0.04, 0]} castShadow>
         <boxGeometry args={[spec.width - 0.04, 0.11, spec.length * 0.94]} />
         <meshStandardMaterial color="#181a1f" roughness={0.65} clippingPlanes={clippingPlanes} />
       </mesh>
-
-      {/* Optional Sleek SUV Roof Rails */}
-      {spec.hasRoofRails &&
-        [-1, 1].map((side) => (
-          <mesh
-            key={side}
-            position={[side * (spec.width * 0.32), spec.roofY + 0.07, -0.35]}
-            castShadow
-          >
-            <boxGeometry args={[0.045, 0.045, 2.1]} />
-            <meshStandardMaterial color="#cfd5dd" metalness={0.85} roughness={0.24} clippingPlanes={clippingPlanes} />
-          </mesh>
-        ))}
-
-      {/* Metallic Multi-Slat Front Radiator Grille */}
-      <mesh position={[0, spec.groundClearance + 0.26, spec.length / 2 + 0.025]}>
-        <boxGeometry args={[spec.width * 0.56, 0.24, 0.04]} />
-        <meshStandardMaterial color="#17191e" metalness={0.75} roughness={0.32} clippingPlanes={clippingPlanes} />
-      </mesh>
-      <mesh position={[0, spec.groundClearance + 0.3, spec.length / 2 + 0.042]}>
-        <boxGeometry args={[spec.width * 0.52, 0.025, 0.02]} />
-        <meshStandardMaterial color="#d4d8df" metalness={0.92} roughness={0.18} clippingPlanes={clippingPlanes} />
-      </mesh>
-
-      {/* Sleek LED DRL Headlights */}
       {[-1, 1].map((side) => (
         <mesh
           key={`hl_${side}`}
@@ -268,8 +497,6 @@ export const VehicleMesh: React.FC<VehicleMeshProps> = ({
           />
         </mesh>
       ))}
-
-      {/* Rear Full-Width LED Tail Light Bar & Twin Chrome Exhausts */}
       <mesh position={[0, spec.beltY - 0.06, -spec.length / 2 + 0.02]}>
         <boxGeometry args={[spec.width * 0.84, 0.08, 0.05]} />
         <meshStandardMaterial
@@ -279,36 +506,6 @@ export const VehicleMesh: React.FC<VehicleMeshProps> = ({
           clippingPlanes={clippingPlanes}
         />
       </mesh>
-      {[-0.45, 0.45].map((ex, i) => (
-        <mesh
-          key={`ex_${i}`}
-          position={[ex, spec.groundClearance + 0.05, -spec.length / 2 + 0.02]}
-          rotation={[Math.PI / 2, 0, 0]}
-        >
-          <cylinderGeometry args={[0.04, 0.04, 0.08, 12]} />
-          <meshStandardMaterial color="#d4d8df" metalness={0.92} roughness={0.18} clippingPlanes={clippingPlanes} />
-        </mesh>
-      ))}
-
-      {/* Aerodynamic Wing Mirrors */}
-      {[-1, 1].map((side) => (
-        <mesh
-          key={`mir_${side}`}
-          position={[side * (spec.width / 2 + 0.05), spec.beltY + 0.05, 0.56]}
-          castShadow
-        >
-          <boxGeometry args={[0.16, 0.085, 0.12]} />
-          <meshPhysicalMaterial
-            color={paintColor}
-            roughness={0.18}
-            metalness={0.45}
-            clearcoat={1}
-            clippingPlanes={clippingPlanes}
-          />
-        </mesh>
-      ))}
-
-      {/* 4 Detailed 5-Spoke Alloy Wheels with Brake Discs & Rubber Tires */}
       {[
         [-wheelOffsetX, wheelOffsetZ],
         [wheelOffsetX, wheelOffsetZ],
@@ -316,53 +513,23 @@ export const VehicleMesh: React.FC<VehicleMeshProps> = ({
         [wheelOffsetX, -wheelOffsetZ],
       ].map(([wx, wz], idx) => (
         <group key={idx} position={[wx, spec.wheelRadius, wz]} rotation={[0, 0, Math.PI / 2]}>
-          {/* Rubber Tire */}
           <mesh castShadow>
-            <cylinderGeometry args={[spec.wheelRadius, spec.wheelRadius, 0.25, 28]} />
+            <cylinderGeometry args={[spec.wheelRadius, spec.wheelRadius, 0.25, 24]} />
             <meshStandardMaterial color="#18191d" roughness={0.88} clippingPlanes={clippingPlanes} />
-          </mesh>
-          {/* Dark Brake Rotor Backing */}
-          <mesh>
-            <cylinderGeometry args={[spec.wheelRadius * 0.64, spec.wheelRadius * 0.64, 0.255, 20]} />
-            <meshStandardMaterial color="#2c3038" metalness={0.75} roughness={0.35} clippingPlanes={clippingPlanes} />
-          </mesh>
-          {/* Metallic Outer Rim Barrel */}
-          <mesh>
-            <torusGeometry args={[spec.wheelRadius * 0.62, 0.024, 8, 24]} />
-            <meshStandardMaterial color="#dbe0e8" metalness={0.92} roughness={0.18} clippingPlanes={clippingPlanes} />
-          </mesh>
-          {/* 5 Alloy Spokes */}
-          {[0, 1, 2, 3, 4].map((sp) => {
-            const ang = (sp * Math.PI * 2) / 5;
-            return (
-              <mesh
-                key={sp}
-                position={[
-                  Math.cos(ang) * spec.wheelRadius * 0.3,
-                  0,
-                  Math.sin(ang) * spec.wheelRadius * 0.3,
-                ]}
-                rotation={[0, -ang, 0]}
-              >
-                <boxGeometry args={[spec.wheelRadius * 0.56, 0.265, 0.038]} />
-                <meshStandardMaterial color="#cfd5dd" metalness={0.9} roughness={0.2} clippingPlanes={clippingPlanes} />
-              </mesh>
-            );
-          })}
-          {/* Center Cap */}
-          <mesh>
-            <cylinderGeometry args={[spec.wheelRadius * 0.16, spec.wheelRadius * 0.16, 0.275, 14]} />
-            <meshStandardMaterial color="#1f232a" metalness={0.8} roughness={0.28} clippingPlanes={clippingPlanes} />
           </mesh>
         </group>
       ))}
-
-      {isSelected && (
-        <mesh position={[0, 0.03, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-          <ringGeometry args={[spec.length * 0.56, spec.length * 0.6, 36]} />
-          <meshBasicMaterial color="#f59e0b" side={THREE.DoubleSide} />
-        </mesh>
-      )}
     </group>
+  );
+};
+
+export const VehicleMesh: React.FC<VehicleMeshProps> = (props) => {
+  const fallback = <ProceduralVehicleFallback {...props} />;
+  return (
+    <VehicleErrorBoundary fallback={fallback}>
+      <Suspense fallback={fallback}>
+        <RealisticGlbVehicle {...props} />
+      </Suspense>
+    </VehicleErrorBoundary>
   );
 };

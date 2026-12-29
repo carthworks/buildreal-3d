@@ -27,6 +27,8 @@ const nextConfig: NextConfig = {
       "./icoming-plans/**",
       "./outcoimg-plans/**",
       "./public/images/**",
+      "./public/models/**",
+      "./public/draco/**",
       "./public/sample-plans/**",
       "./sample-plans/**",
       "./tests/**",
